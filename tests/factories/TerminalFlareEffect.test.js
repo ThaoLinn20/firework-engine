@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { BurstParticleFactory } from '../../src/factories/BurstParticleFactory.js';
-import { AVAILABLE_EFFECT_TAGS } from '../../src/factories/FireworkCompositionHelper.js';
+import {
+  AVAILABLE_EFFECT_TAGS,
+  resolveSecondBurstConfig
+} from '../../src/factories/FireworkCompositionHelper.js';
 import { FIREWORK_CONFIG } from '../../src/config/fireworks.js';
 import { FireworkSystem } from '../../src/systems/FireworkSystem.js';
 
@@ -191,6 +194,88 @@ describe('Terminal Flare Active Effect', () => {
     system.updateBurstParticles(0.016);
     expect(particle.color.g).toBeGreaterThan(0.8);
     expect(particle.color.b).toBeGreaterThan(0.8);
+    system.destroy();
+  });
+
+  it('preserves custom terminalFlareColor in resolveSecondBurstConfig and spawnSecondBurst', () => {
+    const resolved = resolveSecondBurstConfig({
+      secondBurst: {
+        enabled: true,
+        childShells: [
+          {
+            shapeType: 'sphere',
+            dynamicsType: 'standard',
+            color: '#ff0000',
+            effects: ['terminal-flare'],
+            terminalFlareColor: '#00ff88',
+            terminalFlareTriggerRatio: 0.72,
+            terminalFlareDuration: 0.25,
+            terminalFlareIntensity: 3.0,
+            terminalFlareSizeMultiplier: 1.4
+          }
+        ]
+      }
+    });
+
+    expect(resolved.childShells[0].terminalFlareColor).toBe('#00ff88');
+    expect(resolved.childShells[0].terminalFlareTriggerRatio).toBe(0.72);
+
+    const scene = new THREE.Scene();
+    const system = new FireworkSystem(scene);
+    const parentParticle = {
+      position: new THREE.Vector3(0, 120, 0),
+      velocity: new THREE.Vector3(0, 0, 0),
+      color: new THREE.Color('#ff0000'),
+      heightProfile: null,
+      shellId: 'sb-test',
+      preset: {},
+      secondBurstConfig: resolved.childShells[0]
+    };
+
+    const childParticles = [];
+    system.spawnSecondBurst(
+      parentParticle,
+      childParticles
+    );
+
+    expect(childParticles.length).toBeGreaterThan(0);
+    const expectedHex = new THREE.Color('#00ff88').getHexString();
+    for (const child of childParticles) {
+      expect(child.hasTerminalFlare).toBe(true);
+      expect(child.terminalFlareTargetColor.getHexString()).toBe(expectedHex);
+    }
+    system.destroy();
+  });
+
+  it('forwards custom terminalFlareColor for nestedStages bursts without falling back to random', () => {
+    const scene = new THREE.Scene();
+    const system = new FireworkSystem(scene);
+    system.triggerMultiNestedBurst(
+      new THREE.Vector3(0, 120, 0),
+      new THREE.Color('#ff0000'),
+      {
+        shellSize: 2,
+        stages: [
+          {
+            shapeType: 'sphere',
+            dynamicsType: 'standard',
+            color: '#ff2200',
+            delay: 0,
+            scale: 1.0,
+            effects: ['terminal-flare'],
+            terminalFlareColor: '#00aaff'
+          }
+        ]
+      },
+      'nested-flare-test'
+    );
+
+    expect(system.burstParticles.length).toBeGreaterThan(0);
+    const expectedHex = new THREE.Color('#00aaff').getHexString();
+    for (const p of system.burstParticles) {
+      expect(p.hasTerminalFlare).toBe(true);
+      expect(p.terminalFlareTargetColor.getHexString()).toBe(expectedHex);
+    }
     system.destroy();
   });
 });

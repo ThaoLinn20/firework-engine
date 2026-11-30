@@ -6,7 +6,10 @@ import { BurstShapeGenerator } from '../factories/BurstShapeGenerator.js';
 import { layoutWord } from '../factories/TextGlyphAtlas.js';
 import { BurstEffectProcessor } from '../factories/BurstEffectProcessor.js';
 import { BurstParticleFactory } from '../factories/BurstParticleFactory.js';
-import { resolveSecondBurstConfig } from '../factories/FireworkCompositionHelper.js';
+import {
+  resolveSecondBurstConfig,
+  pickSubShellEffectProps
+} from '../factories/FireworkCompositionHelper.js';
 import { globalEventBus } from '../core/EventBus.js';
 import { createStarHeadMaterial } from '../render/StarHeadMaterial.js';
 import { InstancedShellRenderer } from '../render/InstancedShellRenderer.js';
@@ -1618,7 +1621,15 @@ export class FireworkSystem {
         strobe: stageEffectKeys.includes('strobe') || Boolean(stage.strobe),
         crackle: stageEffectKeys.includes('crackle') || Boolean(stage.crackle),
         noTrail: stageEffectKeys.includes('no-trail') || Boolean(stage.noTrail),
-        crossette: stageEffectKeys.includes('crossette') || Boolean(stage.crossette)
+        crossette: stageEffectKeys.includes('crossette') || Boolean(stage.crossette),
+        terminalFlare: undefined,
+        'terminal-flare': undefined,
+        terminalFlareColor: undefined,
+        terminalFlareTriggerRatio: undefined,
+        terminalFlareDuration: undefined,
+        terminalFlareIntensity: undefined,
+        terminalFlareSizeMultiplier: undefined,
+        ...pickSubShellEffectProps(stage)
       };
 
       if (delay <= 0.001) {
@@ -2945,11 +2956,13 @@ export class FireworkSystem {
           ? childEffectState.phase[k]
           : Math.random() * Math.PI * 2,
         preset: {
+          ...pickSubShellEffectProps(cfg),
           shapeType: childShape,
           dynamicsType: childDynamics,
           effects: childEffects,
           secondBurst: null
         },
+        terminalFlareColor: cfg?.terminalFlareColor,
         heightProfile: p.heightProfile,
         effectState: childEffectState,
         particleIndex: k,

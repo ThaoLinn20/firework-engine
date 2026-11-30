@@ -797,6 +797,40 @@ export const DEFAULT_SECOND_BURST_CONFIG = {
   ]
 };
 
+const SUB_SHELL_EFFECT_KEYS = [
+  'terminalFlare',
+  'terminal-flare',
+  'terminalFlareTriggerRatio',
+  'terminalFlareDuration',
+  'terminalFlareIntensity',
+  'terminalFlareSizeMultiplier',
+  'terminalFlareColor',
+  'tadpoleColor',
+  'tadpoleFlurryColor',
+  'cascadeWave',
+  'cascade-wave',
+  'cascadeWaveMode',
+  'cascadeWaveDuration',
+  'cascadeWaveDirection',
+  'cascadeWaveAngle',
+  'strobeColor',
+  'strobeFrequency',
+  'strobePhase'
+];
+
+export function pickSubShellEffectProps(source) {
+  if (!source || typeof source !== 'object') {
+    return {};
+  }
+  const picked = {};
+  for (const key of SUB_SHELL_EFFECT_KEYS) {
+    if (source[key] !== undefined) {
+      picked[key] = source[key];
+    }
+  }
+  return picked;
+}
+
 export function resolveSecondBurstConfig(eventOrPreset) {
   if (!eventOrPreset) {
     return {
@@ -872,6 +906,7 @@ export function resolveSecondBurstConfig(eventOrPreset) {
         : (template?.effects ? [...template.effects] : ['strobe']);
 
       return {
+        ...pickSubShellEffectProps(child),
         ratio: childRatio,
         triggerTiming: childTiming,
         distributionMode: childMode,
