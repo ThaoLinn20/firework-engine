@@ -3973,7 +3973,12 @@ export class FireworkSystem {
         }
       }
 
-      // Environmental Wind Coupling: Hat tan phao va willow troi theo huong gio he thong
+      const phaseApexEnd = FIREWORK_CONFIG.BURST?.phaseApexEnd ?? 0.65;
+      const isLatePhase = lifeRatio >= phaseApexEnd;
+
+      // Environmental Wind Coupling:
+      // Hat tan phao / willow chiu gio suot vong doi, con hat phao chinh thong thuong
+      // chi chiu gio o pha cuoi (lifeRatio >= phaseApexEnd) sau khi da bung het van toc ban dau.
       const wind = (this.smokeSystem && this.smokeSystem.currentWind)
         || atmosphereManager.currentWind;
 
@@ -3986,24 +3991,30 @@ export class FireworkSystem {
           || p.effectType === 'falling-leaves'
           || p.effectType === 'kamuro';
 
-        if (isFloatingEffect) {
+        if (isFloatingEffect || isLatePhase) {
           const windCfg = FIREWORK_CONFIG.BURST;
           const windCouplingScale = windCfg?.windCouplingScale ?? 0.25;
           const baseWindInfluence = p.isLongBurn
             ? (windCfg?.windInfluenceLongBurn ?? (0.65 * windCouplingScale))
             : (p.isDyingEmber
               ? (windCfg?.windInfluenceDyingEmber ?? (0.85 * windCouplingScale))
-              : (windCfg?.windInfluenceFloating ?? (0.45 * windCouplingScale)));
+              : (isFloatingEffect
+                ? (windCfg?.windInfluenceFloating ?? (0.45 * windCouplingScale))
+                : (windCfg?.windInfluenceLatePhase ?? (0.56 * windCouplingScale))));
 
+          const windAlpha = Math.min(
+            1.0,
+            deltaTime * baseWindInfluence
+          );
           p.velocity.x = THREE.MathUtils.lerp(
             p.velocity.x,
             wind.x,
-            deltaTime * baseWindInfluence
+            windAlpha
           );
           p.velocity.z = THREE.MathUtils.lerp(
             p.velocity.z,
             wind.z,
-            deltaTime * baseWindInfluence
+            windAlpha
           );
         }
       }
@@ -4013,8 +4024,7 @@ export class FireworkSystem {
       // Giới hạn vận tốc rơi cực đại (Terminal Fall Velocity) trong pha rũ tàn (Phase 3):
       // Chỉ kích hoạt khi đã qua pha bung nở và đỉnh nở (lifeRatio >= phaseApexEnd)
       // để tuyệt đối không cản trở vận tốc bung nở ban đầu của các hạt hướng xuống dưới.
-      const phaseApexEnd = FIREWORK_CONFIG.BURST?.phaseApexEnd ?? 0.65;
-      if (lifeRatio >= phaseApexEnd) {
+      if (isLatePhase) {
         const apexTerminalVel = FIREWORK_CONFIG.BURST?.apexHangTerminalVelocity ?? -7.0;
         const terminalVel = p.isApexHang
           ? apexTerminalVel

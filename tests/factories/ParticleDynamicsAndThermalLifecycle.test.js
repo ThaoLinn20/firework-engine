@@ -222,6 +222,7 @@ describe('Particle Dynamics and Thermal Lifecycle', () => {
     expect(FIREWORK_CONFIG.BURST.windInfluenceLongBurn).toBeCloseTo(0.16);
     expect(FIREWORK_CONFIG.BURST.windInfluenceDyingEmber).toBeCloseTo(0.21);
     expect(FIREWORK_CONFIG.BURST.windInfluenceFloating).toBeCloseTo(0.11);
+    expect(FIREWORK_CONFIG.BURST.windInfluenceLatePhase).toBeCloseTo(0.14);
   });
 
   it('should define longBurn parameters in FIREWORK_CONFIG and support extended lifetime', () => {
@@ -348,5 +349,51 @@ describe('Particle Dynamics and Thermal Lifecycle', () => {
     expect(boostedColor.r).toBeGreaterThan(0.5); // Core whitening
     expect(boostedColor.g).toBeGreaterThan(0.8);
     expect(boostedColor.b).toBeGreaterThan(1.2);
+  });
+
+  it('should apply wind coupling to standard burst particles only in late phase after phaseApexEnd', () => {
+    const scene = new THREE.Scene();
+    const mockTrailSystem = {
+      spawnEffectSpark: vi.fn(),
+      spawnTrailParticle: vi.fn(),
+      spawnMicroCrackle: vi.fn()
+    };
+    const mockSmokeSystem = {
+      currentWind: new THREE.Vector3(40, 0, -40),
+      update: vi.fn()
+    };
+    const fireworkSystem = new FireworkSystem(
+      scene,
+      mockTrailSystem,
+      mockSmokeSystem
+    );
+
+    fireworkSystem.createBurst(
+      new THREE.Vector3(0, 100, 0),
+      new THREE.Color(0xff4400),
+      'sphere',
+      {},
+      'standard-late-wind'
+    );
+
+    const particle = fireworkSystem.burstParticles[0];
+    particle.isLongBurn = false;
+    particle.isDyingEmber = false;
+    particle.isSlowBurst = false;
+    particle.effectType = 'standard';
+
+    // Early phase (before phaseApexEnd): velocity.x/z should not drift toward positive wind.x
+    particle.age = particle.maxLife * 0.2;
+    particle.velocity.set(0, 0, 0);
+    fireworkSystem.update(0.05);
+    expect(particle.velocity.x).toBe(0);
+    expect(particle.velocity.z).toBe(0);
+
+    // Late phase (at/after phaseApexEnd): velocity.x/z should drift toward wind
+    particle.age = particle.maxLife * 0.7;
+    particle.velocity.set(0, -2, 0);
+    fireworkSystem.update(0.1);
+    expect(particle.velocity.x).toBeGreaterThan(0.05);
+    expect(particle.velocity.z).toBeLessThan(-0.025);
   });
 });

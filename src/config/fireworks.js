@@ -113,6 +113,7 @@ export const FIREWORK_CONFIG = {
     windInfluenceLongBurn: 0.16,
     windInfluenceDyingEmber: 0.21,
     windInfluenceFloating: 0.11,
+    windInfluenceLatePhase: 0.14,
     // Dao dong ngau nhien vi mo ve kich thuoc hat (+/- 6%)
     starSizeVariance: 0.06,
     // Dao dong ngau nhien vi mo ve do sang hat (+/- 10%)
