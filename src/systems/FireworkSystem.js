@@ -1622,6 +1622,11 @@ export class FireworkSystem {
         crackle: stageEffectKeys.includes('crackle') || Boolean(stage.crackle),
         noTrail: stageEffectKeys.includes('no-trail') || Boolean(stage.noTrail),
         crossette: stageEffectKeys.includes('crossette') || Boolean(stage.crossette),
+        ...(stage.pistil !== undefined ? { pistil: Boolean(stage.pistil) } : {}),
+        ...(stage.instantBurst !== undefined ? { instantBurst: Boolean(stage.instantBurst) } : {}),
+        ...(stage.ringCount !== undefined ? { ringCount: Number(stage.ringCount) } : {}),
+        ...(stage.textWord !== undefined ? { textWord: stage.textWord } : {}),
+        ...(stage.textScale !== undefined ? { textScale: Number(stage.textScale) } : {}),
         terminalFlare: undefined,
         'terminal-flare': undefined,
         terminalFlareColor: undefined,
@@ -2797,8 +2802,21 @@ export class FireworkSystem {
     const sbSettings = FIREWORK_CONFIG.SECOND_BURST || {};
     const minP = sbSettings.minParticlesPerChild ?? 8;
     const maxP = sbSettings.maxParticlesPerChild ?? 16;
-    const childParticleCount = Math.round(
-      THREE.MathUtils.lerp(minP, maxP, (childScale - 0.15) / 0.65) * this.graphicsQualityMultiplier
+    const rawChildDensity = Number(cfg.particleCountMultiplier);
+    const childParticleMul = (
+      cfg.particleCountMultiplier !== undefined
+      && Number.isFinite(rawChildDensity)
+      && rawChildDensity > 0
+    )
+      ? rawChildDensity
+      : 1.0;
+    const childParticleCount = Math.max(
+      1,
+      Math.round(
+        THREE.MathUtils.lerp(minP, maxP, (childScale - 0.15) / 0.65)
+        * this.graphicsQualityMultiplier
+        * childParticleMul
+      )
     );
 
     const pistilCount = hasPistil
