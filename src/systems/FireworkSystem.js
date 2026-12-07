@@ -1595,6 +1595,17 @@ export class FireworkSystem {
         stagePos.z += Math.sin(angle) * radius;
       }
 
+      const stageOffsetUnit = 12 * baseSize;
+      if (stage.offsetX !== undefined && Number.isFinite(Number(stage.offsetX))) {
+        stagePos.x += Number(stage.offsetX) * stageOffsetUnit;
+      }
+      if (stage.offsetY !== undefined && Number.isFinite(Number(stage.offsetY))) {
+        stagePos.y += Number(stage.offsetY) * stageOffsetUnit;
+      }
+      if (stage.offsetZ !== undefined && Number.isFinite(Number(stage.offsetZ))) {
+        stagePos.z += Number(stage.offsetZ) * stageOffsetUnit;
+      }
+
       const stageEffects = Array.isArray(stage.effects) ? stage.effects : [];
       const stageEffectKeys = stageEffects.map((e) => (typeof e === 'object' && e !== null ? (e.type || e.key) : e));
       const stageParticleMultiplier = (stage.particleCountMultiplier !== undefined && !isNaN(Number(stage.particleCountMultiplier)))
@@ -1627,6 +1638,12 @@ export class FireworkSystem {
         ...(stage.ringCount !== undefined ? { ringCount: Number(stage.ringCount) } : {}),
         ...(stage.textWord !== undefined ? { textWord: stage.textWord } : {}),
         ...(stage.textScale !== undefined ? { textScale: Number(stage.textScale) } : {}),
+        ...(stage.scaleX !== undefined ? { scaleX: Number(stage.scaleX) } : {}),
+        ...(stage.scaleY !== undefined ? { scaleY: Number(stage.scaleY) } : {}),
+        ...(stage.scaleZ !== undefined ? { scaleZ: Number(stage.scaleZ) } : {}),
+        ...(stage.rotX !== undefined ? { rotX: Number(stage.rotX) } : {}),
+        ...(stage.rotY !== undefined ? { rotY: Number(stage.rotY) } : {}),
+        ...(stage.rotZ !== undefined ? { rotZ: Number(stage.rotZ) } : {}),
         terminalFlare: undefined,
         'terminal-flare': undefined,
         terminalFlareColor: undefined,
@@ -2350,7 +2367,10 @@ export class FireworkSystem {
           || cascadeMode === 'random_shuffle'
           || cascadeMode === 'random-rings'
         );
-        if (
+        const hasCustomTransform = BurstShapeGenerator.hasCustomShapeTransform(preset);
+        if (hasCustomTransform) {
+          direction = rawDir.clone();
+        } else if (
           particleShape === 'willow-arch'
           || particleShape === 'willow-up'
         ) {
@@ -2366,9 +2386,16 @@ export class FireworkSystem {
         }
       }
 
+      const hasCustomShapeTransform = BurstShapeGenerator.hasCustomShapeTransform(preset);
       const useContourMagnitude = (!isCoreParticle && ringPreset?.shapeRenderMode === 'outline' && (particleShape === 'ring' || particleShape === 'heart' || particleShape === 'star')) || (particleShape === 'half-flash') || (particleShape === 'split-flash') || (particleShape === 'galaxy') || (particleShape === 'egg') || (particleShape === 'sphere_rings') || (particleShape === 'text_word');
       if (!useContourMagnitude) {
         direction.normalize();
+      }
+      if (hasCustomShapeTransform) {
+        BurstShapeGenerator.applyShapeTransform(
+          direction,
+          preset
+        );
       }
 
       const sphereSpeedBand = 0.9 + Math.random() * 0.2;

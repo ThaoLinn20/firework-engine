@@ -724,4 +724,93 @@ export class BurstShapeGenerator {
       Math.random() * 2 - 1
     ).normalize();
   }
+
+  /**
+   * Check whether a preset or stage defines any non-identity per-axis scale or Euler rotation.
+   * @param {object|null} transform
+   * @returns {boolean}
+   */
+  static hasCustomShapeTransform(transform) {
+    if (!transform || typeof transform !== 'object') {
+      return false;
+    }
+    const sx = Number(transform.scaleX);
+    const sy = Number(transform.scaleY);
+    const sz = Number(transform.scaleZ);
+    const rx = Number(transform.rotX);
+    const ry = Number(transform.rotY);
+    const rz = Number(transform.rotZ);
+    return (
+      (Number.isFinite(sx) && Math.abs(sx - 1) > 1e-4)
+      || (Number.isFinite(sy) && Math.abs(sy - 1) > 1e-4)
+      || (Number.isFinite(sz) && Math.abs(sz - 1) > 1e-4)
+      || (Number.isFinite(rx) && Math.abs(rx) > 1e-4)
+      || (Number.isFinite(ry) && Math.abs(ry) > 1e-4)
+      || (Number.isFinite(rz) && Math.abs(rz) > 1e-4)
+    );
+  }
+
+  /**
+   * Apply per-axis scale (scaleX/Y/Z) followed by XYZ Euler rotation (rotX/Y/Z in degrees) to a 3D vector.
+   * Shared between FireworkSystem 3D bursts and Studio 2D shape previews for 1:1 parity.
+   * @param {{ x: number, y: number, z: number }} vec
+   * @param {object|null} transform
+   * @returns {{ x: number, y: number, z: number }}
+   */
+  static applyShapeTransform(vec, transform) {
+    if (!vec || !transform) {
+      return vec;
+    }
+
+    const sx = Number.isFinite(Number(transform.scaleX)) && Number(transform.scaleX) > 0
+      ? Number(transform.scaleX)
+      : 1;
+    const sy = Number.isFinite(Number(transform.scaleY)) && Number(transform.scaleY) > 0
+      ? Number(transform.scaleY)
+      : 1;
+    const sz = Number.isFinite(Number(transform.scaleZ)) && Number(transform.scaleZ) > 0
+      ? Number(transform.scaleZ)
+      : 1;
+
+    let x = vec.x * sx;
+    let y = vec.y * sy;
+    let z = vec.z * sz;
+
+    const degToRad = Math.PI / 180;
+    const rx = (Number.isFinite(Number(transform.rotX)) ? Number(transform.rotX) : 0) * degToRad;
+    const ry = (Number.isFinite(Number(transform.rotY)) ? Number(transform.rotY) : 0) * degToRad;
+    const rz = (Number.isFinite(Number(transform.rotZ)) ? Number(transform.rotZ) : 0) * degToRad;
+
+    if (Math.abs(rx) > 1e-6) {
+      const cosX = Math.cos(rx);
+      const sinX = Math.sin(rx);
+      const ny = y * cosX - z * sinX;
+      const nz = y * sinX + z * cosX;
+      y = ny;
+      z = nz;
+    }
+
+    if (Math.abs(ry) > 1e-6) {
+      const cosY = Math.cos(ry);
+      const sinY = Math.sin(ry);
+      const nx = x * cosY + z * sinY;
+      const nz = -x * sinY + z * cosY;
+      x = nx;
+      z = nz;
+    }
+
+    if (Math.abs(rz) > 1e-6) {
+      const cosZ = Math.cos(rz);
+      const sinZ = Math.sin(rz);
+      const nx = x * cosZ - y * sinZ;
+      const ny = x * sinZ + y * cosZ;
+      x = nx;
+      y = ny;
+    }
+
+    vec.x = x;
+    vec.y = y;
+    vec.z = z;
+    return vec;
+  }
 }
