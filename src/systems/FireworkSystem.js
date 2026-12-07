@@ -1573,7 +1573,7 @@ export class FireworkSystem {
       ? preset.stages
       : this.getDefaultNestedStages(baseColor);
 
-    const stages = rawStages.slice(0, 5); // Tối đa 5 tầng
+    const stages = rawStages.slice(0, 8); // Max 8 stages
     const isSatellite = preset?.nestingMode === 'satellite';
     const baseSize = Math.max(0.6, Math.min(6, preset?.shellSize ?? 1));
 
