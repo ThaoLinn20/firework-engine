@@ -24,7 +24,7 @@ describe('Ballistic Targeting & Exact Apex Burst', () => {
     const targetRatioX = 0.80;
     const targetRatioY = 0.75;
 
-    system.launchRandom('peony', {
+    system.launchRandom('crysanthemum', {
       launchRatioX,
       targetRatioX,
       targetRatioY,

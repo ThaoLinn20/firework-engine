@@ -196,9 +196,10 @@ describe('Comet Cluster Firework Star Head Rendering', () => {
 
     cometSystem.activeComets.push(comet);
 
-    // Simulate early-mid ascent (progress >= 0.28)
+    // Simulate early-mid ascent (progress >= 0.28, strictly in LAUNCHING state)
     comet.state = CometEntity.STATE.LAUNCHING;
-    comet.age = 2.0;
+    comet.velocity.y = 40.0;
+    comet.age = 1.2;
     comet.tadpoleArrowTimer = 0;
     cometSystem.update(0.1);
     expect(arrowSparksTriggered).toBe(true);
