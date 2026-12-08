@@ -390,6 +390,21 @@ export class FireworkSystem {
       || Boolean(shellPreset.customColor);
     shellPreset.hasCustomColor = isCustomColor;
 
+    const rawSmokeColor = effectOverrides?.smokeColor ?? shellPreset.smokeColor;
+    const isCustomSmokeColor = Boolean(
+      (effectOverrides?.customSmokeColor ?? shellPreset.customSmokeColor)
+      && rawSmokeColor
+    );
+    shellPreset.customSmokeColor = isCustomSmokeColor;
+    if (isCustomSmokeColor) {
+      shellPreset.smokeColor = rawSmokeColor;
+    } else {
+      delete shellPreset.smokeColor;
+    }
+    const finalSmokeColorHex = isCustomSmokeColor
+      ? new THREE.Color(rawSmokeColor).getHex()
+      : undefined;
+
     const finalColorHex = color
       ? color
       : (shellPreset.color ? shellPreset.color : FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)]);
@@ -413,6 +428,8 @@ export class FireworkSystem {
           effectType: shellPreset.effectType ?? 'standard',
           colorHex: finalColor.getHex(),
           hasCustomColor: isCustomColor,
+          hasCustomSmokeColor: isCustomSmokeColor,
+          smokeColorHex: finalSmokeColorHex,
           sound: shellPreset.sound || null,
           position: {
             x: position.x,
@@ -512,6 +529,8 @@ export class FireworkSystem {
           sound: shellPreset.sound || null,
           noBurstSound: hasNoBurst || Boolean(shellPreset.noBurstSound),
           colorHex: finalColor.getHex(),
+          hasCustomSmokeColor: isCustomSmokeColor,
+          smokeColorHex: finalSmokeColorHex,
           position: {
             x: burstPos.x,
             y: burstPos.y,
@@ -552,6 +571,8 @@ export class FireworkSystem {
         effectType: shellPreset.effectType ?? 'standard',
         colorHex: finalColor.getHex(),
         hasCustomColor: isCustomColor,
+        hasCustomSmokeColor: isCustomSmokeColor,
+        smokeColorHex: finalSmokeColorHex,
         sound: shellPreset.sound || null,
         position: {
           x: position.x,
@@ -3443,8 +3464,8 @@ export class FireworkSystem {
       );
 
       const defaultSmokeColor = new THREE.Color(0xf2f5f8);
-      const smokeColor = item.color
-        ? defaultSmokeColor.clone().lerp(item.color, 0.22)
+      const smokeColor = (item.preset?.customSmokeColor && item.preset?.smokeColor)
+        ? new THREE.Color(item.preset.smokeColor)
         : defaultSmokeColor;
 
       for (let p = 1; p <= subPoints; p++) {
@@ -3616,6 +3637,10 @@ export class FireworkSystem {
           hasBurstSmoke: false,
           burstSmoke: false,
           hasCustomColor: Boolean(item.preset?.hasCustomColor),
+          hasCustomSmokeColor: Boolean(item.preset?.customSmokeColor && item.preset?.smokeColor),
+          smokeColorHex: (item.preset?.customSmokeColor && item.preset?.smokeColor)
+            ? new THREE.Color(item.preset.smokeColor).getHex()
+            : undefined,
           noBurstSound: hasNoBurst || Boolean(item.preset?.noBurstSound),
           colorHex: item.color.getHex(),
           position: {
@@ -3672,6 +3697,10 @@ export class FireworkSystem {
           hasBurstSmoke,
           burstSmoke: hasBurstSmoke,
           hasCustomColor: Boolean(item.preset?.hasCustomColor),
+          hasCustomSmokeColor: Boolean(item.preset?.customSmokeColor && item.preset?.smokeColor),
+          smokeColorHex: (item.preset?.customSmokeColor && item.preset?.smokeColor)
+            ? new THREE.Color(item.preset.smokeColor).getHex()
+            : undefined,
           noBurstSound: hasNoBurst || Boolean(item.preset?.noBurstSound),
           colorHex: item.color.getHex(),
           position: {
@@ -3770,6 +3799,10 @@ export class FireworkSystem {
       hasBurstSmoke,
       burstSmoke: hasBurstSmoke,
       hasCustomColor: Boolean(item.preset?.hasCustomColor),
+      hasCustomSmokeColor: Boolean(item.preset?.customSmokeColor && item.preset?.smokeColor),
+      smokeColorHex: (item.preset?.customSmokeColor && item.preset?.smokeColor)
+        ? new THREE.Color(item.preset.smokeColor).getHex()
+        : undefined,
       noBurstSound: hasNoBurst || Boolean(item.preset?.noBurstSound),
       colorHex: item.color.getHex(),
       color2Hex: item.color2 ? item.color2.getHex() : null,
@@ -4503,8 +4536,8 @@ export class FireworkSystem {
         const moduloCheck = (this.smokeSystem && this.smokeSystem.quality === 'high') ? 3 : 5;
         if (p.particleIndex % moduloCheck === 0 && Math.random() < spawnChance) {
           const defaultWhiteSmoke = new THREE.Color(0xf2f5f9);
-          const particleColor = p.preset?.hasCustomColor
-            ? p.baseColor.clone()
+          const particleColor = (p.preset?.customSmokeColor && p.preset?.smokeColor)
+            ? new THREE.Color(p.preset.smokeColor)
             : defaultWhiteSmoke;
           const smokeVel = p.velocity.clone().multiplyScalar(0.14);
           const densityMult = isStarBurstSmoke ? 1.1 : (spawnSmoke ? 1.4 : 1.0);

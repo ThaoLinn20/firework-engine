@@ -1306,9 +1306,20 @@ export class SmokeSystem {
     const count = Math.max(1, Math.round(baseCount * lod.lodScale));
 
     const defaultNeutralSmoke = new THREE.Color(0xd8dee9);
-    const launchSmokeBaseColor = detail.hasCustomColor && detail.colorHex !== undefined
-      ? defaultNeutralSmoke.clone().lerp(new THREE.Color(detail.colorHex), 0.22)
-      : defaultNeutralSmoke;
+    let launchSmokeBaseColor = defaultNeutralSmoke;
+    if (detail.hasCustomSmokeColor !== undefined) {
+      if (detail.hasCustomSmokeColor) {
+        const customHex = detail.smokeColorHex ?? detail.smokeColor ?? detail.colorHex;
+        if (customHex !== undefined && customHex !== null) {
+          launchSmokeBaseColor = new THREE.Color(customHex);
+        }
+      }
+    } else if (detail.hasCustomColor && detail.colorHex !== undefined) {
+      launchSmokeBaseColor = defaultNeutralSmoke.clone().lerp(
+        new THREE.Color(detail.colorHex),
+        0.22
+      );
+    }
 
     const launchDir = new THREE.Vector3(
       detail.direction?.x ?? 0,
@@ -1430,10 +1441,18 @@ export class SmokeSystem {
       }
     }
 
-    // Khoi mac dinh mau trang; chi khi co custom mau thi moi nhan mau theo phao
-    const smokeColor = detail.hasCustomColor && detail.colorHex !== undefined
-      ? new THREE.Color(detail.colorHex)
-      : DEFAULT_SMOKE_COLOR;
+    // Khoi mac dinh mau trang; chi khi bat customSmokeColor (hoac legacy hasCustomColor) moi nhan mau tuy chinh
+    let smokeColor = DEFAULT_SMOKE_COLOR;
+    if (detail.hasCustomSmokeColor !== undefined) {
+      if (detail.hasCustomSmokeColor) {
+        const customHex = detail.smokeColorHex ?? detail.smokeColor ?? detail.colorHex;
+        if (customHex !== undefined && customHex !== null) {
+          smokeColor = new THREE.Color(customHex);
+        }
+      }
+    } else if (detail.hasCustomColor && detail.colorHex !== undefined) {
+      smokeColor = new THREE.Color(detail.colorHex);
+    }
 
     const hasBurstSmoke = Boolean(detail.hasBurstSmoke)
       || Boolean(detail.burstSmoke)

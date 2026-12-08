@@ -571,4 +571,52 @@ describe('SmokeSystem', () => {
     const existingPuff = smokeSystem.puffs[0];
     expect(existingPuff.velocity.x).toBeGreaterThan(5.0);
   });
+
+  it('should default smoke to white when hasCustomSmokeColor is false even if shell hasCustomColor is true', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    smokeSystem.onBurst({
+      position: { x: 0, y: 150, z: 0 },
+      colorHex: 0xff0000,
+      hasCustomColor: true,
+      hasCustomSmokeColor: false,
+      effects: ['burst-smoke']
+    });
+
+    expect(smokeSystem.puffs.length).toBeGreaterThan(0);
+    expect(smokeSystem.puffs[0].color.getHex()).toBe(0xf2f5f9);
+  });
+
+  it('should apply custom smokeColorHex on burst and launch when hasCustomSmokeColor is true', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    smokeSystem.onBurst({
+      position: { x: 0, y: 150, z: 0 },
+      colorHex: 0xff0000,
+      hasCustomColor: true,
+      hasCustomSmokeColor: true,
+      smokeColorHex: 0x00ff88,
+      effects: ['burst-smoke']
+    });
+
+    expect(smokeSystem.puffs.length).toBeGreaterThan(0);
+    expect(smokeSystem.puffs[0].color.getHex()).toBe(0x00ff88);
+
+    smokeSystem.clear();
+    smokeSystem.onLaunch({
+      position: { x: 0, y: 0, z: 0 },
+      colorHex: 0xff0000,
+      hasCustomColor: true,
+      hasCustomSmokeColor: true,
+      smokeColorHex: 0x2288ff
+    });
+
+    expect(smokeSystem.puffs.length).toBeGreaterThan(0);
+    const launchRgb = smokeSystem.puffs[0].color;
+    // Launch smoke applies tiny +/-0.04 lightness jitter, so blue channel dominates strongly
+    expect(launchRgb.b).toBeGreaterThan(0.8);
+    expect(launchRgb.r).toBeLessThan(0.35);
+  });
 });

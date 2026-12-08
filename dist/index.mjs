@@ -9257,15 +9257,19 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 		g.shellSize = (g.shellSize ?? 1) * E;
 		let D = !!f || !!m?.color || !!g.hasCustomColor || !!g.customColor;
 		g.hasCustomColor = D;
-		let O = f || (g.color ? g.color : X[Math.floor(Math.random() * X.length)]), k = new e.Color(O), A = Array.isArray(g.effects) && g.effects.includes("no-burst") || !!g["no-burst"], j = !!g.instantBurst || A, M = C && C.lengthSq() > .001 ? C.clone().normalize() : new e.Vector3(0, 1, 0);
-		if (j) {
+		let O = m?.smokeColor ?? g.smokeColor, k = !!((m?.customSmokeColor ?? g.customSmokeColor) && O);
+		g.customSmokeColor = k, k ? g.smokeColor = O : delete g.smokeColor;
+		let A = k ? new e.Color(O).getHex() : void 0, j = f || (g.color ? g.color : X[Math.floor(Math.random() * X.length)]), M = new e.Color(j), N = Array.isArray(g.effects) && g.effects.includes("no-burst") || !!g["no-burst"], P = !!g.instantBurst || N, F = C && C.lengthSq() > .001 ? C.clone().normalize() : new e.Vector3(0, 1, 0);
+		if (P) {
 			this.emitFireworkEvent("firework:launch", {
 				shellId: _,
 				shellType: g.shellType ?? g.shapeType,
 				shapeType: g.shapeType,
 				effectType: g.effectType ?? "standard",
-				colorHex: k.getHex(),
+				colorHex: M.getHex(),
 				hasCustomColor: D,
+				hasCustomSmokeColor: k,
+				smokeColorHex: A,
 				sound: g.sound || null,
 				position: {
 					x: x.x,
@@ -9278,21 +9282,21 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 					z: C.z
 				},
 				direction: {
-					x: M.x,
-					y: M.y,
-					z: M.z
+					x: F.x,
+					y: F.y,
+					z: F.z
 				},
 				intensity: .2 + (g.shellSize ?? 1) / 6 * .45
 			});
 			let t = w ? w.clone() : new e.Vector3(x.x, S, x.z), n = this.isBouquetShell(g), r = !!(g.multiNested || g.preset === "multi_nested" || g.preset === "multiNested" || Array.isArray(g.stages) && g.stages.length > 0);
 			if (n) {
 				let n = C && C.lengthSq() > .001 ? C.clone().normalize() : new e.Vector3(0, 1, 0);
-				this.triggerBouquetBurst(t, k, g, _, n, C);
-			} else r ? this.triggerMultiNestedBurst(t, k, g, _) : this.createBurst(t, k, g.shapeType ?? g.shape ?? "willow", g, _);
+				this.triggerBouquetBurst(t, M, g, _, n, C);
+			} else r ? this.triggerMultiNestedBurst(t, M, g, _) : this.createBurst(t, M, g.shapeType ?? g.shape ?? "willow", g, _);
 			this.diagnostics.bursted += 1;
 			for (let e of g.__contract?.warnings ?? []) this.registerWarning(`[Shell ${_}] ${e}`);
 			this.emitDiagnostics();
-			let i = .35 + ((g.shellSize ?? 1) - 1) / 5 * .65, a = Array.isArray(g.effects) && g.effects.includes("strobe") || g.effectType === "strobe" || !!g.strobe, o = !!g.isDyingEmber, s = g?.starLifeMultiplier !== void 0 && !isNaN(Number(g.starLifeMultiplier)) ? Math.max(.01, Number(g.starLifeMultiplier)) : 1, c = !A && (Array.isArray(g.effects) && g.effects.some((e) => (typeof e == "object" && e ? e.type || e.key : e) === "burst-smoke") || !!g["burst-smoke"] || !!g.burstSmoke);
+			let i = .35 + ((g.shellSize ?? 1) - 1) / 5 * .65, a = Array.isArray(g.effects) && g.effects.includes("strobe") || g.effectType === "strobe" || !!g.strobe, o = !!g.isDyingEmber, s = g?.starLifeMultiplier !== void 0 && !isNaN(Number(g.starLifeMultiplier)) ? Math.max(.01, Number(g.starLifeMultiplier)) : 1, c = !N && (Array.isArray(g.effects) && g.effects.some((e) => (typeof e == "object" && e ? e.type || e.key : e) === "burst-smoke") || !!g["burst-smoke"] || !!g.burstSmoke);
 			this.emitFireworkEvent("firework:burst", {
 				shellId: _,
 				shellType: g.shellType ?? g.shapeType,
@@ -9302,8 +9306,10 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				hasBurstSmoke: c,
 				burstSmoke: c,
 				sound: g.sound || null,
-				noBurstSound: A || !!g.noBurstSound,
-				colorHex: k.getHex(),
+				noBurstSound: N || !!g.noBurstSound,
+				colorHex: M.getHex(),
+				hasCustomSmokeColor: k,
+				smokeColorHex: A,
 				position: {
 					x: t.x,
 					y: t.y,
@@ -9316,16 +9322,18 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			});
 			return;
 		}
-		let N = this.createShell(x, C, S, k, g, _);
-		this.activeFireworks.push(N), this.diagnostics.launched += 1;
+		let I = this.createShell(x, C, S, M, g, _);
+		this.activeFireworks.push(I), this.diagnostics.launched += 1;
 		for (let e of g.__contract?.warnings ?? []) this.registerWarning(`[Shell ${_}] ${e}`);
 		this.emitDiagnostics(), this.emitFireworkEvent("firework:launch", {
 			shellId: _,
-			shellType: N.shellType,
-			shapeType: N.shapeType,
+			shellType: I.shellType,
+			shapeType: I.shapeType,
 			effectType: g.effectType ?? "standard",
-			colorHex: k.getHex(),
+			colorHex: M.getHex(),
 			hasCustomColor: D,
+			hasCustomSmokeColor: k,
+			smokeColorHex: A,
 			sound: g.sound || null,
 			position: {
 				x: x.x,
@@ -9338,9 +9346,9 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				z: C.z
 			},
 			direction: {
-				x: M.x,
-				y: M.y,
-				z: M.z
+				x: F.x,
+				y: F.y,
+				z: F.z
 			},
 			intensity: .2 + (g.shellSize ?? 1) / 6 * .45
 		});
@@ -10238,7 +10246,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			}
 		}
 		if (o && l > .01) {
-			let r = t.prevPosition || t.mesh.position, i = t.mesh.position, a = new e.Vector3().subVectors(i, r), o = a.length(), s = o > .001 ? a.clone().normalize() : t.velocity && t.velocity.lengthSq() > .01 ? t.velocity.clone().normalize() : new e.Vector3(0, 1, 0), c = n.SMOKE, u = c?.flightSmokeStepDist || 1.2, d = Math.max(1, Math.min(8, Math.ceil(o / u))), f = new e.Color(15922680), m = t.color ? f.clone().lerp(t.color, .22) : f;
+			let r = t.prevPosition || t.mesh.position, i = t.mesh.position, a = new e.Vector3().subVectors(i, r), o = a.length(), s = o > .001 ? a.clone().normalize() : t.velocity && t.velocity.lengthSq() > .01 ? t.velocity.clone().normalize() : new e.Vector3(0, 1, 0), c = n.SMOKE, u = c?.flightSmokeStepDist || 1.2, d = Math.max(1, Math.min(8, Math.ceil(o / u))), f = new e.Color(15922680), m = t.preset?.customSmokeColor && t.preset?.smokeColor ? new e.Color(t.preset.smokeColor) : f;
 			for (let t = 1; t <= d; t++) {
 				let n = t / d, a = new e.Vector3().lerpVectors(r, i, n), o = (.2 + .35 * (1 - n)) * ((c?.flightSmokeScale || 4.8) * .12);
 				a.x += (Math.random() - .5) * o, a.y += (Math.random() - .5) * o, a.z += (Math.random() - .5) * o;
@@ -10289,6 +10297,8 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				hasBurstSmoke: !1,
 				burstSmoke: !1,
 				hasCustomColor: !!t.preset?.hasCustomColor,
+				hasCustomSmokeColor: !!(t.preset?.customSmokeColor && t.preset?.smokeColor),
+				smokeColorHex: t.preset?.customSmokeColor && t.preset?.smokeColor ? new e.Color(t.preset.smokeColor).getHex() : void 0,
 				noBurstSound: a || !!t.preset?.noBurstSound,
 				colorHex: t.color.getHex(),
 				position: {
@@ -10314,6 +10324,8 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				hasBurstSmoke: s,
 				burstSmoke: s,
 				hasCustomColor: !!t.preset?.hasCustomColor,
+				hasCustomSmokeColor: !!(t.preset?.customSmokeColor && t.preset?.smokeColor),
+				smokeColorHex: t.preset?.customSmokeColor && t.preset?.smokeColor ? new e.Color(t.preset.smokeColor).getHex() : void 0,
 				noBurstSound: o || !!t.preset?.noBurstSound,
 				colorHex: t.color.getHex(),
 				position: {
@@ -10351,6 +10363,8 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			hasBurstSmoke: _,
 			burstSmoke: _,
 			hasCustomColor: !!t.preset?.hasCustomColor,
+			hasCustomSmokeColor: !!(t.preset?.customSmokeColor && t.preset?.smokeColor),
+			smokeColorHex: t.preset?.customSmokeColor && t.preset?.smokeColor ? new e.Color(t.preset.smokeColor).getHex() : void 0,
 			noBurstSound: h || !!t.preset?.noBurstSound,
 			colorHex: t.color.getHex(),
 			color2Hex: t.color2 ? t.color2.getHex() : null,
@@ -10578,7 +10592,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				t = G ? S < .15 ? .95 : .65 : S < .12 ? 1 : S < .52 ? .85 : .85 * (1 - (S - .52) / .48);
 				let r = this.smokeSystem && this.smokeSystem.quality === "high" ? 3 : 5;
 				if (s.particleIndex % r === 0 && Math.random() < t) {
-					let t = new e.Color(15922681), r = s.preset?.hasCustomColor ? s.baseColor.clone() : t, i = s.velocity.clone().multiplyScalar(.14), a = G ? 1.1 : _ ? 1.4 : 1, o = n.SMOKE, c = v || (o.trailLifeMin + o.trailLifeMax) * .5, l = {
+					let t = new e.Color(15922681), r = s.preset?.customSmokeColor && s.preset?.smokeColor ? new e.Color(s.preset.smokeColor) : t, i = s.velocity.clone().multiplyScalar(.14), a = G ? 1.1 : _ ? 1.4 : 1, o = n.SMOKE, c = v || (o.trailLifeMin + o.trailLifeMax) * .5, l = {
 						category: G ? "burst" : "aerial",
 						force: G,
 						life: c * (.8 + .4 * Math.random()),
@@ -11316,13 +11330,15 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 			} else this.spawnComet(_);
 		}
 		this.pendingDetachedLaunches.sort((e, t) => e.time - t.time);
-		let ae = ee ?? this.resolveBurstHeight(t, a), oe = R || this.resolveLaunchVelocity(ae, p || 0), se = oe.lengthSq() > .001 ? oe.clone().normalize() : new e.Vector3(0, 1, 0);
+		let ae = ee ?? this.resolveBurstHeight(t, a), oe = R || this.resolveLaunchVelocity(ae, p || 0), se = oe.lengthSq() > .001 ? oe.clone().normalize() : new e.Vector3(0, 1, 0), ce = F ? v : t, le = !!(ce?.customSmokeColor && ce?.smokeColor), W = le ? new e.Color(ce.smokeColor).getHex() : void 0;
 		this.emitFireworkEvent("firework:launch", {
 			shellId: Date.now(),
 			shellType: "comet_cluster",
 			shapeType: "comet",
 			effectType: "comet",
 			colorHex: A.getHex(),
+			hasCustomSmokeColor: le,
+			smokeColorHex: W,
 			sound: (F ? v?.sound : t?.sound) || null,
 			position: {
 				x: O.x,
@@ -11493,7 +11509,7 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 					let r = Ot.length();
 					r > .001 ? kt.copy(Ot).normalize() : i.velocity && i.velocity.lengthSq() > .01 ? kt.copy(i.velocity).normalize() : kt.set(0, 1, 0);
 					let a = n.SMOKE, o = a?.flightSmokeStepDist || 1.2, s = Math.max(1, Math.min(x ? 3 : 8, Math.ceil(r / o)));
-					Lt.copy(Rt), i.color && Lt.lerp(i.color, .22);
+					Lt.copy(Rt), i.preset?.customSmokeColor && i.preset?.smokeColor && Lt.set(i.preset.smokeColor);
 					for (let n = 1; n <= s; n++) {
 						let r = n / s;
 						At.lerpVectors(e, t, r);
@@ -11548,13 +11564,13 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 							Math.random() < l && !i.preset?.sparkleAtEnd && !e && this.trailSystem.spawnEffectSpark(i.mesh.position, i.color, !1);
 							let u = (x ? .1 : .25) / n;
 							if (i.preset?.launchSmoke && Math.random() < u && !e) {
-								Dt.copy(i.velocity).multiplyScalar(-.12);
+								Dt.copy(i.velocity).multiplyScalar(-.12), Lt.copy(Rt), i.preset?.customSmokeColor && i.preset?.smokeColor && Lt.set(i.preset.smokeColor);
 								let e = {
 									life: 1.5 + Math.random() * .7,
 									scale: 4.8 + Math.random() * 2.2,
 									growth: 3.2,
 									opacity: .22,
-									color: i.color
+									color: Lt
 								};
 								this.smokeSystem ? this.smokeSystem.addSmokePoint(i.mesh.position, Dt, e) : p.emit("smoke:spawn", {
 									position: i.mesh.position.clone(),
@@ -11959,7 +11975,14 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 		if (this.quality === "off") return;
 		let r = n.SMOKE, i = new e.Vector3(t.position?.x ?? 0, (t.position?.y ?? -50) + 2, t.position?.z ?? 0), a = this.unlimited ? 14 : this.quality === "high" ? 8 : this.quality === "low" ? 3 : 5, o = this.getOccupancyPressure(), s = this.computeSpawnLod(o);
 		if (!s.allowCore) return;
-		let c = Math.max(1, Math.round(a * s.lodScale)), l = new e.Color(14212841), u = t.hasCustomColor && t.colorHex !== void 0 ? l.clone().lerp(new e.Color(t.colorHex), .22) : l, d = new e.Vector3(t.direction?.x ?? 0, t.direction?.y ?? 1, t.direction?.z ?? 0);
+		let c = Math.max(1, Math.round(a * s.lodScale)), l = new e.Color(14212841), u = l;
+		if (t.hasCustomSmokeColor !== void 0) {
+			if (t.hasCustomSmokeColor) {
+				let n = t.smokeColorHex ?? t.smokeColor ?? t.colorHex;
+				n != null && (u = new e.Color(n));
+			}
+		} else t.hasCustomColor && t.colorHex !== void 0 && (u = l.clone().lerp(new e.Color(t.colorHex), .22));
+		let d = new e.Vector3(t.direction?.x ?? 0, t.direction?.y ?? 1, t.direction?.z ?? 0);
 		d.lengthSq() < 1e-4 ? d.set(0, 1, 0) : d.normalize();
 		let f = r.launchBaseScale ?? 7.5, p = r.launchScaleVariance ?? 9.5, m = r.launchNucleusBoost ?? 1.8, h = r.launchBuoyancy ?? 2.2, g = r.launchDrag ?? .72, _ = r.launchLifeMin ?? 2.2, v = r.launchLifeMax ?? 4.8, y = r.launchGrowth ?? 2.8, b = r.launchOpacityMin ?? .22, x = r.launchOpacityMax ?? .34, S = r.launchWindLoftFactor ?? .25, C = r.launchTurbulenceAmplitude ?? .45;
 		for (let t = 0; t < c; t++) {
@@ -11991,7 +12014,13 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 				}
 			}
 		}
-		let s = t.hasCustomColor && t.colorHex !== void 0 ? new e.Color(t.colorHex) : Yt;
+		let s = Yt;
+		if (t.hasCustomSmokeColor !== void 0) {
+			if (t.hasCustomSmokeColor) {
+				let n = t.smokeColorHex ?? t.smokeColor ?? t.colorHex;
+				n != null && (s = new e.Color(n));
+			}
+		} else t.hasCustomColor && t.colorHex !== void 0 && (s = new e.Color(t.colorHex));
 		if (!(t.hasBurstSmoke || t.burstSmoke || t["burst-smoke"] || Array.isArray(t.effects) && t.effects.some((e) => (typeof e == "object" && e ? e.type || e.key : e) === "burst-smoke"))) return;
 		let c = .85 + Math.random() * .55, l = .58 + Math.random() * .42, u = .85 + Math.random() * .55, d = Math.random() * Math.PI * 2, f = (Math.random() - .5) * Math.PI * .65, p = Zt.set(Math.cos(f) * Math.cos(d), Math.sin(f), Math.cos(f) * Math.sin(d)).normalize(), m = Math.random() * Math.PI * 2, h = o * (.18 + .08 * a), g = this.getOccupancyPressure(), _ = this.computeSpawnLod(g);
 		if (!_.allowCore) return;

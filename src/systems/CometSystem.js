@@ -726,6 +726,14 @@ export class CometSystem {
       ? baseVelocity.clone().normalize()
       : new THREE.Vector3(0, 1, 0);
 
+    const activeLaunchPreset = isDetachedCluster ? finalPreset : preset;
+    const isCustomSmokeColor = Boolean(
+      activeLaunchPreset?.customSmokeColor && activeLaunchPreset?.smokeColor
+    );
+    const launchSmokeColorHex = isCustomSmokeColor
+      ? new THREE.Color(activeLaunchPreset.smokeColor).getHex()
+      : undefined;
+
     // Emit a launch event so AudioSystem and LaunchBarge can react
     this.emitFireworkEvent(
       'firework:launch',
@@ -735,6 +743,8 @@ export class CometSystem {
         shapeType: 'comet',
         effectType: 'comet',
         colorHex: clusterColor.getHex(),
+        hasCustomSmokeColor: isCustomSmokeColor,
+        smokeColorHex: launchSmokeColorHex,
         sound: (isDetachedCluster ? finalPreset?.sound : preset?.sound) || null,
         position: {
           x: basePosition.x,
@@ -1422,8 +1432,8 @@ export class CometSystem {
           );
 
           _tempSmokeColor.copy(_tempDefaultSmokeColor);
-          if (comet.color) {
-            _tempSmokeColor.lerp(comet.color, 0.22);
+          if (comet.preset?.customSmokeColor && comet.preset?.smokeColor) {
+            _tempSmokeColor.set(comet.preset.smokeColor);
           }
 
           for (let p = 1; p <= subPoints; p++) {
@@ -1739,12 +1749,16 @@ export class CometSystem {
               const launchSmokeChance = (isCluster ? 0.10 : 0.25) / clusterLoadFactor;
               if (comet.preset?.launchSmoke && Math.random() < launchSmokeChance && !isDetached) {
                 _tempSmokeVel.copy(comet.velocity).multiplyScalar(-0.12);
+                _tempSmokeColor.copy(_tempDefaultSmokeColor);
+                if (comet.preset?.customSmokeColor && comet.preset?.smokeColor) {
+                  _tempSmokeColor.set(comet.preset.smokeColor);
+                }
                 const smokeOptions = {
                   life: 1.5 + Math.random() * 0.7,
                   scale: 4.8 + Math.random() * 2.2,
                   growth: 3.2,
                   opacity: 0.22,
-                  color: comet.color
+                  color: _tempSmokeColor
                 };
                 if (this.smokeSystem) {
                   this.smokeSystem.addSmokePoint(
