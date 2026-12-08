@@ -7,7 +7,11 @@ import {
 } from 'vitest';
 import { ShellPresetFactory } from '../../src/factories/ShellPresetFactory.js';
 import { CometEntity } from '../../src/entities/CometEntity.js';
-import { CometSystem } from '../../src/systems/CometSystem.js';
+import {
+  CometSystem,
+  computeOrganicTrailLife,
+  computeOrganicTrailOpacity
+} from '../../src/systems/CometSystem.js';
 import { FIREWORK_CONFIG } from '../../src/config/fireworks.js';
 
 describe('Comet Launch Trail preset and physics', () => {
@@ -213,10 +217,32 @@ describe('Comet Launch Trail preset and physics', () => {
 
     expect(maxLateral).toBeGreaterThan(0.5);
     expect(spawnTrailParticle.mock.calls.length).toBeGreaterThanOrEqual(12);
-    // Verify bounded customLife for worm trail
-    const firstCallCustomLife = spawnTrailParticle.mock.calls[0][4];
-    expect(firstCallCustomLife).toBeGreaterThanOrEqual(0.7);
-    expect(firstCallCustomLife).toBeLessThanOrEqual(1.0);
+    // Verify organic lifetimes stay within valid 3-tier bounds and vary across particles
+    const spawnedLives = spawnTrailParticle.mock.calls.map((c) => c[4]);
+    const minSpawned = Math.min(...spawnedLives);
+    const maxSpawned = Math.max(...spawnedLives);
+    expect(minSpawned).toBeGreaterThanOrEqual(0.04);
+    expect(maxSpawned).toBeLessThanOrEqual(2.0);
+    expect(maxSpawned - minSpawned).toBeGreaterThan(0.05);
+  });
+
+  it('samples 3-tier organic trail lifetimes and opacities with zero variance when spreadScale is 0', () => {
+    expect(computeOrganicTrailLife(1.0, 0)).toBe(1.0);
+    expect(computeOrganicTrailOpacity(0.8, 0)).toBe(0.8);
+
+    // Early fade tier (roll < 0.18) -> [0.35, 0.65]
+    const earlyLife = computeOrganicTrailLife(1.0, 1.0, () => 0.05);
+    expect(earlyLife).toBeGreaterThanOrEqual(0.35);
+    expect(earlyLife).toBeLessThanOrEqual(0.65);
+
+    // Core body tier (roll = 0.5, tri = 0.5) -> exact 1.0
+    const coreLife = computeOrganicTrailLife(1.0, 1.0, () => 0.5);
+    expect(coreLife).toBeCloseTo(1.0, 5);
+
+    // Lingering ember tier (roll > 0.86) -> [1.35, 1.95]
+    const lingerLife = computeOrganicTrailLife(1.0, 1.0, () => 0.95);
+    expect(lingerLife).toBeGreaterThanOrEqual(1.35);
+    expect(lingerLife).toBeLessThanOrEqual(1.95);
   });
 
   it('forwards custom sound profile overrides on firework:launch for all comet types', () => {

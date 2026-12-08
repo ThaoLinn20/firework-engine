@@ -790,5 +790,21 @@ export const FIREWORK_CONFIG = {
     trailCustomLife: 0.85,
     trailOpacity: 0.85,
     maxStepSpacing: 0.50
+  },
+
+  // Phân phối tan hạt ngẫu nhiên 3 tầng cho vệt đuôi comet (Early Fade + Core Body + Lingering Embers)
+  COMET_TRAIL_ORGANIC_FADE: {
+    enabled: true,
+    minLife: 0.04,
+    earlyFadeChance: 0.18,
+    earlyFadeMin: 0.35,
+    earlyFadeMax: 0.65,
+    jitterMin: 0.65,
+    jitterMax: 1.35,
+    lingerChance: 0.14,
+    lingerMin: 1.35,
+    lingerMax: 1.95,
+    opacityVariance: 0.20,
+    microDriftSpeed: 0.55
   }
 };

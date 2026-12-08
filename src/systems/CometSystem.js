@@ -60,11 +60,67 @@ const _tempSpawnPos = new THREE.Vector3();
 const _tempVelDir = new THREE.Vector3();
 const _tempCracklePos = new THREE.Vector3();
 const _tempDrift = new THREE.Vector3();
+const _tempTrailDriftVel = new THREE.Vector3();
 const _tempSmokeColor = new THREE.Color();
 const _tempDefaultSmokeColor = new THREE.Color(0xf2f5f8);
 const _tempParticleColor = new THREE.Color();
 const _tempSparkleColorA = new THREE.Color(0x666666);
 const _tempSparkleColorB = new THREE.Color(0x997700);
+
+/**
+ * Sample an organic 3-tier lifetime for a comet trail particle so sparks dissolve
+ * naturally at varied times (early fade, triangular core body, and lingering embers)
+ * instead of extinguishing simultaneously.
+ * @param {number} baseLife
+ * @param {number} [spreadScale=1.0]
+ * @param {() => number} [rng=Math.random]
+ * @returns {number}
+ */
+export function computeOrganicTrailLife(
+  baseLife,
+  spreadScale = 1.0,
+  rng = Math.random
+) {
+  const cfg = FIREWORK_CONFIG.COMET_TRAIL_ORGANIC_FADE;
+  const minLife = cfg?.minLife ?? 0.04;
+  if (!cfg || cfg.enabled === false || spreadScale <= 0 || baseLife <= minLife) {
+    return baseLife;
+  }
+
+  const roll = rng();
+  let mult;
+  if (roll < (cfg.earlyFadeChance ?? 0.18)) {
+    const minM = cfg.earlyFadeMin ?? 0.35;
+    const maxM = cfg.earlyFadeMax ?? 0.65;
+    mult = minM + rng() * (maxM - minM);
+  } else if (roll > 1.0 - (cfg.lingerChance ?? 0.14)) {
+    const minM = cfg.lingerMin ?? 1.35;
+    const maxM = cfg.lingerMax ?? 1.95;
+    mult = minM + rng() * (maxM - minM);
+  } else {
+    const tri = 0.5 * (rng() + rng());
+    const minM = cfg.jitterMin ?? 0.65;
+    const maxM = cfg.jitterMax ?? 1.35;
+    mult = minM + tri * (maxM - minM);
+  }
+
+  const blendedMult = 1.0 + (mult - 1.0) * spreadScale;
+  return Math.max(minLife, baseLife * blendedMult);
+}
+
+export function computeOrganicTrailOpacity(
+  baseOpacity,
+  spreadScale = 1.0,
+  rng = Math.random
+) {
+  const cfg = FIREWORK_CONFIG.COMET_TRAIL_ORGANIC_FADE;
+  if (!cfg || cfg.enabled === false || spreadScale <= 0) {
+    return baseOpacity;
+  }
+  const variance = (cfg.opacityVariance ?? 0.20) * Math.min(1.5, spreadScale);
+  const jitter = 1.0 + (rng() * 2.0 - 1.0) * variance;
+  return Math.max(0.02, Math.min(1.0, baseOpacity * jitter));
+}
 
 export class CometSystem {
   constructor(
@@ -1237,6 +1293,55 @@ export class CometSystem {
     }
   }
 
+  spawnOrganicCometTrail(
+    comet,
+    position,
+    color,
+    lifeMultiplier,
+    shimmer,
+    baseCustomLife,
+    baseOpacity,
+    strobe = false,
+    phase = null
+  ) {
+    const rawSpread = comet?.preset?.trailLifeSpread;
+    const spreadScale = rawSpread !== undefined && Number.isFinite(Number(rawSpread))
+      ? Math.max(0, Math.min(2.0, Number(rawSpread)))
+      : 1.0;
+
+    const organicLife = computeOrganicTrailLife(baseCustomLife, spreadScale);
+    const organicOpacity = computeOrganicTrailOpacity(baseOpacity, spreadScale);
+
+    const cfg = FIREWORK_CONFIG.COMET_TRAIL_ORGANIC_FADE;
+    const driftSpeed = (cfg && cfg.enabled !== false && spreadScale > 0)
+      ? (cfg.microDriftSpeed ?? 0.55) * Math.min(1.5, spreadScale)
+      : 0;
+    let driftVel = null;
+    if (driftSpeed > 0.01) {
+      _tempTrailDriftVel.set(
+        (Math.random() - 0.5) * 2.0 * driftSpeed,
+        (Math.random() - 0.5) * driftSpeed,
+        (Math.random() - 0.5) * 2.0 * driftSpeed
+      );
+      driftVel = _tempTrailDriftVel;
+    }
+
+    this.trailSystem.spawnTrailParticle(
+      position,
+      color,
+      lifeMultiplier,
+      shimmer,
+      organicLife,
+      organicOpacity,
+      strobe,
+      driftVel,
+      1.0,
+      1.0,
+      false,
+      phase
+    );
+  }
+
   resolveCometTrailMode(comet) {
     const preset = comet?.preset;
     const explicit = preset?.cometTrail;
@@ -1565,13 +1670,17 @@ export class CometSystem {
           const lifeMul = comet.starLifeMultiplier ?? 1.0;
           const shellSizeScale = comet.shellSize ?? 1.0;
           const densityScale = Math.max(0.05, comet.particleCountMultiplier ?? 1.0);
-          const baseCustomLife = comet.velocity.y > 0 ? (comet.velocity.y / 30) * 0.85 : 0.05;
+          // Decouple trail lifetime from strict linear apex convergence so particles dissolve
+          // progressively along the climb instead of vanishing simultaneously near apex
+          const apexWindow = comet.velocity.y > 0 ? (comet.velocity.y / 30) * 0.85 : 0.12;
+          const baseCustomLife = Math.min(1.25, Math.max(0.28, apexWindow));
           const customLife = baseCustomLife * lifeMul;
 
           if (isStrobeActive) {
             // Hạt Strobe Star: Thả dòng hạt con lấp lánh (Glitter / Strobe Stream) độc lập lệch pha
             if (comet.shouldSpawnTrail(0.49)) {
-              this.trailSystem.spawnTrailParticle(
+              this.spawnOrganicCometTrail(
+                comet,
                 comet.mesh.position,
                 comet.color,
                 0.8,
@@ -1579,10 +1688,6 @@ export class CometSystem {
                 customLife * 0.6,
                 0.85,
                 true, // strobe
-                null,
-                1.0,
-                1.0,
-                false,
                 Math.random() * 1000
               );
             }
@@ -1634,7 +1739,8 @@ export class CometSystem {
                 for (let s = 1; s <= subSteps; s += 1) {
                   const frac = s / subSteps;
                   _tempSpawnPos.lerpVectors(prevPos, currPos, frac);
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     _tempSpawnPos,
                     comet.color,
                     wiggleLifeMul,
@@ -1702,7 +1808,8 @@ export class CometSystem {
                     _tempSpawnPos.z += (Math.random() - 0.5) * dispersion;
                   }
 
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     _tempSpawnPos,
                     comet.color,
                     lifeMultiplier,
@@ -1718,7 +1825,8 @@ export class CometSystem {
                     _tempSamplePos.copy(_tempSpawnPos);
                     _tempSamplePos.x += Math.cos(angle) * lateralR;
                     _tempSamplePos.z += Math.sin(angle) * lateralR;
-                    this.trailSystem.spawnTrailParticle(
+                    this.spawnOrganicCometTrail(
+                      comet,
                       _tempSamplePos,
                       comet.color,
                       lifeMultiplier * 0.9,
@@ -1788,7 +1896,8 @@ export class CometSystem {
 
                 if (isDetached) {
                   _tempParticleColor.copy(comet.color).offsetHSL(0, -0.15, -0.12);
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     spawnPos,
                     _tempParticleColor,
                     0.5 * shellSizeScale,
@@ -1798,7 +1907,8 @@ export class CometSystem {
                     false
                   );
                 } else if (isExplicitThick) {
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     comet.mesh.position,
                     comet.color,
                     1.55 * shellSizeScale,
@@ -1808,7 +1918,8 @@ export class CometSystem {
                     false
                   );
                 } else if (isExplicitThin) {
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     comet.mesh.position,
                     comet.color,
                     0.65 * shellSizeScale,
@@ -1820,7 +1931,8 @@ export class CometSystem {
                 } else if (comet.isTadpole && !hasExplicitStyleOverride) {
                   // Kéo dãn vệt: Tăng thời gian sống của hạt và giảm tỷ lệ sinh để không bị vón cục
                   const tadpoleLife = Math.max(0.75, customLife * 0.90);
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     comet.mesh.position,
                     comet.color,
                     1.4 * shellSizeScale,
@@ -1830,7 +1942,8 @@ export class CometSystem {
                     false
                   );
                 } else if (isCascade && !hasExplicitStyleOverride) {
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     comet.mesh.position,
                     comet.color,
                     1.4 * shellSizeScale,
@@ -1840,7 +1953,8 @@ export class CometSystem {
                     false
                   );
                 } else {
-                  this.trailSystem.spawnTrailParticle(
+                  this.spawnOrganicCometTrail(
+                    comet,
                     comet.mesh.position,
                     comet.color,
                     1.0 * shellSizeScale,
