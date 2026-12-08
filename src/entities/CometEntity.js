@@ -330,17 +330,24 @@ export class CometEntity {
     } else {
       // Use a slightly vertically elongated core for motion blur feel
       const isTadpole = Boolean(this.isTadpole);
-      const isSuperBright = isDetached
+      const isLaunchTrailHead = Boolean(this.isLaunchTrailMode);
+      const isSuperBright = !isLaunchTrailHead && (
+        isDetached
         || Boolean(this.preset?.isSingleComet)
         || Boolean(this.preset?.superBrightHead)
         || isTadpole
-        || this.preset?.shellType === 'comet_single';
+        || this.preset?.shellType === 'comet_single'
+      );
       const isSparkly = Boolean(this.isStrobeStar);
       const effectiveHeadColor = (isTadpole && this.tadpoleColor)
         ? new THREE.Color(this.tadpoleColor)
         : color;
 
-      if (isSuperBright) {
+      if (isLaunchTrailHead) {
+        const launchCfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
+        const headBrightness = launchCfg.headBrightness ?? 3.2;
+        this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.04, 0.12).multiplyScalar(headBrightness);
+      } else if (isSuperBright) {
         this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.05, 0.30).multiplyScalar(9.0);
       } else if (isSparkly) {
         this.coreColor.multiplyScalar(0.4);
@@ -349,9 +356,15 @@ export class CometEntity {
         this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.04, 0.15).multiplyScalar(4.5);
       }
 
+      const launchHeadScale = isLaunchTrailHead
+        ? (FIREWORK_CONFIG.COMET_LAUNCH_TRAIL?.headScale ?? 0.34)
+        : 1.0;
       const coreSize = (isTadpole
         ? COMET_CORE_SIZE * 1.6
-        : (isSuperBright ? COMET_CORE_SIZE * 1.6 : COMET_CORE_SIZE)) * detachedHeadScale * this.shellSize;
+        : (isSuperBright ? COMET_CORE_SIZE * 1.6 : COMET_CORE_SIZE))
+        * detachedHeadScale
+        * launchHeadScale
+        * this.shellSize;
       const coreGeometry = new THREE.SphereGeometry(coreSize, 8, 8);
       const coreMaterial = new THREE.MeshBasicMaterial({
         color: this.coreColor,
@@ -362,7 +375,9 @@ export class CometEntity {
         toneMapped: false
       });
       this.coreMesh = new THREE.Mesh(coreGeometry, coreMaterial);
-      if (isSparkly) {
+      if (isLaunchTrailHead) {
+        this.coreMesh.scale.set(0.55, 1.15, 0.55);
+      } else if (isSparkly) {
         this.coreMesh.scale.set(0.4, 1.2, 0.4);
       } else if (isTadpole) {
         this.coreMesh.scale.set(0.9, 1.6, 0.9);
@@ -374,8 +389,12 @@ export class CometEntity {
       this.mesh.add(this.coreMesh);
 
       // Hot white burning core for all firework star heads
-      const innerSizeRatio = isTadpole ? 0.68 : (isSuperBright ? 0.70 : 0.60);
-      const innerBrightness = isTadpole ? 11.0 : (isSuperBright ? 12.0 : 8.0);
+      const innerSizeRatio = isLaunchTrailHead
+        ? 0.55
+        : (isTadpole ? 0.68 : (isSuperBright ? 0.70 : 0.60));
+      const innerBrightness = isLaunchTrailHead
+        ? (FIREWORK_CONFIG.COMET_LAUNCH_TRAIL?.innerBrightness ?? 4.5)
+        : (isTadpole ? 11.0 : (isSuperBright ? 12.0 : 8.0));
       const innerGeometry = new THREE.SphereGeometry(coreSize * innerSizeRatio, 8, 8);
       const innerBaseColor = isTadpole
         ? effectiveHeadColor.clone().lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(innerBrightness * 0.75)
@@ -389,8 +408,12 @@ export class CometEntity {
         toneMapped: false
       });
       this.innerMesh = new THREE.Mesh(innerGeometry, innerMaterial);
-      const innerScaleX = isSparkly ? 0.4 : (isTadpole ? 0.85 : (isSuperBright ? 0.85 : 0.65));
-      const innerScaleY = isSparkly ? 1.2 : (isTadpole ? 1.55 : (isSuperBright ? 1.7 : 1.65));
+      const innerScaleX = isLaunchTrailHead
+        ? 0.55
+        : (isSparkly ? 0.4 : (isTadpole ? 0.85 : (isSuperBright ? 0.85 : 0.65)));
+      const innerScaleY = isLaunchTrailHead
+        ? 1.15
+        : (isSparkly ? 1.2 : (isTadpole ? 1.55 : (isSuperBright ? 1.7 : 1.65)));
       this.innerMesh.scale.set(innerScaleX, innerScaleY, innerScaleX);
       this.mesh.add(this.innerMesh);
     }
