@@ -25,6 +25,9 @@ describe('Comet Launch Trail preset and physics', () => {
     expect(preset.launchSmoke).toBe(false);
     expect(preset.burstSmoke).toBe(false);
     expect(sized.shellSize).toBe(1.2);
+    expect(
+      factory.getPresetMenuEntries().some((entry) => entry.key === 'comet_launch_trail')
+    ).toBe(true);
   });
 
   it('ascends strictly straight during early flight and bends gently near apex', () => {

@@ -104,6 +104,7 @@ export class ShellPresetFactory {
       { key: 'comet_cluster_detached', label: 'Comet Cluster Detached Beam' },
       { key: 'comet_cluster_cascade', label: 'Comet Cluster Cascade' },
       { key: 'comet_single', label: 'Single Comet Beam' },
+      { key: 'comet_launch_trail', label: 'Comet Launch Trail' },
       { key: 'comet_tadpole_burst', label: 'Comet Tadpole Burst' },
       { key: 'sparkling_comet_branches', label: 'Sparkling Comet Multi Branch' },
       { key: 'crysanthemum', label: 'Chrysanthemum' },
