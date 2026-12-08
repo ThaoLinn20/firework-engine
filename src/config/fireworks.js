@@ -771,5 +771,24 @@ export const FIREWORK_CONFIG = {
     apexDriftAmpMax: 3.0,
     maxStepSpacing: 0.55,
     sparkChance: 0.22
+  },
+
+  // Cấu hình vệt phóng lắc giun mỏng ngắn có nhịp xoắn ốc (Wiggle Worm Trail)
+  WIGGLE_TRAIL: {
+    wiggleAmpMin: 1.4,
+    wiggleAmpMax: 2.8,
+    wiggleFreqMin: 11.0,
+    wiggleFreqMax: 16.5,
+    twistChance: 0.48,
+    twistRadiusMin: 1.8,
+    twistRadiusMax: 3.4,
+    twistSpinFreqMin: 18.0,
+    twistSpinFreqMax: 26.0,
+    twistCycleFreqMin: 2.2,
+    twistCycleFreqMax: 3.6,
+    trailLifeScale: 0.32,
+    trailCustomLife: 0.26,
+    trailOpacity: 0.65,
+    maxStepSpacing: 0.65
   }
 };

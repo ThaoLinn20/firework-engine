@@ -173,4 +173,48 @@ describe('Comet Launch Trail preset and physics', () => {
     }
     expect(triggerAscentSubBurst).toHaveBeenCalled();
   });
+
+  it('applies serpentine wiggle motion and short thin continuous trail when cometTrail is wiggle', () => {
+    const scene = new THREE.Scene();
+    const spawnTrailParticle = vi.fn();
+    const trailSystem = {
+      spawnTrailParticle,
+      spawnEffectSpark: vi.fn()
+    };
+    const cometSystem = new CometSystem(scene, trailSystem, null);
+    const factory = new ShellPresetFactory();
+    const preset = {
+      ...factory.createPresetByKey('comet_launch_trail'),
+      cometTrail: 'wiggle',
+      wiggleTrail: true
+    };
+
+    const comet = cometSystem.spawnComet({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0x00ffaa),
+      preset
+    });
+
+    expect(comet.isWiggleTrail).toBe(true);
+    expect(cometSystem.resolveCometTrailMode(comet)).toBe('wiggle');
+
+    let maxLateral = 0;
+    for (let i = 0; i < 12; i++) {
+      cometSystem.update(0.05);
+      const lat = Math.hypot(
+        comet.mesh.position.x - comet.ballisticPosition.x,
+        comet.mesh.position.z - comet.ballisticPosition.z
+      );
+      if (lat > maxLateral) {
+        maxLateral = lat;
+      }
+    }
+
+    expect(maxLateral).toBeGreaterThan(0.5);
+    expect(spawnTrailParticle.mock.calls.length).toBeGreaterThanOrEqual(12);
+    // Verify short customLife for worm-like short trail
+    const firstCallCustomLife = spawnTrailParticle.mock.calls[0][4];
+    expect(firstCallCustomLife).toBeLessThanOrEqual(0.35);
+  });
 });

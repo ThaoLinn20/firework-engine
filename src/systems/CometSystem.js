@@ -1247,6 +1247,7 @@ export class CometSystem {
       if (explicit === 'thick') return 'thick';
       if (explicit === 'thin') return 'thin';
       if (explicit === 'normal') return 'normal';
+      if (explicit === 'wiggle') return 'wiggle';
       if (explicit === 'ascent-bursts') return 'ascent-bursts';
     }
 
@@ -1258,6 +1259,9 @@ export class CometSystem {
     }
     if (preset?.launchTrail === false) {
       return 'none';
+    }
+    if (Boolean(preset?.wiggleTrail)) {
+      return 'wiggle';
     }
     if (Boolean(preset?.detachedTrail) || preset?.shellType === 'comet_cluster_detached') {
       return 'detached';
@@ -1605,8 +1609,42 @@ export class CometSystem {
               const isExplicitThick = trailMode === 'thick';
               const isExplicitThin = trailMode === 'thin';
               const isExplicitNormal = trailMode === 'normal';
+              const isWiggleMode = trailMode === 'wiggle';
 
-              if (isLaunchTrailComet && !isExplicitDetached) {
+              if (isWiggleMode) {
+                const wiggleCfg = FIREWORK_CONFIG.WIGGLE_TRAIL || {};
+                const prevPos = comet.prevPosition || comet.mesh.position;
+                const currPos = comet.mesh.position;
+                const moveDist = prevPos.distanceTo(currPos);
+                const maxSpacing = wiggleCfg.maxStepSpacing ?? 0.65;
+                const subSteps = Math.max(
+                  1,
+                  Math.min(10, Math.ceil(moveDist / Math.max(0.2, maxSpacing)))
+                );
+                const wiggleLifeMul = (wiggleCfg.trailLifeScale ?? 0.32) * shellSizeScale;
+                const wiggleCustomLife = Math.min(
+                  customLife,
+                  wiggleCfg.trailCustomLife ?? 0.26
+                );
+                const wiggleOpacity = Math.min(
+                  1.0,
+                  (wiggleCfg.trailOpacity ?? 0.65) * Math.max(0.2, currentOpacity)
+                );
+
+                for (let s = 1; s <= subSteps; s += 1) {
+                  const frac = s / subSteps;
+                  _tempSpawnPos.lerpVectors(prevPos, currPos, frac);
+                  this.trailSystem.spawnTrailParticle(
+                    _tempSpawnPos,
+                    comet.color,
+                    wiggleLifeMul,
+                    false,
+                    wiggleCustomLife,
+                    wiggleOpacity,
+                    false
+                  );
+                }
+              } else if (isLaunchTrailComet && !isExplicitDetached) {
                 const ascentCfg = FIREWORK_CONFIG.ASCENT || {};
                 const launchCfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
                 const timeToApex = Math.max(0.1, comet.timeToApex || (comet.initialVy / 30) || 1.5);

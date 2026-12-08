@@ -3251,17 +3251,26 @@ export class FireworkSystem {
         customLife = Math.min(baseTrailLife, remainingLife);
       }
       const isFloralChild = item.shellType === 'floral-child';
-      const isDetached = Boolean(item.preset?.detachedTrail)
+      const isWiggle = Boolean(item.preset?.wiggleTrail) || item.preset?.cometTrail === 'wiggle';
+      const isDetached = !isWiggle && (
+        Boolean(item.preset?.detachedTrail)
         || item.preset?.cometTrail === 'detached'
         || item.preset?.cometTrail === 'detached-trail'
-        || item.shellType === 'comet_cluster_detached';
-      const isThin = (Boolean(item.preset?.thinTrail) || isDetached) && !isFloralChild;
+        || item.shellType === 'comet_cluster_detached'
+      );
+      const isThin = (Boolean(item.preset?.thinTrail) || isDetached || isWiggle) && !isFloralChild;
       const isBouquetComet = (item.preset?.isBouquetComet || (isFloralChild && item.preset?.thickTrail)) && !isThin;
       const isThick = (item.preset?.thickTrail || isBouquetComet) && !isThin;
       const ascentCfg = FIREWORK_CONFIG.ASCENT;
+      const wiggleCfg = FIREWORK_CONFIG.WIGGLE_TRAIL || {};
 
       let baseLifeMul;
-      if (isDetached) {
+      if (isWiggle) {
+        baseLifeMul = wiggleCfg.trailLifeScale ?? 0.32;
+        if (customLife === null) {
+          customLife = wiggleCfg.trailCustomLife ?? 0.26;
+        }
+      } else if (isDetached) {
         baseLifeMul = 0.20;
       } else if (isThin) {
         baseLifeMul = 0.22;
@@ -3273,17 +3282,21 @@ export class FireworkSystem {
         baseLifeMul = ascentCfg?.trailLifeMultiplier ?? 0.55;
       }
 
-      const lifeMultiplier = isDetached
-        ? 0.20
-        : (isThin ? 0.22 : baseLifeMul * (0.6 + 0.4 * trailIntensity));
-      const opacity = isDetached
-        ? 0.38 * trailIntensity
-        : (isThin
-          ? 0.65 * trailIntensity
-          : Math.min(
-            1.0,
-            (ascentCfg?.trailOpacity ?? 1.0) * trailIntensity * (isBouquetComet ? 1.4 : 1.0)
-          ));
+      const lifeMultiplier = isWiggle
+        ? baseLifeMul
+        : (isDetached
+          ? 0.20
+          : (isThin ? 0.22 : baseLifeMul * (0.6 + 0.4 * trailIntensity)));
+      const opacity = isWiggle
+        ? (wiggleCfg.trailOpacity ?? 0.65) * trailIntensity
+        : (isDetached
+          ? 0.38 * trailIntensity
+          : (isThin
+            ? 0.65 * trailIntensity
+            : Math.min(
+              1.0,
+              (ascentCfg?.trailOpacity ?? 1.0) * trailIntensity * (isBouquetComet ? 1.4 : 1.0)
+            )));
 
       const progress = item.getProgress ? item.getProgress() : 0.5;
       const ovalFactor = Math.sin(Math.PI * progress);
@@ -3302,8 +3315,14 @@ export class FireworkSystem {
         );
       }
 
+      const prevPos = item.prevPosition || item.mesh.position;
+      const currPos = item.mesh.position;
       let subSteps;
-      if (isThin || isDetached) {
+      if (isWiggle) {
+        const moveDist = prevPos.distanceTo(currPos);
+        const maxSpacing = wiggleCfg.maxStepSpacing ?? 0.65;
+        subSteps = Math.max(2, Math.min(10, Math.ceil(moveDist / Math.max(0.2, maxSpacing))));
+      } else if (isThin || isDetached) {
         subSteps = 2;
       } else if (isBouquetComet) {
         subSteps = 2;
@@ -3315,8 +3334,6 @@ export class FireworkSystem {
         );
       }
 
-      const prevPos = item.prevPosition || item.mesh.position;
-      const currPos = item.mesh.position;
       const extraChance = (isThin || isDetached)
         ? 0.0
         : (isBouquetComet ? 0.85 : (ascentCfg?.midExtraParticleChance ?? 0.75) * Math.pow(ovalFactor, 0.85));

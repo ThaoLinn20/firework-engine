@@ -45,6 +45,22 @@ export class ShellEntity {
     this.prevTrailOffset = new THREE.Vector3(0, 0, 0);
     this.sputterKick = new THREE.Vector3(0, 0, 0);
     const ascentCfg = FIREWORK_CONFIG.ASCENT;
+    this.isWiggleTrail = Boolean(preset?.wiggleTrail) || preset?.cometTrail === 'wiggle';
+    if (this.isWiggleTrail) {
+      const wCfg = FIREWORK_CONFIG.WIGGLE_TRAIL || {};
+      this.wiggleAmp = (wCfg.wiggleAmpMin ?? 1.4) + Math.random() * ((wCfg.wiggleAmpMax ?? 2.8) - (wCfg.wiggleAmpMin ?? 1.4));
+      this.wiggleFreq = (wCfg.wiggleFreqMin ?? 11.0) + Math.random() * ((wCfg.wiggleFreqMax ?? 16.5) - (wCfg.wiggleFreqMin ?? 11.0));
+      this.wigglePhase1 = Math.random() * Math.PI * 2;
+      this.wigglePhase2 = Math.random() * Math.PI * 2;
+      this.wigglePlaneAngle = Math.random() * Math.PI * 2;
+      this.wiggleTurnRate = (Math.random() < 0.5 ? 1 : -1) * (0.9 + Math.random() * 1.1);
+      this.wiggleHasTwist = Math.random() < (wCfg.twistChance ?? 0.48);
+      this.wiggleTwistDir = Math.random() < 0.5 ? 1 : -1;
+      this.wiggleTwistRadius = (wCfg.twistRadiusMin ?? 1.8) + Math.random() * ((wCfg.twistRadiusMax ?? 3.4) - (wCfg.twistRadiusMin ?? 1.8));
+      this.wiggleTwistSpinFreq = (wCfg.twistSpinFreqMin ?? 18.0) + Math.random() * ((wCfg.twistSpinFreqMax ?? 26.0) - (wCfg.twistSpinFreqMin ?? 18.0));
+      this.wiggleTwistCycleFreq = (wCfg.twistCycleFreqMin ?? 2.2) + Math.random() * ((wCfg.twistCycleFreqMax ?? 3.6) - (wCfg.twistCycleFreqMin ?? 2.2));
+      this.wiggleTwistPhase = Math.random() * Math.PI * 2;
+    }
     this.wobbleEnabled = ascentCfg?.wobbleEnabled !== false;
     this.wobblePhase = Math.random() * Math.PI * 2;
     // Tần số xoay xoắn ốc ngẫu nhiên cho từng quả, lấy baseWobbleFreq làm mốc max
@@ -343,7 +359,34 @@ export class ShellEntity {
 
     this.currentTrailIntensity = intensity;
 
-    if (this.wobbleEnabled) {
+    if (this.isWiggleTrail) {
+      const env = Math.min(1.0, this.age / 0.14);
+      const planeAngle = this.wigglePlaneAngle + this.wiggleTurnRate * this.age;
+      const sway = (
+        Math.sin(this.age * this.wiggleFreq + this.wigglePhase1) * this.wiggleAmp
+        + Math.sin(this.age * this.wiggleFreq * 0.53 + this.wigglePhase2) * (this.wiggleAmp * 0.38)
+      ) * env;
+      let offX = Math.cos(planeAngle) * sway;
+      let offZ = Math.sin(planeAngle) * sway;
+
+      if (this.wiggleHasTwist) {
+        const twistWave = Math.max(0, Math.sin(this.age * this.wiggleTwistCycleFreq + this.wiggleTwistPhase));
+        const twistWindow = Math.pow(twistWave, 4) * env;
+        if (twistWindow > 0.01) {
+          const spin = this.wiggleTwistDir * this.age * this.wiggleTwistSpinFreq;
+          const r = this.wiggleTwistRadius * twistWindow;
+          offX += Math.cos(spin) * r;
+          offZ += Math.sin(spin) * r;
+        }
+      }
+
+      this.trailOffset.set(0, 0, 0);
+      this.mesh.position.set(
+        this.basePosition.x + offX,
+        this.basePosition.y,
+        this.basePosition.z + offZ
+      );
+    } else if (this.wobbleEnabled) {
       // Tích lũy góc quay biến thiên vận tốc (lúc tăng lúc giảm tự nhiên theo động lực học)
       const freqMod = 1.0 +
         this.speedModulationAmp * Math.sin(this.age * 12.0 + this.phaseMod1) +
@@ -393,8 +436,10 @@ export class ShellEntity {
       this.trailOffset.set(0, 0, 0);
     }
 
-    // Đầu hạt sáng bay thẳng tuyệt đối theo quỹ đạo đạn đạo chuẩn xác (không bị lắc)
-    this.mesh.position.copy(this.basePosition);
+    if (!this.isWiggleTrail) {
+      // Đầu hạt sáng bay thẳng tuyệt đối theo quỹ đạo đạn đạo chuẩn xác (không bị lắc)
+      this.mesh.position.copy(this.basePosition);
+    }
 
     const isSparkleEndActive = Boolean(this.preset?.sparkleAtEnd && progress > 0.60);
     const shouldStrobe = (this.isStrobe && !this.preset?.sparkleAtEnd) || isSparkleEndActive;

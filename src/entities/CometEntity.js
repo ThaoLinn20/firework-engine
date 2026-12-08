@@ -163,6 +163,23 @@ export class CometEntity {
       this.apexDriftAmp = minAmp + Math.random() * Math.max(0, maxAmp - minAmp);
     }
 
+    this.isWiggleTrail = Boolean(preset?.wiggleTrail) || preset?.cometTrail === 'wiggle';
+    if (this.isWiggleTrail) {
+      const wCfg = FIREWORK_CONFIG.WIGGLE_TRAIL || {};
+      this.wiggleAmp = (wCfg.wiggleAmpMin ?? 1.4) + Math.random() * ((wCfg.wiggleAmpMax ?? 2.8) - (wCfg.wiggleAmpMin ?? 1.4));
+      this.wiggleFreq = (wCfg.wiggleFreqMin ?? 11.0) + Math.random() * ((wCfg.wiggleFreqMax ?? 16.5) - (wCfg.wiggleFreqMin ?? 11.0));
+      this.wigglePhase1 = Math.random() * Math.PI * 2;
+      this.wigglePhase2 = Math.random() * Math.PI * 2;
+      this.wigglePlaneAngle = Math.random() * Math.PI * 2;
+      this.wiggleTurnRate = (Math.random() < 0.5 ? 1 : -1) * (0.9 + Math.random() * 1.1);
+      this.wiggleHasTwist = Math.random() < (wCfg.twistChance ?? 0.48);
+      this.wiggleTwistDir = Math.random() < 0.5 ? 1 : -1;
+      this.wiggleTwistRadius = (wCfg.twistRadiusMin ?? 1.8) + Math.random() * ((wCfg.twistRadiusMax ?? 3.4) - (wCfg.twistRadiusMin ?? 1.8));
+      this.wiggleTwistSpinFreq = (wCfg.twistSpinFreqMin ?? 18.0) + Math.random() * ((wCfg.twistSpinFreqMax ?? 26.0) - (wCfg.twistSpinFreqMin ?? 18.0));
+      this.wiggleTwistCycleFreq = (wCfg.twistCycleFreqMin ?? 2.2) + Math.random() * ((wCfg.twistCycleFreqMax ?? 3.6) - (wCfg.twistCycleFreqMin ?? 2.2));
+      this.wiggleTwistPhase = Math.random() * Math.PI * 2;
+    }
+
     // Burst smoke trajectory wake detection (Active Effects Universality)
     this.hasBurstSmoke = Boolean(
       preset?.['burst-smoke'] ||
@@ -642,6 +659,44 @@ export class CometEntity {
           this.ballisticPosition.y,
           this.ballisticPosition.z + offsetZ
         );
+      } else if (this.isWiggleTrail) {
+        const env = Math.min(1.0, this.age / 0.14);
+        const planeAngle = this.wigglePlaneAngle + this.wiggleTurnRate * this.age;
+        const sway = (
+          Math.sin(this.age * this.wiggleFreq + this.wigglePhase1) * this.wiggleAmp
+          + Math.sin(this.age * this.wiggleFreq * 0.53 + this.wigglePhase2) * (this.wiggleAmp * 0.38)
+        ) * env;
+        let lateralA = Math.cos(planeAngle) * sway;
+        let lateralB = Math.sin(planeAngle) * sway;
+
+        if (this.wiggleHasTwist) {
+          const twistWave = Math.max(0, Math.sin(this.age * this.wiggleTwistCycleFreq + this.wiggleTwistPhase));
+          const twistWindow = Math.pow(twistWave, 4) * env;
+          if (twistWindow > 0.01) {
+            const spin = this.wiggleTwistDir * this.age * this.wiggleTwistSpinFreq;
+            const r = this.wiggleTwistRadius * twistWindow;
+            lateralA += Math.cos(spin) * r;
+            lateralB += Math.sin(spin) * r;
+          }
+        }
+
+        const velLenSq = this.velocity.lengthSq();
+        if (velLenSq > 0.04) {
+          _tempTadpoleDir.copy(this.velocity).normalize();
+          const refUp = Math.abs(_tempTadpoleDir.y) > 0.88 ? _vX : _vUp;
+          _tempTadpoleRight.crossVectors(_tempTadpoleDir, refUp).normalize();
+          _tempTadpoleUp.crossVectors(_tempTadpoleRight, _tempTadpoleDir).normalize();
+          _tempTadpoleOffset.set(0, 0, 0)
+            .addScaledVector(_tempTadpoleRight, lateralA)
+            .addScaledVector(_tempTadpoleUp, lateralB);
+          this.mesh.position.copy(this.ballisticPosition).add(_tempTadpoleOffset);
+        } else {
+          this.mesh.position.set(
+            this.ballisticPosition.x + lateralA,
+            this.ballisticPosition.y,
+            this.ballisticPosition.z + lateralB
+          );
+        }
       } else if (this.isLaunchTrailComet) {
         const cfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
         const driftStart = cfg.apexDriftStart ?? 0.62;
