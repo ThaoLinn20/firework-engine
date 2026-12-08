@@ -23,7 +23,7 @@ export class TrailSystem {
     const baseMax = FIREWORK_CONFIG.SYSTEM.maxTrailParticles;
     this.allocatedMaxTrailParticles = Math.max(
       100000,
-      Math.round(baseMax * 2.0)
+      Math.round(baseMax * 1.67)
     );
     this.maxTrailParticles = baseMax;
 

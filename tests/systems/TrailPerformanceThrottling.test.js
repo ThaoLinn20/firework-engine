@@ -154,4 +154,82 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
     expect(trailSystem.trailParticles[0].position.y).not.toBe(initialY);
     expect(trailSystem.trailParticles[0].age).toBeCloseTo(0.016, 3);
   });
+
+  it('should scale trail budget across graphics quality tiers within allocated GPU capacity', () => {
+    const baseMax = FIREWORK_CONFIG.SYSTEM.maxTrailParticles;
+    expect(baseMax).toBe(300000);
+    expect(trailSystem.allocatedMaxTrailParticles).toBeGreaterThanOrEqual(480000);
+
+    trailSystem.setGraphicsQuality('low');
+    expect(trailSystem.maxTrailParticles).toBe(Math.floor(baseMax * 0.4));
+
+    trailSystem.setGraphicsQuality('medium');
+    expect(trailSystem.maxTrailParticles).toBe(baseMax);
+
+    trailSystem.setGraphicsQuality('high');
+    expect(trailSystem.maxTrailParticles).toBe(Math.floor(baseMax * 1.6));
+    expect(trailSystem.maxTrailParticles).toBeLessThanOrEqual(
+      trailSystem.allocatedMaxTrailParticles
+    );
+  });
+
+  it('should keep FireworkSystem maxBurstParticles aligned with allocatedMaxBurstParticles', () => {
+    expect(fireworkSystem.allocatedMaxBurstParticles).toBe(100000);
+
+    fireworkSystem.setGraphicsQuality('high');
+    expect(fireworkSystem.maxBurstParticles).toBeLessThanOrEqual(
+      fireworkSystem.allocatedMaxBurstParticles
+    );
+
+    fireworkSystem.setGraphicsQuality('medium');
+    expect(fireworkSystem.maxBurstParticles).toBeLessThanOrEqual(
+      fireworkSystem.allocatedMaxBurstParticles
+    );
+  });
+
+  it('should adaptively throttle burst trail sub-steps under heavy barrage load', () => {
+    const createFastStar = () => BurstParticleFactory.createParticle({
+      position: new THREE.Vector3(0, 200, 0),
+      velocity: new THREE.Vector3(120, 0, 0),
+      color: new THREE.Color(0xffaa00),
+      baseColor: new THREE.Color(0xffaa00),
+      maxLife: 2.0,
+      effectType: 'crysanthemum-trail',
+      effectState: {
+        effectType: 'crysanthemum-trail'
+      }
+    });
+
+    vi.spyOn(Math, 'random').mockReturnValue(0.05);
+
+    // Light load: 1 star moving ~1.92 units in 0.016s -> full sub-steps (3)
+    fireworkSystem.burstParticles = [createFastStar()];
+    fireworkSystem.updateBurstParticles(0.016);
+    const lightLoadTrailsPerStar = trailSystem.trailParticles.length;
+    expect(lightLoadTrailsPerStar).toBeGreaterThanOrEqual(3);
+
+    // Heavy barrage load: 6000 active stars (> startBurstCount 1800, trailLoadRatio > 0.45)
+    trailSystem.clear();
+    const heavyList = [createFastStar()];
+    const dummyDormant = BurstParticleFactory.createParticle({
+      position: new THREE.Vector3(0, 200, 0),
+      velocity: new THREE.Vector3(0, 0, 0),
+      color: new THREE.Color(0x000000),
+      baseColor: new THREE.Color(0x000000),
+      maxLife: 2.0,
+      effectType: 'no-trail',
+      effectState: {
+        effectType: 'no-trail'
+      }
+    });
+    for (let i = 1; i < 6000; i++) {
+      heavyList.push(dummyDormant);
+    }
+    fireworkSystem.burstParticles = heavyList;
+    fireworkSystem.updateBurstParticles(0.016);
+
+    // Heavy load caps maxSubSteps to 1 per star
+    expect(trailSystem.trailParticles.length).toBe(1);
+    expect(trailSystem.trailParticles.length).toBeLessThan(lightLoadTrailsPerStar);
+  });
 });

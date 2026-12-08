@@ -117,7 +117,7 @@ export class FireworkSystem {
     this.instancedShellRenderer = new InstancedShellRenderer(scene);
 
     // Global Burst Particle System (Option 2)
-    this.allocatedMaxBurstParticles = 50000; // Pre-allocate for high particle limits
+    this.allocatedMaxBurstParticles = 100000; // Pre-allocate for high particle limits
     this.maxBurstParticles = 6000;
     this.graphicsQualityMultiplier = 1.0;
     this.burstParticles = [];
@@ -271,13 +271,22 @@ export class FireworkSystem {
     const baseMax = FIREWORK_CONFIG.SYSTEM.maxBurstParticles;
     if (quality === 'low') {
       this.graphicsQualityMultiplier = 0.5;
-      this.maxBurstParticles = Math.round(baseMax * 0.5);
+      this.maxBurstParticles = Math.min(
+        this.allocatedMaxBurstParticles,
+        Math.round(baseMax * 0.5)
+      );
     } else if (quality === 'medium') {
       this.graphicsQualityMultiplier = 1.0;
-      this.maxBurstParticles = baseMax;
+      this.maxBurstParticles = Math.min(
+        this.allocatedMaxBurstParticles,
+        baseMax
+      );
     } else if (quality === 'high') {
       this.graphicsQualityMultiplier = 1.5;
-      this.maxBurstParticles = Math.round(baseMax * 1.6667);
+      this.maxBurstParticles = Math.min(
+        this.allocatedMaxBurstParticles,
+        Math.round(baseMax * 1.6667)
+      );
     }
   }
 
@@ -1852,7 +1861,13 @@ export class FireworkSystem {
     let throttlingScale = 1.0;
     if (throttlingConfig.enabled) {
       const activeCount = Array.isArray(this.burstParticles) ? this.burstParticles.length : 0;
-      const poolCapacity = Math.max(1, this.maxBurstParticles || 6000);
+      const poolCapacity = Math.max(
+        1,
+        Math.min(
+          this.maxBurstParticles || 6000,
+          this.allocatedMaxBurstParticles || 100000
+        )
+      );
       const capacityRatio = activeCount / poolCapacity;
 
       if (capacityRatio > throttlingConfig.threshold) {
@@ -4338,6 +4353,22 @@ export class FireworkSystem {
           && p.particleIndex >= (p.totalParticleCount - 5);
         const isCometRing = p.effectState?.effectType === 'comet-ring';
         const burstTrailCfg = FIREWORK_CONFIG.BURST;
+        const adaptiveCfg = FIREWORK_CONFIG.SYSTEM?.trailAdaptiveThrottling;
+        let trailLoadRatio = 0;
+        if (adaptiveCfg && adaptiveCfg.enabled !== false) {
+          const startCount = adaptiveCfg.startBurstCount ?? 1800;
+          const fullCount = Math.max(startCount + 1, adaptiveCfg.fullBurstCount ?? 7500);
+          const curBurstCount = this.burstParticles.length;
+          if (curBurstCount > startCount) {
+            trailLoadRatio = Math.min(
+              1.0,
+              (curBurstCount - startCount) / (fullCount - startCount)
+            );
+          }
+        }
+        const adaptiveSpawnMul = 1.0 - trailLoadRatio * (
+          1.0 - (adaptiveCfg?.minSpawnChanceMultiplier ?? 0.42)
+        );
         const baseSpawnChance = burstTrailCfg?.defaultTrailSpawnChance ?? 0.95;
         const defaultSpawnChance = (isHalfFlashTentacle || isSplitFlashBeam || isCometRing || isChrysanthemumSpiral)
           ? 0.95
@@ -4345,7 +4376,9 @@ export class FireworkSystem {
         const densityScale = Number.isFinite(p.trailDensityScale) ? p.trailDensityScale : 1.0;
         const spawnChance = Math.min(
           1.0,
-          (trailSpawnChance !== undefined ? trailSpawnChance : defaultSpawnChance) * Math.min(2.0, densityScale)
+          (trailSpawnChance !== undefined ? trailSpawnChance : defaultSpawnChance)
+            * Math.min(2.0, densityScale)
+            * adaptiveSpawnMul
         );
 
         if (Math.random() < spawnChance * parentFade) {
@@ -4365,8 +4398,15 @@ export class FireworkSystem {
           const startPos = p.prevPosition || p.position;
           const moveDist = startPos.distanceTo(p.position);
           const isDiscretePulse = trailSpawnChance !== undefined && trailSpawnChance < 0.5;
-          const targetStride = burstTrailCfg?.trailStride ?? 0.45;
-          const maxSubSteps = burstTrailCfg?.maxTrailSubSteps ?? 3;
+          const baseStride = burstTrailCfg?.trailStride ?? 0.45;
+          const strideMul = 1.0 + trailLoadRatio * (
+            (adaptiveCfg?.maxStrideMultiplier ?? 3.2) - 1.0
+          );
+          const targetStride = baseStride * strideMul;
+          const baseMaxSubSteps = burstTrailCfg?.maxTrailSubSteps ?? 3;
+          const maxSubSteps = trailLoadRatio > 0.45
+            ? 1
+            : (trailLoadRatio > 0.20 ? Math.min(2, baseMaxSubSteps) : baseMaxSubSteps);
           const steps = isDiscretePulse
             ? 1
             : Math.min(

@@ -21,8 +21,15 @@ var t = {
 }, n = {
 	GRAVITY: -30,
 	SYSTEM: {
-		maxBurstParticles: 2e5,
-		maxTrailParticles: 15e4,
+		maxBurstParticles: 1e5,
+		maxTrailParticles: 3e5,
+		trailAdaptiveThrottling: {
+			enabled: !0,
+			startBurstCount: 1800,
+			fullBurstCount: 7500,
+			maxStrideMultiplier: 3.2,
+			minSpawnChanceMultiplier: .42
+		},
 		crackleCloudSpeed: 24,
 		baseBurstPointSize: 26,
 		burstFadeExponent: 2.15,
@@ -9182,7 +9189,7 @@ var Fe = n.SYSTEM.crackleSparkColor, Q = new e.Vector3(), Ie = new e.Vector3(), 
 			brightnessMax: 1.45,
 			sizeCurve: .9,
 			brightnessCurve: 1.15
-		}, this.instancedShellRenderer = new Se(t), this.allocatedMaxBurstParticles = 5e4, this.maxBurstParticles = 6e3, this.graphicsQualityMultiplier = 1, this.burstParticles = [], this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles), this.globalBurstGeometry = new e.BufferGeometry(), this.globalBurstGeometry.setAttribute("position", new e.BufferAttribute(this.burstPositionsArray, 3)), this.globalBurstGeometry.setAttribute("color", new e.BufferAttribute(this.burstColorsArray, 3)), this.globalBurstGeometry.setAttribute("aSize", new e.BufferAttribute(this.burstSizesArray, 1)), this.globalBurstGeometry.setAttribute("aOpacity", new e.BufferAttribute(this.burstOpacitiesArray, 1));
+		}, this.instancedShellRenderer = new Se(t), this.allocatedMaxBurstParticles = 1e5, this.maxBurstParticles = 6e3, this.graphicsQualityMultiplier = 1, this.burstParticles = [], this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles), this.globalBurstGeometry = new e.BufferGeometry(), this.globalBurstGeometry.setAttribute("position", new e.BufferAttribute(this.burstPositionsArray, 3)), this.globalBurstGeometry.setAttribute("color", new e.BufferAttribute(this.burstColorsArray, 3)), this.globalBurstGeometry.setAttribute("aSize", new e.BufferAttribute(this.burstSizesArray, 1)), this.globalBurstGeometry.setAttribute("aOpacity", new e.BufferAttribute(this.burstOpacitiesArray, 1));
 		let a = ue({
 			edgeSoftness: d.post?.particleEdgeSoftness ?? .75,
 			usePerParticleAttributes: !0
@@ -9208,7 +9215,7 @@ var Fe = n.SYSTEM.crackleSparkColor, Q = new e.Vector3(), Ie = new e.Vector3(), 
 	setGraphicsQuality(e) {
 		this.graphicsQuality = e;
 		let t = n.SYSTEM.maxBurstParticles;
-		e === "low" ? (this.graphicsQualityMultiplier = .5, this.maxBurstParticles = Math.round(t * .5)) : e === "medium" ? (this.graphicsQualityMultiplier = 1, this.maxBurstParticles = t) : e === "high" && (this.graphicsQualityMultiplier = 1.5, this.maxBurstParticles = Math.round(t * 1.6667));
+		e === "low" ? (this.graphicsQualityMultiplier = .5, this.maxBurstParticles = Math.min(this.allocatedMaxBurstParticles, Math.round(t * .5))) : e === "medium" ? (this.graphicsQualityMultiplier = 1, this.maxBurstParticles = Math.min(this.allocatedMaxBurstParticles, t)) : e === "high" && (this.graphicsQualityMultiplier = 1.5, this.maxBurstParticles = Math.min(this.allocatedMaxBurstParticles, Math.round(t * 1.6667)));
 	}
 	emitFireworkEvent(e, t) {
 		p.emit(e, t);
@@ -9687,7 +9694,7 @@ var Fe = n.SYSTEM.crackleSparkColor, Q = new e.Vector3(), Ie = new e.Vector3(), 
 			outlineMinFloor: .7
 		}, _ = 1;
 		if (g.enabled) {
-			let t = (Array.isArray(this.burstParticles) ? this.burstParticles.length : 0) / Math.max(1, this.maxBurstParticles || 6e3);
+			let t = (Array.isArray(this.burstParticles) ? this.burstParticles.length : 0) / Math.max(1, Math.min(this.maxBurstParticles || 6e3, this.allocatedMaxBurstParticles || 1e5));
 			if (t > g.threshold) {
 				let n = r?.shapeRenderMode === "outline" || e === "star" || e === "heart" || e === "ring" || e === "ring_v2" || e === "smiley" ? g.outlineMinFloor ?? .7 : g.minFloor ?? .5, i = Math.min(1, Math.max(0, (t - g.threshold) / (1 - g.threshold)));
 				_ = 1 - (1 - n) * i;
@@ -10523,16 +10530,21 @@ var Fe = n.SYSTEM.crackleSparkColor, Q = new e.Vector3(), Ie = new e.Vector3(), 
 				"noTrail"
 			].includes(e.type || e.key)), ce = T.isEffectActive(s, "no-trail") || !se && !!s.preset?.noTrail || s.effectType === "no-trail" || s.effectType === "notrail", G = T.isEffectActive(s, "dark_phase") || T.isEffectActive(s, "dark-phase") || !!(s.preset?.darkPhase || s.preset?.["dark-phase"] || s.preset?.dark_phase);
 			if (d && (!U || z) && (!H || V) && !oe && !ie && !ce && !G && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01) {
-				let e = s.effectState?.shapeType === "half-flash" && s.particleIndex >= s.totalParticleCount - 4, t = s.effectState?.shapeType === "split-flash" && s.particleIndex >= s.totalParticleCount - 5, r = s.effectState?.effectType === "comet-ring", i = n.BURST, a = i?.defaultTrailSpawnChance ?? .95, o = e || t || r || U ? .95 : S < .65 ? a : .8, c = Number.isFinite(s.trailDensityScale) ? s.trailDensityScale : 1, l = Math.min(1, (g === void 0 ? o : g) * Math.min(2, c));
-				if (Math.random() < l * R) {
+				let e = s.effectState?.shapeType === "half-flash" && s.particleIndex >= s.totalParticleCount - 4, t = s.effectState?.shapeType === "split-flash" && s.particleIndex >= s.totalParticleCount - 5, r = s.effectState?.effectType === "comet-ring", i = n.BURST, a = n.SYSTEM?.trailAdaptiveThrottling, o = 0;
+				if (a && a.enabled !== !1) {
+					let e = a.startBurstCount ?? 1800, t = Math.max(e + 1, a.fullBurstCount ?? 7500), n = this.burstParticles.length;
+					n > e && (o = Math.min(1, (n - e) / (t - e)));
+				}
+				let c = 1 - o * (1 - (a?.minSpawnChanceMultiplier ?? .42)), l = i?.defaultTrailSpawnChance ?? .95, u = e || t || r || U ? .95 : S < .65 ? l : .8, d = Number.isFinite(s.trailDensityScale) ? s.trailDensityScale : 1, p = Math.min(1, (g === void 0 ? u : g) * Math.min(2, d) * c);
+				if (Math.random() < p * R) {
 					let e = s.trailThick ? 1.45 : s.trailThin ? .55 : 1, t = (m ?? .25) * R * e;
 					tt.copy(s.baseColor).multiplyScalar(t);
-					let n = s.trailThick ? 1.25 : s.trailThin ? .65 : 1, a = (f || .8) * (.2 + .8 * R) * n;
+					let n = s.trailThick ? 1.25 : s.trailThin ? .65 : 1, c = (f || .8) * (.2 + .8 * R) * n;
 					nt.copy(s.velocity).multiplyScalar(r ? .7 : .25);
-					let o = r ? 0 : .8, c = r ? 1.2 : 1.6, l = s.prevPosition || s.position, u = l.distanceTo(s.position), d = g !== void 0 && g < .5, p = i?.trailStride ?? .45, h = i?.maxTrailSubSteps ?? 3, _ = d ? 1 : Math.min(h, Math.max(1, Math.ceil(u / p)));
-					for (let e = 1; e <= _; e++) {
-						let t = e / _;
-						Ze.lerpVectors(l, s.position, t), this.trailSystem?.spawnTrailParticle?.(Ze, tt, r ? 1 : a, !1, r ? a : null, .65, !1, nt, o, c);
+					let l = r ? 0 : .8, u = r ? 1.2 : 1.6, d = s.prevPosition || s.position, p = d.distanceTo(s.position), h = g !== void 0 && g < .5, _ = (i?.trailStride ?? .45) * (1 + o * ((a?.maxStrideMultiplier ?? 3.2) - 1)), v = i?.maxTrailSubSteps ?? 3, y = h ? 1 : Math.min(o > .45 ? 1 : o > .2 ? Math.min(2, v) : v, Math.max(1, Math.ceil(p / _)));
+					for (let e = 1; e <= y; e++) {
+						let t = e / y;
+						Ze.lerpVectors(d, s.position, t), this.trailSystem?.spawnTrailParticle?.(Ze, tt, r ? 1 : c, !1, r ? c : null, .65, !1, nt, l, u);
 					}
 				}
 			}
@@ -10772,7 +10784,7 @@ var lt = class {
 	constructor(t, r = {}) {
 		this.scene = t, this.trailParticles = [], this.eventSubscriptions = [], this.particlePool = [], this.maxPoolSize = 1e5, this.currentTime = 0;
 		let i = n.SYSTEM.maxTrailParticles;
-		this.allocatedMaxTrailParticles = Math.max(1e5, Math.round(i * 2)), this.maxTrailParticles = i;
+		this.allocatedMaxTrailParticles = Math.max(1e5, Math.round(i * 1.67)), this.maxTrailParticles = i;
 		let a = typeof process < "u" && (process.env?.VITEST || process.env.NODE_ENV === "test") || typeof window > "u";
 		this.useGpuSimulation = r.useGpuSimulation === void 0 ? !a : !!r.useGpuSimulation, this.gpuCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.trailGeometry = new e.BufferGeometry(), this.positionsArray = new Float32Array(this.allocatedMaxTrailParticles * 3), this.velocitiesArray = new Float32Array(this.allocatedMaxTrailParticles * 3), this.colorsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.baseColorsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.paramsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.effectParamsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.paramsArray.fill(-999999), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 4), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("color", this.colorsAttr), this.baseColorsAttr = new e.BufferAttribute(this.baseColorsArray, 4), this.baseColorsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aBaseColor", this.baseColorsAttr), this.paramsAttr = new e.BufferAttribute(this.paramsArray, 4), this.paramsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aParams", this.paramsAttr), this.effectParamsAttr = new e.BufferAttribute(this.effectParamsArray, 4), this.effectParamsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aEffectParams", this.effectParamsAttr), this.trailUniforms = {
 			uEdgeSoftness: { value: d.post?.particleEdgeSoftness ?? .75 },

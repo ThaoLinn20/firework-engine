@@ -32,9 +32,17 @@ export const FIREWORK_CONFIG = {
   // Các hằng số hệ thống liên quan đến hiển thị và hiệu năng
   SYSTEM: {
     // Giới hạn số lượng hạt nổ tối đa hiển thị đồng thời để tránh quá tải GPU
-    maxBurstParticles: 200000,
+    maxBurstParticles: 100000,
     // Giới hạn số lượng hạt đuôi (trail) tối đa hiển thị đồng thời
-    maxTrailParticles: 150000,
+    maxTrailParticles: 300000,
+    // Tự động nới bước nội suy vệt đuôi khi số lượng đầu hạt nổ đồng thời lớn để tránh tràn vòng đệm GPU
+    trailAdaptiveThrottling: {
+      enabled: true,
+      startBurstCount: 1800,
+      fullBurstCount: 7500,
+      maxStrideMultiplier: 3.2,
+      minSpawnChanceMultiplier: 0.42
+    },
     // Vận tốc mở rộng của đám mây hiệu ứng nổ crackle
     crackleCloudSpeed: 24,
     // Kích thước hiển thị cơ bản của điểm hạt nổ pháo hoa
