@@ -1508,6 +1508,101 @@ export class CometSystem {
           } else if (!isDimmedOut) {
             // Giai đoạn phóng chuẩn (trước khi đạt ngưỡng phân tách)
             if (isCoreVisible) {
+              const isLaunchTrailComet = Boolean(
+                comet.isLaunchTrailComet
+                || comet.preset?.launchTrailComet
+                || comet.preset?.shellType === 'comet_launch_trail'
+              );
+
+              if (isLaunchTrailComet) {
+                const ascentCfg = FIREWORK_CONFIG.ASCENT || {};
+                const launchCfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
+                const timeToApex = Math.max(0.1, comet.timeToApex || (comet.initialVy / 30) || 1.5);
+                const progress = Math.min(1.0, Math.max(0, comet.age / timeToApex));
+                const ovalFactor = Math.sin(Math.PI * progress);
+                const trailIntensity = Math.max(0.15, Math.min(1.0, currentOpacity));
+
+                const baseLifeMul = ascentCfg.trailLifeMultiplier ?? 0.55;
+                const lifeMultiplier = baseLifeMul * (0.6 + 0.4 * trailIntensity) * shellSizeScale;
+                const opacity = Math.min(
+                  1.0,
+                  (ascentCfg.trailOpacity ?? 1.0) * trailIntensity
+                );
+
+                const baseDispersion = ascentCfg.trailDispersion ?? 0.22;
+                const midDispBoost = ascentCfg.midDispersionBoost ?? 2.2;
+                const dispersion = baseDispersion * (
+                  0.5 + midDispBoost * Math.pow(ovalFactor, 0.9)
+                );
+
+                const prevPos = comet.prevPosition || comet.mesh.position;
+                const currPos = comet.mesh.position;
+                const moveDist = prevPos.distanceTo(currPos);
+                const maxStepSpacing = launchCfg.maxStepSpacing ?? 0.55;
+                const distSteps = Math.ceil(moveDist / Math.max(0.15, maxStepSpacing));
+                const baseSubSteps = ascentCfg.subSteps ?? 2;
+                const midBonus = ascentCfg.midSubStepsBonus ?? 2;
+                const ascentSteps = baseSubSteps + Math.round(
+                  midBonus * Math.pow(ovalFactor, 0.85)
+                );
+                const subSteps = Math.max(
+                  1,
+                  Math.min(
+                    14,
+                    Math.round(Math.max(distSteps, ascentSteps) * Math.min(2.0, Math.max(0.5, densityScale)))
+                  )
+                );
+                const extraChance = (ascentCfg.midExtraParticleChance ?? 0.75) * Math.pow(ovalFactor, 0.85);
+                const launchCustomLife = Math.max(0.35, customLife * 0.75);
+
+                for (let s = 1; s <= subSteps; s += 1) {
+                  const frac = s / subSteps;
+                  _tempSpawnPos.lerpVectors(prevPos, currPos, frac);
+                  if (dispersion > 0.02) {
+                    _tempSpawnPos.x += (Math.random() - 0.5) * dispersion;
+                    _tempSpawnPos.z += (Math.random() - 0.5) * dispersion;
+                  }
+
+                  this.trailSystem.spawnTrailParticle(
+                    _tempSpawnPos,
+                    comet.color,
+                    lifeMultiplier,
+                    false,
+                    launchCustomLife,
+                    opacity,
+                    false
+                  );
+
+                  if (extraChance > 0.2 && Math.random() < extraChance) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const lateralR = (0.25 + 0.75 * Math.random()) * dispersion;
+                    _tempSamplePos.copy(_tempSpawnPos);
+                    _tempSamplePos.x += Math.cos(angle) * lateralR;
+                    _tempSamplePos.z += Math.sin(angle) * lateralR;
+                    this.trailSystem.spawnTrailParticle(
+                      _tempSamplePos,
+                      comet.color,
+                      lifeMultiplier * 0.9,
+                      false,
+                      launchCustomLife,
+                      opacity * 0.95,
+                      false
+                    );
+                  }
+
+                  if (trailIntensity >= 0.85 && Math.random() < (launchCfg.sparkChance ?? 0.22) * (0.65 + 0.35 * ovalFactor)) {
+                    _tempParticleColor.copy(comet.color).offsetHSL(0, 0, 0.2);
+                    this.trailSystem.spawnEffectSpark(
+                      _tempSpawnPos,
+                      _tempParticleColor,
+                      false,
+                      null,
+                      0,
+                      0.6 + Math.random() * 0.5
+                    );
+                  }
+                }
+              } else {
               const isDetached = Boolean(comet.preset?.detachedTrail)
                 || comet.preset?.cometTrail === 'detached'
                 || comet.preset?.cometTrail === 'detached-trail'
@@ -1649,6 +1744,7 @@ export class CometSystem {
                     }
                   );
                 }
+              }
               }
             }
           } else if (currentOpacity > 0.08) {

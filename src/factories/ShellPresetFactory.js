@@ -251,6 +251,7 @@ export class ShellPresetFactory {
     registerWithAlias('comet_cluster_cascade', 'comet_cluster_cascade', (size) => this.cometClusterCascade(size));
     registerWithAlias('comet_single', 'comet_single', (size) => this.cometSingle(size));
     registerWithAlias('comet_single_beam', 'comet_single_beam', (size) => this.cometSingle(size));
+    registerWithAlias('comet_launch_trail', 'cometLaunchTrail', (size) => this.cometLaunchTrail(size));
     registerWithAlias('comet_tadpole_burst', 'cometTadpoleBurst', (size) => this.cometTadpoleBurst(size));
     registerWithAlias('chrysanthemum_tadpole_burst', 'chrysanthemumTadpoleBurst', (size) => this.chrysanthemumTadpoleBurst(size));
     registerWithAlias('sparkling_comet', 'sparkling_comet', (size) => this.sparklingComet(size));
@@ -1211,6 +1212,27 @@ export class ShellPresetFactory {
       crackle: false,
       launchTrail: true,
       color: this.randomColor({ limitWhite: true }),
+      shellSize: size
+    };
+  }
+
+  cometLaunchTrail(size = 1) {
+    const cfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
+    return {
+      type: 'comet_cluster',
+      shellType: 'comet_launch_trail',
+      shapeType: 'sphere',
+      effectType: 'standard',
+      clusterCount: 1,
+      isSingleComet: true,
+      launchTrailComet: true,
+      superBrightHead: false,
+      particleCountMultiplier: 1.0,
+      crackle: false,
+      launchTrail: true,
+      launchSmoke: false,
+      burstSmoke: false,
+      color: new THREE.Color(cfg.defaultColor ?? 0xffd78a),
       shellSize: size
     };
   }

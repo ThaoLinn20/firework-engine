@@ -730,5 +730,15 @@ export const FIREWORK_CONFIG = {
     axialHeightMaxRatio: 1.06,
     headScale: 0.55,
     hdrMultiplier: 2.3
+  },
+
+  // Cấu hình sao chổi vệt phóng liên tục giống launch của pháo hoa (Comet Launch Trail)
+  COMET_LAUNCH_TRAIL: {
+    defaultColor: 0xffd78a,
+    apexDriftStart: 0.62,
+    apexDriftAmpMin: 1.6,
+    apexDriftAmpMax: 3.0,
+    maxStepSpacing: 0.55,
+    sparkChance: 0.22
   }
 };

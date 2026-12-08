@@ -478,6 +478,13 @@ export const EFFECT_PREVIEW_METADATA = {
     tags: ['Multi Branch', 'Apex Sparkle'],
     summary: 'Shell explodes into four to five sub-comet branches with sparkling flashes at the apex.'
   },
+  'comet_launch_trail': {
+    name: 'Comet Launch Trail',
+    category: PREVIEW_CATEGORIES.PRESET,
+    videoUrl: 'previews/presets/comet-launch-trail.mp4',
+    tags: ['Launch Trail', 'Single Beam'],
+    summary: 'Single straight-rising comet beam with continuous firework launch wake and gentle bend near apex.'
+  },
   'comet_tadpole_burst': {
     name: 'Comet Tadpole Burst',
     category: PREVIEW_CATEGORIES.PRESET,

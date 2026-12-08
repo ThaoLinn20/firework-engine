@@ -151,6 +151,17 @@ export class CometEntity {
       preset?.shellType === 'comet_cluster_notrail'
     );
     this.hasNoBurst = Boolean(preset?.noBurst || effects.includes('no-burst') || effectType === 'no-burst');
+    this.isLaunchTrailComet = Boolean(
+      preset?.launchTrailComet
+      || preset?.shellType === 'comet_launch_trail'
+    );
+    if (this.isLaunchTrailComet) {
+      const cfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
+      const minAmp = cfg.apexDriftAmpMin ?? 1.6;
+      const maxAmp = cfg.apexDriftAmpMax ?? 3.0;
+      this.apexDriftAngle = Math.random() * Math.PI * 2;
+      this.apexDriftAmp = minAmp + Math.random() * Math.max(0, maxAmp - minAmp);
+    }
 
     // Burst smoke trajectory wake detection (Active Effects Universality)
     this.hasBurstSmoke = Boolean(
@@ -608,6 +619,22 @@ export class CometEntity {
           this.ballisticPosition.y,
           this.ballisticPosition.z + offsetZ
         );
+      } else if (this.isLaunchTrailComet) {
+        const cfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
+        const driftStart = cfg.apexDriftStart ?? 0.62;
+        const timeToApex = Math.max(0.1, this.timeToApex || (this.initialVy / 30) || 1.5);
+        const progress = Math.min(1.0, Math.max(0, this.age / timeToApex));
+        if (progress > driftStart) {
+          const tApex = (progress - driftStart) / Math.max(0.05, 1.0 - driftStart);
+          const bend = tApex * tApex * (this.apexDriftAmp ?? 2.2);
+          this.mesh.position.set(
+            this.ballisticPosition.x + Math.cos(this.apexDriftAngle || 0) * bend,
+            this.ballisticPosition.y,
+            this.ballisticPosition.z + Math.sin(this.apexDriftAngle || 0) * bend
+          );
+        } else {
+          this.mesh.position.copy(this.ballisticPosition);
+        }
       } else if (this.hasFlow) {
         const flowT = this.age * this.flowSpeed + this.flowPhase;
         const flowOffsetX = Math.sin(flowT) * this.flowAmp;
