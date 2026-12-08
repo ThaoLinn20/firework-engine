@@ -940,28 +940,34 @@ export class CometSystem {
     const baseCount = minSparks + Math.floor(Math.random() * (maxSparks - minSparks + 1));
     const count = Math.max(2, Math.round(baseCount * densityScale));
 
-    const brightness = (tadpoleCfg.sparkBrightnessMultiplier ?? 4.2) * (0.85 + 0.3 * Math.random());
-    const speedMin = (tadpoleCfg.arrowSpeedMin ?? 28.0) * sizeScale;
-    const speedMax = (tadpoleCfg.arrowSpeedMax ?? 48.0) * sizeScale;
-    const needleDrag = tadpoleCfg.needleDragScale ?? 0.38;
+    const brightness = (tadpoleCfg.sparkBrightnessMultiplier ?? 4.2) * (0.82 + 0.28 * Math.random());
+    const speedMin = (tadpoleCfg.arrowSpeedMin ?? 14.0) * sizeScale;
+    const speedMax = (tadpoleCfg.arrowSpeedMax ?? 24.0) * sizeScale;
+    const needleDrag = tadpoleCfg.needleDragScale ?? 0.65;
+    const collarRMin = (tadpoleCfg.collarRadiusMin ?? 0.55) * sizeScale;
+    const collarRMax = (tadpoleCfg.collarRadiusMax ?? 2.6) * sizeScale;
+    const collarBackMin = (tadpoleCfg.collarBackMin ?? 0.45) * sizeScale;
+    const collarBackMax = (tadpoleCfg.collarBackMax ?? 2.2) * sizeScale;
+    const coneMinRad = tadpoleCfg.arrowConeMinRad ?? 0.14;
+    const coneMaxRad = tadpoleCfg.arrowConeMaxRad ?? 0.38;
     const targetColor = options?.tadpoleColor
       ? new THREE.Color(options.tadpoleColor)
       : color;
 
-    // Hot incandescent flash right at the core/origin of the spiky flurry
+    // Hot incandescent flash right at the core/origin of the feathered arrow collar
     if (this.trailSystem && typeof this.trailSystem.spawnTrailParticle === 'function') {
       const centerBrightness = (tadpoleCfg.centerCoreBrightness ?? 7.5) * Math.min(1.4, Math.max(0.7, sizeScale));
       const centerColor = targetColor.clone()
         .lerp(new THREE.Color(0xffffff), 0.35)
-        .multiplyScalar(centerBrightness * 0.85);
+        .multiplyScalar(centerBrightness * 0.72);
       const centerVel = dir.clone().multiplyScalar(2.2);
       this.trailSystem.spawnTrailParticle(
         spawnPos,
         centerColor,
-        1.0,
+        0.9,
         false,
-        0.16 + Math.random() * 0.10,
-        1.0,
+        0.14 + Math.random() * 0.08,
+        0.85,
         isStrobe,
         centerVel,
         0.20,
@@ -972,13 +978,25 @@ export class CometSystem {
       );
     }
 
+    const basePhase = Math.random() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      // Góc xòe gai nhọn mở rộng theo sizeScale (cái xù to thì gai xòe rộng và vươn dài, cái xù nhỏ thì gọn hơn)
-      const coneAngle = (1.05 + Math.random() * 0.40) * Math.min(1.15, Math.max(0.85, sizeScale));
+      const angle = basePhase + ((i + Math.random() * 0.75) / count) * Math.PI * 2;
+      // Tapered radial collar: inner sparks sit closer to the head, outer sparks sit slightly further back
+      const layerT = Math.random();
+      const collarRadius = collarRMin + layerT * (collarRMax - collarRMin);
+      const collarBack = collarBackMin + layerT * (collarBackMax - collarBackMin);
+
+      const sparkSpawnPos = position.clone()
+        .addScaledVector(dir, -collarBack)
+        .addScaledVector(rightVec, Math.cos(angle) * collarRadius)
+        .addScaledVector(forwardVec, Math.sin(angle) * collarRadius);
+
+      // Swept-back feathered arrow angle (narrow cone along -dir with gentle outward flare)
+      const coneAngle = (coneMinRad + layerT * (coneMaxRad - coneMinRad))
+        * Math.min(1.15, Math.max(0.85, sizeScale));
       const radialX = Math.cos(angle) * Math.sin(coneAngle);
       const radialZ = Math.sin(angle) * Math.sin(coneAngle);
-      const backScale = -Math.cos(coneAngle) * 0.45;
+      const backScale = -Math.cos(coneAngle);
 
       const ejectDir = new THREE.Vector3()
         .addScaledVector(rightVec, radialX)
@@ -989,28 +1007,28 @@ export class CometSystem {
       const speed = speedMin + Math.random() * (speedMax - speedMin);
       const sparkVel = ejectDir.multiplyScalar(speed);
       if (velocity) {
-        sparkVel.addScaledVector(velocity, 0.35);
+        sparkVel.addScaledVector(velocity, 0.15);
       }
 
-      // Tăng sáng rực rỡ và phát quang (bloom) cho hạt tia gai
+      // Crisp luminous streak color without blowing out into a white clump
       const sparkColor = targetColor.clone().offsetHSL(
         (Math.random() - 0.5) * 0.04,
         0.10,
-        0.30 + Math.random() * 0.16
+        0.26 + Math.random() * 0.14
       ).multiplyScalar(brightness);
 
-      const sparkLife = (tadpoleCfg.arrowStarLife ?? 0.48)
+      const sparkLife = (tadpoleCfg.arrowStarLife ?? 0.28)
         * Math.sqrt(sizeScale)
-        * (0.85 + Math.random() * 0.35);
+        * (0.80 + Math.random() * 0.40);
 
       if (this.trailSystem && typeof this.trailSystem.spawnTrailParticle === 'function') {
         this.trailSystem.spawnTrailParticle(
-          spawnPos,
+          sparkSpawnPos,
           sparkColor,
-          1.0,
+          0.95,
           false,
           sparkLife,
-          1.0,
+          0.85,
           isStrobe,
           sparkVel,
           0.20,

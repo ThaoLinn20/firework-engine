@@ -335,18 +335,27 @@ export const FIREWORK_CONFIG = {
     arrowFlurryStartProgress: 0.28,
     // Khoảng cách lùi về phía sau của các hạt xù (bám sát chân đầu pháo, tránh cảm giác nhả khói tách rời)
     standoffDistance: 0.25,
-    // Chu kỳ bắn đợt hạt xù hình mũi tên (giây, ngắn hơn để xù đều và dày dặn hơn)
-    arrowInterval: 0.055,
+    // Chu kỳ bắn đợt hạt xù hình mũi tên (giây, ngắn hơn để chùm lông ôm đều phần đầu)
+    arrowInterval: 0.045,
     // Số hạt xù bắn ra trong mỗi đợt
     arrowSparksMin: 5,
     arrowSparksMax: 8,
-    // Vận tốc hạt xù bắn xòe gai nhọn (m/s)
-    arrowSpeedMin: 28.0,
-    arrowSpeedMax: 48.0,
-    // Hệ số lực cản không khí của hạt gai xù (giảm mạnh để tia phóng vút gai góc không bị khựng lại thành đám khói)
-    needleDragScale: 0.38,
-    // Thời gian sống của hạt tia xù hình mũi tên (giây, tắt dứt khoát)
-    arrowStarLife: 0.48,
+    // Bán kính vòng cổ sinh hạt quanh đầu pháo (mét, tạo dáng mũi tên loe nhẹ ở phần đầu)
+    collarRadiusMin: 0.55,
+    collarRadiusMax: 2.6,
+    // Độ lùi phân tầng dọc trục -dir sau đầu pháo (giữ khe thoáng rõ đầu hạt)
+    collarBackMin: 0.45,
+    collarBackMax: 2.2,
+    // Góc mở hẹp của vệt tia quét ngược dọc thân (radian, ~8-22 độ)
+    arrowConeMinRad: 0.14,
+    arrowConeMaxRad: 0.38,
+    // Vận tốc hạt tia quét ngược dọc thân (m/s)
+    arrowSpeedMin: 14.0,
+    arrowSpeedMax: 24.0,
+    // Hệ số lực cản không khí của hạt tia (vừa đủ để tạo nét vạch ngắn sắc nét)
+    needleDragScale: 0.65,
+    // Thời gian sống của hạt tia xù hình mũi tên (giây, ôm 1/3 phía trên)
+    arrowStarLife: 0.28,
     // Số hạt bung chùm chúc xuống tại đỉnh (tăng mật độ để nổi bật rõ nét)
     flurryCount: 36,
     // Thời gian sống của hạt bung chùm tại đỉnh (giây)

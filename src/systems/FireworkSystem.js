@@ -1286,24 +1286,30 @@ export class FireworkSystem {
     const baseCount = 1 + (Math.random() < 0.45 ? 1 : 0);
     const count = Math.max(1, Math.round(baseCount * densityScale));
     const isStrobe = Boolean(p.isStrobe || (Array.isArray(p.effects) && p.effects.includes('strobe')));
-    const speedMin = (tadpoleCfg.arrowSpeedMin ?? 28.0) * sizeScale;
-    const speedMax = (tadpoleCfg.arrowSpeedMax ?? 48.0) * sizeScale;
-    const needleDrag = tadpoleCfg.needleDragScale ?? 0.38;
+    const speedMin = (tadpoleCfg.arrowSpeedMin ?? 14.0) * sizeScale;
+    const speedMax = (tadpoleCfg.arrowSpeedMax ?? 24.0) * sizeScale;
+    const needleDrag = tadpoleCfg.needleDragScale ?? 0.65;
+    const collarRMin = (tadpoleCfg.collarRadiusMin ?? 0.55) * sizeScale * 0.85;
+    const collarRMax = (tadpoleCfg.collarRadiusMax ?? 2.6) * sizeScale * 0.85;
+    const collarBackMin = (tadpoleCfg.collarBackMin ?? 0.45) * sizeScale;
+    const collarBackMax = (tadpoleCfg.collarBackMax ?? 2.2) * sizeScale;
+    const coneMinRad = tadpoleCfg.arrowConeMinRad ?? 0.14;
+    const coneMaxRad = tadpoleCfg.arrowConeMaxRad ?? 0.38;
 
-    // Hot incandescent flash right at the core/origin of the spiky flurry
+    // Hot incandescent flash right at the core/origin of the feathered arrow collar
     const tadpoleColorObj = p.tadpoleColor ? new THREE.Color(p.tadpoleColor) : p.baseColor;
     const centerBrightness = (tadpoleCfg.centerCoreBrightness ?? 7.5) * parentFade * Math.min(1.4, Math.max(0.7, sizeScale));
     const centerColor = tadpoleColorObj.clone()
       .lerp(new THREE.Color(0xffffff), 0.35)
-      .multiplyScalar(centerBrightness * 0.85);
+      .multiplyScalar(centerBrightness * 0.72);
     const centerVel = dir.clone().multiplyScalar(2.2);
     this.trailSystem.spawnTrailParticle(
       spawnPos,
       centerColor,
-      1.0,
+      0.9,
       false,
-      0.15 + Math.random() * 0.10,
-      1.0,
+      0.14 + Math.random() * 0.08,
+      0.85,
       isStrobe,
       centerVel,
       0.20,
@@ -1313,12 +1319,23 @@ export class FireworkSystem {
       true
     );
 
+    const basePhase = Math.random() * Math.PI * 2;
     for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const coneAngle = (1.05 + Math.random() * 0.40) * Math.min(1.15, Math.max(0.85, sizeScale));
+      const angle = basePhase + ((i + Math.random() * 0.75) / count) * Math.PI * 2;
+      const layerT = Math.random();
+      const collarRadius = collarRMin + layerT * (collarRMax - collarRMin);
+      const collarBack = collarBackMin + layerT * (collarBackMax - collarBackMin);
+
+      const sparkSpawnPos = p.position.clone()
+        .addScaledVector(dir, -collarBack)
+        .addScaledVector(rightVec, Math.cos(angle) * collarRadius)
+        .addScaledVector(forwardVec, Math.sin(angle) * collarRadius);
+
+      const coneAngle = (coneMinRad + layerT * (coneMaxRad - coneMinRad))
+        * Math.min(1.15, Math.max(0.85, sizeScale));
       const radialX = Math.cos(angle) * Math.sin(coneAngle);
       const radialZ = Math.sin(angle) * Math.sin(coneAngle);
-      const backScale = -Math.cos(coneAngle) * 0.45;
+      const backScale = -Math.cos(coneAngle);
 
       const ejectDir = new THREE.Vector3()
         .addScaledVector(rightVec, radialX)
@@ -1326,27 +1343,27 @@ export class FireworkSystem {
         .addScaledVector(dir, backScale)
         .normalize();
 
-      const ejectSpeed = (speedMin + Math.random() * (speedMax - speedMin)) * 0.65;
+      const ejectSpeed = (speedMin + Math.random() * (speedMax - speedMin)) * 0.8;
       const sparkVel = ejectDir.multiplyScalar(ejectSpeed);
-      sparkVel.addScaledVector(v, 0.25);
+      sparkVel.addScaledVector(v, 0.15);
 
       const sparkColor = tadpoleColorObj.clone().offsetHSL(
         (Math.random() - 0.5) * 0.04,
         0.08,
-        0.30 + Math.random() * 0.16
+        0.26 + Math.random() * 0.14
       ).multiplyScalar(brightness);
 
-      const sparkLife = (tadpoleCfg.arrowStarLife ?? 0.48)
+      const sparkLife = (tadpoleCfg.arrowStarLife ?? 0.28)
         * Math.sqrt(sizeScale)
         * (0.8 + Math.random() * 0.35);
 
       this.trailSystem.spawnTrailParticle(
-        spawnPos,
+        sparkSpawnPos,
         sparkColor,
-        1.0,
+        0.95,
         false,
         sparkLife,
-        1.0,
+        0.85,
         isStrobe,
         sparkVel,
         0.20,
