@@ -8888,7 +8888,7 @@ var K = 1.2, fe = new e.Vector3(), pe = new e.Vector3(), me = new e.Quaternion()
 			});
 			this.coreMesh = new e.Points(t, r), this.coreMesh.frustumCulled = !1, this.mesh.add(this.coreMesh);
 		} else {
-			let t = !!this.isTadpole, r = !!this.isLaunchTrailMode, i = !r && (S || !!this.preset?.isSingleComet || !!this.preset?.superBrightHead || t || this.preset?.shellType === "comet_single"), o = !!this.isStrobeStar, s = t && this.tadpoleColor ? new e.Color(this.tadpoleColor) : a;
+			let t = !!this.isTadpole, r = !!this.isLaunchTrailComet, i = !r && (S || !!this.preset?.isSingleComet || !!this.preset?.superBrightHead || t || this.preset?.shellType === "comet_single"), o = !!this.isStrobeStar, s = t && this.tadpoleColor ? new e.Color(this.tadpoleColor) : a;
 			if (r) {
 				let e = (n.COMET_LAUNCH_TRAIL || {}).headBrightness ?? 3.2;
 				this.coreColor = s.clone().offsetHSL(0, .04, .12).multiplyScalar(e);
@@ -11468,6 +11468,19 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 			i.add(a);
 		}
 	}
+	resolveCometTrailMode(e) {
+		let t = e?.preset, n = t?.cometTrail;
+		if (typeof n == "string" && n.length > 0) {
+			if (n === "none") return "none";
+			if (n === "smoke" || n === "smoke_trail") return "smoke";
+			if (n === "detached" || n === "detached-trail") return "detached";
+			if (n === "thick") return "thick";
+			if (n === "thin") return "thin";
+			if (n === "normal") return "normal";
+			if (n === "ascent-bursts") return "ascent-bursts";
+		}
+		return t?.flightSmoke && t?.launchTrail === !1 || t?.launchSmoke && t?.launchTrail === !1 ? "smoke" : t?.launchTrail === !1 ? "none" : t?.detachedTrail || t?.shellType === "comet_cluster_detached" ? "detached" : t?.ascentBursts ? "ascent-bursts" : t?.thickTrail ? "thick" : t?.thinTrail ? "thin" : "default";
+	}
 	update(e) {
 		let t = this.simulationTime + e;
 		for (; this.pendingDetachedLaunches.length && this.pendingDetachedLaunches[0].time <= t + 1e-10;) {
@@ -11483,21 +11496,34 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 				continue;
 			}
 			this.smokeSystem && !i.smokeSystem && i.setSmokeSystem(this.smokeSystem);
-			let s = i.update(o), c = i.initialVy ? i.initialVy * i.initialVy / 60 : 0, l = i.mesh.position.y - (i.launchY ?? 0), u = c > 0 ? l / c : 0, d = i.hasStrobe && i.isStrobeStar && i.state === J.STATE.LAUNCHING && u >= (i.strobe?.activationThreshold ?? .5), f = i.hasStrobe && !i.isStrobeStar && i.state === J.STATE.LAUNCHING && i.age >= (i.dimStartTime ?? 999), m = !!i.isGhostDarkPhase, h = !!i.isGhostInvisible, g = i.preset?.cometTrail === "smoke" || !!i.preset?.flightSmoke && i.preset?.launchTrail === !1 || !!i.preset?.launchSmoke && i.preset?.launchTrail === !1, _ = !1;
+			let s = i.update(o), c = i.initialVy ? i.initialVy * i.initialVy / 60 : 0, l = i.mesh.position.y - (i.launchY ?? 0), u = c > 0 ? l / c : 0, d = i.hasStrobe && i.isStrobeStar && i.state === J.STATE.LAUNCHING && u >= (i.strobe?.activationThreshold ?? .5), f = i.hasStrobe && !i.isStrobeStar && i.state === J.STATE.LAUNCHING && i.age >= (i.dimStartTime ?? 999), m = this.resolveCometTrailMode(i), h = !!i.isGhostDarkPhase, g = !!i.isGhostInvisible, _ = m === "smoke", v = !1;
 			if (i.noTrailTiming) {
 				let e = i.noTrailTiming.start ?? 0, t = i.noTrailTiming.end ?? i.totalLifetime ?? 9999;
-				_ = i.age >= e && i.age <= t;
+				v = i.age >= e && i.age <= t;
 			}
-			let v = (i.noTrailTiming ? _ : !!i.hasNoTrail) || i.preset?.launchTrail === !1 || g;
+			let y = (i.noTrailTiming ? v : !!i.hasNoTrail) || m === "none" || _;
+			if ((m === "ascent-bursts" || i.preset?.ascentBursts) && i.state === J.STATE.LAUNCHING && !i.preset?.isClusterMember && this.fireworkSystem && typeof this.fireworkSystem.triggerAscentSubBurst == "function") {
+				if (!i._ascentBurstMilestones) {
+					let e = Math.max(2, Math.min(6, i.preset?.ascentBurstCount || 4));
+					i._ascentBurstMilestones = [];
+					let t = .63 / Math.max(1, e - 1);
+					for (let n = 0; n < e; n++) i._ascentBurstMilestones.push(.22 + n * t);
+					i._nextAscentBurstIndex = 0;
+				}
+				if (i._nextAscentBurstIndex < i._ascentBurstMilestones.length) {
+					let e = Math.max(.1, i.timeToApex || i.initialVy / 30 || 1.5);
+					Math.min(1, Math.max(0, i.age / e)) >= i._ascentBurstMilestones[i._nextAscentBurstIndex] && (this.fireworkSystem.triggerAscentSubBurst(i, i._nextAscentBurstIndex), i._nextAscentBurstIndex += 1);
+				}
+			}
 			i.hasCrossette && !i.hasSplitCrossette && (i.state === J.STATE.DECAYING || i.velocity.y <= 0) && (i.hasSplitCrossette = !0, this.spawnCrossetteCross(i.mesh.position, i.color, i.velocity));
-			let y = n.COMET_TADPOLE?.arrowFlurryStartProgress ?? .28;
-			if (i.isTadpole && i.state === J.STATE.LAUNCHING && i.tadpoleProgress !== void 0 && i.tadpoleProgress >= y) {
+			let b = n.COMET_TADPOLE?.arrowFlurryStartProgress ?? .28;
+			if (i.isTadpole && i.state === J.STATE.LAUNCHING && i.tadpoleProgress !== void 0 && i.tadpoleProgress >= b) {
 				i.tadpoleArrowTimer = (i.tadpoleArrowTimer || 0) + o;
 				let e = n.COMET_TADPOLE?.arrowInterval ?? .065;
 				i.tadpoleArrowTimer >= e && (i.tadpoleArrowTimer = 0, this.spawnTadpoleArrowSparks(i.mesh.position, i.color, i.velocity, !!i.hasStrobe, !!i.hasCrackle, i));
 			}
-			let b = i.state === J.STATE.DECAYING || i.tadpoleProgress !== void 0 && i.tadpoleProgress >= .88 || i.initialVy > 15 && i.velocity.y <= 6;
-			if (i.isTadpole && !i.hasFlurried && b && (i.hasFlurried = !0, this.spawnTadpoleFlurry(i.mesh.position, i.color, i.velocity, !!i.hasStrobe, !!i.hasCrackle, i)), i.isSecondBurst && !i.secondBurstDone && i.secondBurstConfig && i.age >= (i.secondBurstTime ?? i.totalLifetime * .55) && this.fireworkSystem && typeof this.fireworkSystem.spawnSecondBurst == "function" && (i.secondBurstDone = !0, this.fireworkSystem.spawnSecondBurst({
+			let x = i.state === J.STATE.DECAYING || i.tadpoleProgress !== void 0 && i.tadpoleProgress >= .88 || i.initialVy > 15 && i.velocity.y <= 6;
+			if (i.isTadpole && !i.hasFlurried && x && (i.hasFlurried = !0, this.spawnTadpoleFlurry(i.mesh.position, i.color, i.velocity, !!i.hasStrobe, !!i.hasCrackle, i)), i.isSecondBurst && !i.secondBurstDone && i.secondBurstConfig && i.age >= (i.secondBurstTime ?? i.totalLifetime * .55) && this.fireworkSystem && typeof this.fireworkSystem.spawnSecondBurst == "function" && (i.secondBurstDone = !0, this.fireworkSystem.spawnSecondBurst({
 				position: i.mesh.position.clone(),
 				velocity: i.velocity.clone(),
 				color: i.color.clone(),
@@ -11507,14 +11533,14 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 				secondBurstConfig: i.secondBurstConfig,
 				preset: i.preset
 			}, this.fireworkSystem.burstParticles)), i.hasCrackle && !i.hasCrackled && (i.state === J.STATE.DECAYING || i.velocity.y <= 0) && (i.hasCrackled = !0, this.trailSystem && typeof this.trailSystem.spawnMicroCrackle == "function")) for (let e = 0; e < 6; e++) Mt.set((Math.random() - .5) * 4.5, (Math.random() - .5) * 4.5, (Math.random() - .5) * 4.5), Ft.copy(i.mesh.position).add(Mt), this.trailSystem.spawnMicroCrackle(Ft, i.color);
-			let x = !!(i.preset?.clusterCount && i.preset.clusterCount > 1 || i.preset?.shellType?.startsWith("comet_cluster") || i.preset?.type === "comet_cluster");
+			let S = !!(i.preset?.clusterCount && i.preset.clusterCount > 1 || i.preset?.shellType?.startsWith("comet_cluster") || i.preset?.type === "comet_cluster");
 			if (i.state === J.STATE.LAUNCHING) {
-				if (g && !m && !h) {
+				if (_ && !h && !g) {
 					let e = i.prevPosition || i.mesh.position, t = i.mesh.position;
 					Ot.subVectors(t, e);
 					let r = Ot.length();
 					r > .001 ? kt.copy(Ot).normalize() : i.velocity && i.velocity.lengthSq() > .01 ? kt.copy(i.velocity).normalize() : kt.set(0, 1, 0);
-					let a = n.SMOKE, o = a?.flightSmokeStepDist || 1.2, s = Math.max(1, Math.min(x ? 3 : 8, Math.ceil(r / o)));
+					let a = n.SMOKE, o = a?.flightSmokeStepDist || 1.2, s = Math.max(1, Math.min(S ? 3 : 8, Math.ceil(r / o)));
 					Lt.copy(Rt), i.preset?.customSmokeColor && i.preset?.smokeColor && Lt.set(i.preset.smokeColor);
 					for (let n = 1; n <= s; n++) {
 						let r = n / s;
@@ -11536,40 +11562,46 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 							options: o
 						});
 					}
-				} else if (!v && !m && !h) {
+				} else if (!y && !h && !g) {
 					let e = !i.coreMesh || i.coreMesh.visible || i.preset?.sparkleAtEnd, t = i.coreMesh?.material?.opacity ?? 1, r = i.starLifeMultiplier ?? 1, a = i.shellSize ?? 1, o = Math.max(.05, i.particleCountMultiplier ?? 1), s = (i.velocity.y > 0 ? i.velocity.y / 30 * .85 : .05) * r;
 					if (d) i.shouldSpawnTrail(.49) && this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, .8, !0, s * .6, .85, !0, null, 1, 1, !1, Math.random() * 1e3), Math.random() < .25 && !i.preset?.sparkleAtEnd && this.trailSystem.spawnEffectSpark(i.mesh.position, i.isGlitterStrobe ? St : i.color, !0, null, Math.random() * 1e3, s * .5, !1);
 					else if (f) t > .08 && i.shouldSpawnTrail(1.2) && Math.random() < .35 * t && this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, .5, !0, s * .4, .15 * t, !1);
 					else if (e) {
-						if (i.isLaunchTrailComet || i.preset?.launchTrailComet || i.preset?.shellType === "comet_launch_trail") {
-							let e = n.ASCENT || {}, r = n.COMET_LAUNCH_TRAIL || {}, c = Math.max(.1, i.timeToApex || i.initialVy / 30 || 1.5), l = Math.min(1, Math.max(0, i.age / c)), u = Math.sin(Math.PI * l), d = Math.max(.15, Math.min(1, t)), f = (e.trailLifeMultiplier ?? .55) * (.6 + .4 * d) * a, p = Math.min(1, (e.trailOpacity ?? 1) * d), m = (e.trailDispersion ?? .22) * (.5 + (e.midDispersionBoost ?? 2.2) * u ** .9), h = i.prevPosition || i.mesh.position, g = i.mesh.position, _ = h.distanceTo(g), v = r.maxStepSpacing ?? .55, y = Math.ceil(_ / Math.max(.15, v)), b = e.subSteps ?? 2, x = e.midSubStepsBonus ?? 2, S = b + Math.round(x * u ** .85), C = Math.max(1, Math.min(14, Math.round(Math.max(y, S) * Math.min(2, Math.max(.5, o))))), w = (e.midExtraParticleChance ?? .75) * u ** .85, T = Math.max(.35, s * .75);
-							for (let e = 1; e <= C; e += 1) {
-								let t = e / C;
-								if (Nt.lerpVectors(h, g, t), m > .02 && (Nt.x += (Math.random() - .5) * m, Nt.z += (Math.random() - .5) * m), this.trailSystem.spawnTrailParticle(Nt, i.color, f, !1, T, p, !1), w > .2 && Math.random() < w) {
-									let e = Math.random() * Math.PI * 2, t = (.25 + .75 * Math.random()) * m;
-									At.copy(Nt), At.x += Math.cos(e) * t, At.z += Math.sin(e) * t, this.trailSystem.spawnTrailParticle(At, i.color, f * .9, !1, T, p * .95, !1);
+						let e = !!(i.isLaunchTrailComet || i.preset?.launchTrailComet || i.preset?.shellType === "comet_launch_trail"), c = m === "detached", l = m === "thick", u = m === "thin", d = m === "normal";
+						if (e && !c) {
+							let e = n.ASCENT || {}, r = n.COMET_LAUNCH_TRAIL || {}, c = Math.max(.1, i.timeToApex || i.initialVy / 30 || 1.5), d = Math.min(1, Math.max(0, i.age / c)), f = Math.sin(Math.PI * d), p = Math.max(.15, Math.min(1, t)), m = l ? 1.4 : u ? .62 : 1, h = l ? 1.45 : u ? .45 : 1, g = l ? 1.4 : u ? .55 : 1, _ = l ? 1 : u ? .55 : 1, v = (e.trailLifeMultiplier ?? .55) * (.6 + .4 * p) * a * m, y = Math.min(1, (e.trailOpacity ?? 1) * p * _), b = (e.trailDispersion ?? .22) * (.5 + (e.midDispersionBoost ?? 2.2) * f ** .9) * h, x = i.prevPosition || i.mesh.position, S = i.mesh.position, C = x.distanceTo(S), w = r.maxStepSpacing ?? .55, T = Math.ceil(C / Math.max(.15, w)), E = e.subSteps ?? 2, D = e.midSubStepsBonus ?? 2, O = E + Math.round(D * f ** .85), k = Math.max(1, Math.min(16, Math.round(Math.max(T, O) * Math.min(2, Math.max(.5, o)) * g))), A = (e.midExtraParticleChance ?? .75) * f ** .85 * g, j = Math.max(.35, s * .75 * m);
+							for (let e = 1; e <= k; e += 1) {
+								let t = e / k;
+								if (Nt.lerpVectors(x, S, t), b > .02 && (Nt.x += (Math.random() - .5) * b, Nt.z += (Math.random() - .5) * b), this.trailSystem.spawnTrailParticle(Nt, i.color, v, !1, j, y, !1), A > .2 && Math.random() < A) {
+									let e = Math.random() * Math.PI * 2, t = (.25 + .75 * Math.random()) * b;
+									At.copy(Nt), At.x += Math.cos(e) * t, At.z += Math.sin(e) * t, this.trailSystem.spawnTrailParticle(At, i.color, v * .9, !1, j, y * .95, !1);
 								}
-								d >= .85 && Math.random() < (r.sparkChance ?? .22) * (.65 + .35 * u) && (zt.copy(i.color).offsetHSL(0, 0, .2), this.trailSystem.spawnEffectSpark(Nt, zt, !1, null, 0, .6 + Math.random() * .5));
+								p >= .85 && Math.random() < (r.sparkChance ?? .22) * (.65 + .35 * f) && (zt.copy(i.color).offsetHSL(0, 0, .2), this.trailSystem.spawnEffectSpark(Nt, zt, !1, null, 0, .6 + Math.random() * .5));
 							}
 						} else {
-							let e = !!i.preset?.detachedTrail || i.preset?.cometTrail === "detached" || i.preset?.cometTrail === "detached-trail" || i.preset?.shellType === "comet_cluster_detached", t = !!i.preset?.isCascade || i.preset?.shellType === "comet_cluster_cascade", n = this.activeComets.length > 50 ? Math.min(2.5, 1 + (this.activeComets.length - 50) * .01) : 1, c = (i.isTadpole ? 1.44 : t ? .9 : i.preset?.thickTrail ? .36 : i.preset?.thinTrail || e ? 1 : .64) / o * n;
-							if (i.shouldSpawnTrail(c)) {
-								let n = i.mesh.position;
+							let e = c, t = !!i.preset?.isCascade || i.preset?.shellType === "comet_cluster_cascade", n = l || u || d || c, f = this.activeComets.length > 50 ? Math.min(2.5, 1 + (this.activeComets.length - 50) * .01) : 1, m = .64;
+							l ? m = .34 : u ? m = 1.15 : e ? m = 1 : d ? m = .64 : i.isTadpole ? m = 1.44 : t && (m = .9);
+							let h = m / o * f;
+							if (i.shouldSpawnTrail(h)) {
+								let o = i.mesh.position;
 								if (e) {
 									let e = i.velocity, t = e ? e.length() : 0;
 									t > .1 ? Pt.copy(e).normalize() : Pt.set(0, 1, 0);
-									let r = Math.max(16, Math.min(28, t * .22));
-									Nt.copy(i.mesh.position).addScaledVector(Pt, -r), n = Nt;
+									let n = Math.max(16, Math.min(28, t * .22));
+									Nt.copy(i.mesh.position).addScaledVector(Pt, -n), o = Nt;
 								}
-								if (i.isTadpole) {
+								if (e) zt.copy(i.color).offsetHSL(0, -.15, -.12), this.trailSystem.spawnTrailParticle(o, zt, .5 * a, !1, s * .5, .38, !1);
+								else if (l) this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, 1.55 * a, !1, s * 1.1, .92, !1);
+								else if (u) this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, .65 * a, !1, s * .65, .22, !1);
+								else if (i.isTadpole && !n) {
 									let e = Math.max(.75, s * .9);
 									this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, 1.4 * a, !1, e, .8, !1);
-								} else e ? (zt.copy(i.color).offsetHSL(0, -.15, -.12), this.trailSystem.spawnTrailParticle(n, zt, .5 * a, !1, s * .5, .38, !1)) : t ? this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, 1.4 * a, !1, Math.min(1.5 * r, s * .7), .85, !1) : i.preset?.thickTrail ? this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, 1.5 * a, !1, s, .9, !1) : i.preset?.thinTrail ? this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, .6 * a, !1, s * .7, .05, !1) : this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, 1 * a, !0, s, .12, !1);
+								} else t && !n ? this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, 1.4 * a, !1, Math.min(1.5 * r, s * .7), .85, !1) : this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, 1 * a, !0, s, .48, !1);
 							}
-							let l = (t ? .015 : .08) / n;
-							Math.random() < l && !i.preset?.sparkleAtEnd && !e && this.trailSystem.spawnEffectSpark(i.mesh.position, i.color, !1);
-							let u = (x ? .1 : .25) / n;
-							if (i.preset?.launchSmoke && Math.random() < u && !e) {
+							let g = (t ? .015 : .08) / f;
+							Math.random() < g && !i.preset?.sparkleAtEnd && !e && this.trailSystem.spawnEffectSpark(i.mesh.position, i.color, !1);
+							let _ = (S ? .1 : .25) / f;
+							if (i.preset?.launchSmoke && Math.random() < _ && !e) {
 								Dt.copy(i.velocity).multiplyScalar(-.12), Lt.copy(Rt), i.preset?.customSmokeColor && i.preset?.smokeColor && Lt.set(i.preset.smokeColor);
 								let e = {
 									life: 1.5 + Math.random() * .7,
@@ -11587,7 +11619,7 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 						}
 					}
 				}
-				i.hasCrackle && Math.random() < .1 && this.trailSystem.spawnMicroCrackle(i.mesh.position, i.color), this.smokeSystem && i.preset?.launchSmoke && !v && Math.random() < (x ? .08 : .2) && (It.set((Math.random() - .5) * .5, Math.random() * .5 + .2, (Math.random() - .5) * .5), this.smokeSystem.spawnPuff(i.mesh.position, It, {
+				i.hasCrackle && Math.random() < .1 && this.trailSystem.spawnMicroCrackle(i.mesh.position, i.color), this.smokeSystem && i.preset?.launchSmoke && !y && Math.random() < (S ? .08 : .2) && (It.set((Math.random() - .5) * .5, Math.random() * .5 + .2, (Math.random() - .5) * .5), this.smokeSystem.spawnPuff(i.mesh.position, It, {
 					life: 1 + Math.random() * .5,
 					scale: 2.5 + Math.random() * 2,
 					growth: 2.5,

@@ -1237,6 +1237,43 @@ export class CometSystem {
     }
   }
 
+  resolveCometTrailMode(comet) {
+    const preset = comet?.preset;
+    const explicit = preset?.cometTrail;
+    if (typeof explicit === 'string' && explicit.length > 0) {
+      if (explicit === 'none') return 'none';
+      if (explicit === 'smoke' || explicit === 'smoke_trail') return 'smoke';
+      if (explicit === 'detached' || explicit === 'detached-trail') return 'detached';
+      if (explicit === 'thick') return 'thick';
+      if (explicit === 'thin') return 'thin';
+      if (explicit === 'normal') return 'normal';
+      if (explicit === 'ascent-bursts') return 'ascent-bursts';
+    }
+
+    if (
+      (Boolean(preset?.flightSmoke) && preset?.launchTrail === false)
+      || (Boolean(preset?.launchSmoke) && preset?.launchTrail === false)
+    ) {
+      return 'smoke';
+    }
+    if (preset?.launchTrail === false) {
+      return 'none';
+    }
+    if (Boolean(preset?.detachedTrail) || preset?.shellType === 'comet_cluster_detached') {
+      return 'detached';
+    }
+    if (Boolean(preset?.ascentBursts)) {
+      return 'ascent-bursts';
+    }
+    if (Boolean(preset?.thickTrail)) {
+      return 'thick';
+    }
+    if (Boolean(preset?.thinTrail)) {
+      return 'thin';
+    }
+    return 'default';
+  }
+
   update(frameDeltaTime) {
     const frameEnd = this.simulationTime + frameDeltaTime;
     while (this.pendingDetachedLaunches.length && this.pendingDetachedLaunches[0].time <= frameEnd + 1e-10) {
@@ -1275,11 +1312,10 @@ export class CometSystem {
         comet.state === CometEntity.STATE.LAUNCHING &&
         comet.age >= (comet.dimStartTime ?? 999);
 
+      const trailMode = this.resolveCometTrailMode(comet);
       const isGhostDark = Boolean(comet.isGhostDarkPhase);
       const isGhostHidden = Boolean(comet.isGhostInvisible);
-      const isSmokeLaunch = comet.preset?.cometTrail === 'smoke'
-        || (Boolean(comet.preset?.flightSmoke) && comet.preset?.launchTrail === false)
-        || (Boolean(comet.preset?.launchSmoke) && comet.preset?.launchTrail === false);
+      const isSmokeLaunch = trailMode === 'smoke';
       let isNoTrailWindow = false;
       if (comet.noTrailTiming) {
         const start = comet.noTrailTiming.start ?? 0;
@@ -1287,8 +1323,32 @@ export class CometSystem {
         isNoTrailWindow = comet.age >= start && comet.age <= end;
       }
       const isTrailDisabled = (comet.noTrailTiming ? isNoTrailWindow : Boolean(comet.hasNoTrail))
-        || comet.preset?.launchTrail === false
+        || trailMode === 'none'
         || isSmokeLaunch;
+
+      // Ascent sub-bursts along comet climb trajectory when cometTrail === 'ascent-bursts'
+      const hasAscentBursts = (trailMode === 'ascent-bursts' || Boolean(comet.preset?.ascentBursts))
+        && comet.state === CometEntity.STATE.LAUNCHING
+        && !comet.preset?.isClusterMember;
+      if (hasAscentBursts && this.fireworkSystem && typeof this.fireworkSystem.triggerAscentSubBurst === 'function') {
+        if (!comet._ascentBurstMilestones) {
+          const count = Math.max(2, Math.min(6, comet.preset?.ascentBurstCount || 4));
+          comet._ascentBurstMilestones = [];
+          const step = 0.63 / Math.max(1, count - 1);
+          for (let b = 0; b < count; b++) {
+            comet._ascentBurstMilestones.push(0.22 + b * step);
+          }
+          comet._nextAscentBurstIndex = 0;
+        }
+        if (comet._nextAscentBurstIndex < comet._ascentBurstMilestones.length) {
+          const timeToApex = Math.max(0.1, comet.timeToApex || (comet.initialVy / 30) || 1.5);
+          const climbProgress = Math.min(1.0, Math.max(0, comet.age / timeToApex));
+          if (climbProgress >= comet._ascentBurstMilestones[comet._nextAscentBurstIndex]) {
+            this.fireworkSystem.triggerAscentSubBurst(comet, comet._nextAscentBurstIndex);
+            comet._nextAscentBurstIndex += 1;
+          }
+        }
+      }
 
       // Crossette apex cross splitting
       if (
@@ -1541,8 +1601,12 @@ export class CometSystem {
                 || comet.preset?.launchTrailComet
                 || comet.preset?.shellType === 'comet_launch_trail'
               );
+              const isExplicitDetached = trailMode === 'detached';
+              const isExplicitThick = trailMode === 'thick';
+              const isExplicitThin = trailMode === 'thin';
+              const isExplicitNormal = trailMode === 'normal';
 
-              if (isLaunchTrailComet) {
+              if (isLaunchTrailComet && !isExplicitDetached) {
                 const ascentCfg = FIREWORK_CONFIG.ASCENT || {};
                 const launchCfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
                 const timeToApex = Math.max(0.1, comet.timeToApex || (comet.initialVy / 30) || 1.5);
@@ -1550,18 +1614,23 @@ export class CometSystem {
                 const ovalFactor = Math.sin(Math.PI * progress);
                 const trailIntensity = Math.max(0.15, Math.min(1.0, currentOpacity));
 
+                const modeLifeMul = isExplicitThick ? 1.40 : (isExplicitThin ? 0.62 : 1.0);
+                const modeDispMul = isExplicitThick ? 1.45 : (isExplicitThin ? 0.45 : 1.0);
+                const modeStepsMul = isExplicitThick ? 1.40 : (isExplicitThin ? 0.55 : 1.0);
+                const modeOpacityMul = isExplicitThick ? 1.0 : (isExplicitThin ? 0.55 : 1.0);
+
                 const baseLifeMul = ascentCfg.trailLifeMultiplier ?? 0.55;
-                const lifeMultiplier = baseLifeMul * (0.6 + 0.4 * trailIntensity) * shellSizeScale;
+                const lifeMultiplier = baseLifeMul * (0.6 + 0.4 * trailIntensity) * shellSizeScale * modeLifeMul;
                 const opacity = Math.min(
                   1.0,
-                  (ascentCfg.trailOpacity ?? 1.0) * trailIntensity
+                  (ascentCfg.trailOpacity ?? 1.0) * trailIntensity * modeOpacityMul
                 );
 
                 const baseDispersion = ascentCfg.trailDispersion ?? 0.22;
                 const midDispBoost = ascentCfg.midDispersionBoost ?? 2.2;
                 const dispersion = baseDispersion * (
                   0.5 + midDispBoost * Math.pow(ovalFactor, 0.9)
-                );
+                ) * modeDispMul;
 
                 const prevPos = comet.prevPosition || comet.mesh.position;
                 const currPos = comet.mesh.position;
@@ -1576,12 +1645,16 @@ export class CometSystem {
                 const subSteps = Math.max(
                   1,
                   Math.min(
-                    14,
-                    Math.round(Math.max(distSteps, ascentSteps) * Math.min(2.0, Math.max(0.5, densityScale)))
+                    16,
+                    Math.round(
+                      Math.max(distSteps, ascentSteps)
+                      * Math.min(2.0, Math.max(0.5, densityScale))
+                      * modeStepsMul
+                    )
                   )
                 );
-                const extraChance = (ascentCfg.midExtraParticleChance ?? 0.75) * Math.pow(ovalFactor, 0.85);
-                const launchCustomLife = Math.max(0.35, customLife * 0.75);
+                const extraChance = (ascentCfg.midExtraParticleChance ?? 0.75) * Math.pow(ovalFactor, 0.85) * modeStepsMul;
+                const launchCustomLife = Math.max(0.35, customLife * 0.75 * modeLifeMul);
 
                 for (let s = 1; s <= subSteps; s += 1) {
                   const frac = s / subSteps;
@@ -1631,25 +1704,29 @@ export class CometSystem {
                   }
                 }
               } else {
-              const isDetached = Boolean(comet.preset?.detachedTrail)
-                || comet.preset?.cometTrail === 'detached'
-                || comet.preset?.cometTrail === 'detached-trail'
-                || comet.preset?.shellType === 'comet_cluster_detached';
-
+              const isDetached = isExplicitDetached;
               const isCascade = Boolean(comet.preset?.isCascade)
                 || comet.preset?.shellType === 'comet_cluster_cascade';
+              const hasExplicitStyleOverride = isExplicitThick || isExplicitThin || isExplicitNormal || isExplicitDetached;
 
               const clusterLoadFactor = this.activeComets.length > 50
                 ? Math.min(2.5, 1.0 + (this.activeComets.length - 50) * 0.01)
                 : 1.0;
 
-              const baseMinDistSq = comet.isTadpole
-                ? 1.44
-                : (isCascade
-                  ? 0.90
-                  : (comet.preset?.thickTrail
-                    ? 0.36
-                    : ((comet.preset?.thinTrail || isDetached) ? 1.0 : 0.64)));
+              let baseMinDistSq = 0.64;
+              if (isExplicitThick) {
+                baseMinDistSq = 0.34;
+              } else if (isExplicitThin) {
+                baseMinDistSq = 1.15;
+              } else if (isDetached) {
+                baseMinDistSq = 1.0;
+              } else if (isExplicitNormal) {
+                baseMinDistSq = 0.64;
+              } else if (comet.isTadpole) {
+                baseMinDistSq = 1.44;
+              } else if (isCascade) {
+                baseMinDistSq = 0.90;
+              }
 
               const minDistSq = (baseMinDistSq / densityScale) * clusterLoadFactor;
 
@@ -1671,7 +1748,38 @@ export class CometSystem {
                   spawnPos = _tempSpawnPos;
                 }
 
-                if (comet.isTadpole) {
+                if (isDetached) {
+                  _tempParticleColor.copy(comet.color).offsetHSL(0, -0.15, -0.12);
+                  this.trailSystem.spawnTrailParticle(
+                    spawnPos,
+                    _tempParticleColor,
+                    0.5 * shellSizeScale,
+                    false,
+                    customLife * 0.5,
+                    0.38,
+                    false
+                  );
+                } else if (isExplicitThick) {
+                  this.trailSystem.spawnTrailParticle(
+                    comet.mesh.position,
+                    comet.color,
+                    1.55 * shellSizeScale,
+                    false,
+                    customLife * 1.1,
+                    0.92,
+                    false
+                  );
+                } else if (isExplicitThin) {
+                  this.trailSystem.spawnTrailParticle(
+                    comet.mesh.position,
+                    comet.color,
+                    0.65 * shellSizeScale,
+                    false,
+                    customLife * 0.65,
+                    0.22,
+                    false
+                  );
+                } else if (comet.isTadpole && !hasExplicitStyleOverride) {
                   // Kéo dãn vệt: Tăng thời gian sống của hạt và giảm tỷ lệ sinh để không bị vón cục
                   const tadpoleLife = Math.max(0.75, customLife * 0.90);
                   this.trailSystem.spawnTrailParticle(
@@ -1683,18 +1791,7 @@ export class CometSystem {
                     0.80,
                     false
                   );
-                } else if (isDetached) {
-                  _tempParticleColor.copy(comet.color).offsetHSL(0, -0.15, -0.12);
-                  this.trailSystem.spawnTrailParticle(
-                    spawnPos,
-                    _tempParticleColor,
-                    0.5 * shellSizeScale,
-                    false,
-                    customLife * 0.5,
-                    0.38,
-                    false
-                  );
-                } else if (isCascade) {
+                } else if (isCascade && !hasExplicitStyleOverride) {
                   this.trailSystem.spawnTrailParticle(
                     comet.mesh.position,
                     comet.color,
@@ -1704,26 +1801,6 @@ export class CometSystem {
                     0.85,
                     false
                   );
-                } else if (comet.preset?.thickTrail) {
-                  this.trailSystem.spawnTrailParticle(
-                    comet.mesh.position,
-                    comet.color,
-                    1.5 * shellSizeScale,
-                    false,
-                    customLife,
-                    0.9,
-                    false
-                  );
-                } else if (comet.preset?.thinTrail) {
-                  this.trailSystem.spawnTrailParticle(
-                    comet.mesh.position,
-                    comet.color,
-                    0.6 * shellSizeScale,
-                    false,
-                    customLife * 0.7,
-                    0.05,
-                    false
-                  );
                 } else {
                   this.trailSystem.spawnTrailParticle(
                     comet.mesh.position,
@@ -1731,7 +1808,7 @@ export class CometSystem {
                     1.0 * shellSizeScale,
                     true,
                     customLife,
-                    0.12,
+                    0.48,
                     false
                   );
                 }

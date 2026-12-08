@@ -330,7 +330,7 @@ export class CometEntity {
     } else {
       // Use a slightly vertically elongated core for motion blur feel
       const isTadpole = Boolean(this.isTadpole);
-      const isLaunchTrailHead = Boolean(this.isLaunchTrailMode);
+      const isLaunchTrailHead = Boolean(this.isLaunchTrailComet);
       const isSuperBright = !isLaunchTrailHead && (
         isDetached
         || Boolean(this.preset?.isSingleComet)

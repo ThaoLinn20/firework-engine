@@ -81,4 +81,96 @@ describe('Comet Launch Trail preset and physics', () => {
     cometSystem.update(0.05);
     expect(spawnTrailParticle.mock.calls.length).toBeGreaterThanOrEqual(5);
   });
+
+  it('uses compact head mesh radius and scale for comet_launch_trail instead of superBright orb', () => {
+    const factory = new ShellPresetFactory();
+    const preset = factory.createPresetByKey('comet_launch_trail');
+    const comet = new CometEntity({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffd78a),
+      preset
+    });
+
+    expect(comet.isLaunchTrailComet).toBe(true);
+    expect(comet.coreMesh.geometry.parameters.radius).toBeLessThanOrEqual(0.5);
+    expect(comet.coreMesh.scale.y).toBeLessThanOrEqual(1.2);
+  });
+
+  it('respects explicit cometTrail overrides across comet types and triggers ascent-bursts', () => {
+    const scene = new THREE.Scene();
+    const spawnTrailParticle = vi.fn();
+    const spawnEffectSpark = vi.fn();
+    const triggerAscentSubBurst = vi.fn();
+    const trailSystem = {
+      spawnTrailParticle,
+      spawnEffectSpark
+    };
+    const cometSystem = new CometSystem(scene, trailSystem, null);
+    cometSystem.fireworkSystem = { triggerAscentSubBurst };
+
+    const factory = new ShellPresetFactory();
+
+    // 1. comet_cluster_detached overridden to normal should attach trail (not detached)
+    const detachedPreset = {
+      ...factory.createPresetByKey('comet_cluster_detached'),
+      cometTrail: 'normal',
+      detachedTrail: false
+    };
+    const detachedComet = cometSystem.spawnComet({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0x00ffff),
+      preset: detachedPreset
+    });
+    expect(cometSystem.resolveCometTrailMode(detachedComet)).toBe('normal');
+
+    // 2. comet_launch_trail with thin vs thick produces visibly fewer vs more particles
+    cometSystem.clear();
+    spawnTrailParticle.mockClear();
+    cometSystem.spawnComet({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffd78a),
+      preset: {
+        ...factory.createPresetByKey('comet_launch_trail'),
+        cometTrail: 'thin'
+      }
+    });
+    cometSystem.update(0.05);
+    const thinCount = spawnTrailParticle.mock.calls.length;
+
+    cometSystem.clear();
+    spawnTrailParticle.mockClear();
+    cometSystem.spawnComet({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffd78a),
+      preset: {
+        ...factory.createPresetByKey('comet_launch_trail'),
+        cometTrail: 'thick'
+      }
+    });
+    cometSystem.update(0.05);
+    const thickCount = spawnTrailParticle.mock.calls.length;
+    expect(thickCount).toBeGreaterThan(thinCount);
+
+    // 3. ascent-bursts triggers fireworkSystem.triggerAscentSubBurst during climb
+    cometSystem.clear();
+    cometSystem.spawnComet({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffaa00),
+      preset: {
+        ...factory.createPresetByKey('comet_launch_trail'),
+        cometTrail: 'ascent-bursts',
+        ascentBursts: true,
+        ascentBurstCount: 3
+      }
+    });
+    for (let i = 0; i < 15; i++) {
+      cometSystem.update(0.1);
+    }
+    expect(triggerAscentSubBurst).toHaveBeenCalled();
+  });
 });
