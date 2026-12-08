@@ -639,9 +639,9 @@ export const FIREWORK_CONFIG = {
     maxLights: 4,
     qualityMaxLights: {
       low: 1,
-      medium: 1,
-      high: 1,
-      unlimited: 1
+      medium: 2,
+      high: 4,
+      unlimited: 4
     },
     // Hệ số sóng xung kích vụ nổ đẩy dạt khói hiện hữu
     blastImpulseScale: 22.0,

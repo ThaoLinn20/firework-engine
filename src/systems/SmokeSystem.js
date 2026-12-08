@@ -36,6 +36,16 @@ const MAX_SMOKE_LIGHTS = renderingConfig.smoke?.maxLights
   ?? FIREWORK_CONFIG.SMOKE?.maxLights
   ?? 4;
 
+const DEFAULT_SMOKE_COLOR = new THREE.Color(0xf2f5f9);
+const _scratchBurstPos = new THREE.Vector3();
+const _scratchBlowoutDir = new THREE.Vector3();
+const _scratchOffset = new THREE.Vector3();
+const _scratchDir = new THREE.Vector3();
+const _scratchPos = new THREE.Vector3();
+const _scratchVel = new THREE.Vector3();
+const _scratchLobeCenter = new THREE.Vector3();
+const _scratchJitter = new THREE.Vector3();
+
 export class SmokeSystem {
   constructor(sceneManager, options = {}) {
     this.atmosphereManager = atmosphereManager;
@@ -72,6 +82,7 @@ export class SmokeSystem {
     this.gpuDirtyMin = -1;
     this.gpuDirtyMax = -1;
     this.gpuDirtyWrapped = false;
+    this.maxAliveExpiryTime = -Infinity;
     this.currentTime = 0;
 
     this.smokeTexture = this.createSmokeTexture();
@@ -92,6 +103,7 @@ export class SmokeSystem {
     this.seedsArray = new Float32Array(this.allocatedCapacity);
     this.lifeDataArray = new Float32Array(this.allocatedCapacity * 4);
     this.smokeParamsArray = new Float32Array(this.allocatedCapacity * 4);
+    this.isLaunchArray = new Float32Array(this.allocatedCapacity);
     this.priorityArray = new Uint8Array(this.allocatedCapacity);
 
     this.lifeDataArray.fill(-999999.0);
@@ -176,6 +188,16 @@ export class SmokeSystem {
     this.smokeGeometry.setAttribute(
       'aSmokeParams',
       this.smokeParamsAttr
+    );
+
+    this.isLaunchAttr = new THREE.BufferAttribute(
+      this.isLaunchArray,
+      1
+    );
+    this.isLaunchAttr.setUsage(THREE.DynamicDrawUsage);
+    this.smokeGeometry.setAttribute(
+      'aIsLaunch',
+      this.isLaunchAttr
     );
 
     this.smokeUniforms = {
@@ -263,6 +285,7 @@ export class SmokeSystem {
         attribute vec3 aVelocity;
         attribute vec4 aLifeData;
         attribute vec4 aSmokeParams;
+        attribute float aIsLaunch;
         attribute float aSize;
         attribute float aOpacity;
         attribute float aSeed;
@@ -291,7 +314,7 @@ export class SmokeSystem {
             float dragScale = max(0.001, aSmokeParams.z);
             float buoyancy = aSmokeParams.w;
 
-            float k = 4.0 * dragScale;
+            float k = max(0.001, dragScale);
             float dragFactor = (1.0 - exp(-k * age)) / k;
 
             vec3 calculatedPos = position + aVelocity * dragFactor;
@@ -305,7 +328,7 @@ export class SmokeSystem {
             calculatedPos.y += uWind.y * windAge * 0.50;
 
             float horizontalWindSpeed = length(uWind.xz);
-            calculatedPos.y += horizontalWindSpeed * 0.25 * windAge * 0.50;
+            calculatedPos.y += horizontalWindSpeed * 0.25 * windAge * 0.50 * aIsLaunch;
 
             float turbPhase = seed * 6.2831853;
             float turbFreq = 1.0 + fract(seed * 13.37) * 0.8;
@@ -668,6 +691,31 @@ export class SmokeSystem {
       aerial: aerialCap,
       total: launchCap + aerialCap
     };
+
+    if (this.useGpuSimulation) {
+      const activeCap = this.getActiveGpuCapacity();
+      if (activeCap <= 0) {
+        this.gpuCursor = 0;
+        this.gpuParticleCount = 0;
+      } else {
+        this.gpuCursor = this.gpuCursor % activeCap;
+        if (this.gpuParticleCount > activeCap) {
+          this.gpuParticleCount = activeCap;
+        }
+      }
+    }
+  }
+
+  getActiveGpuCapacity() {
+    const qualityTotal = this.maxPuffs?.total ?? this.maxGpuSmokeParticles;
+    return Math.max(
+      0,
+      Math.min(
+        this.maxGpuSmokeParticles,
+        this.allocatedCapacity,
+        qualityTotal
+      )
+    );
   }
 
   setQuality(qualityStr) {
@@ -913,6 +961,11 @@ export class SmokeSystem {
     const effectiveLife = rawLife * this.lifespanMultiplier;
 
     if (this.useGpuSimulation && !options.cpuOnly) {
+      const activeCap = this.getActiveGpuCapacity();
+      if (activeCap <= 0) {
+        return;
+      }
+
       const isHighPriority = category === 'launch'
         || options.category === 'burst'
         || Boolean(options.isNucleus);
@@ -920,14 +973,18 @@ export class SmokeSystem {
 
       let targetIndex = -1;
       let fallbackCandidate = -1;
-      const maxProbes = 16;
+      let oldestHighPriorityCandidate = -1;
+      let minHighPriorityRemaining = Infinity;
+      const maxProbes = Math.min(16, activeCap);
+      const startCursor = this.gpuCursor % activeCap;
 
       for (let i = 0; i < maxProbes; i++) {
-        const candidate = (this.gpuCursor + i) % this.maxGpuSmokeParticles;
+        const candidate = (startCursor + i) % activeCap;
         const p4 = candidate * 4;
         const birthTime = this.lifeDataArray[p4];
         const life = this.lifeDataArray[p4 + 1];
-        const isAlive = (this.currentTime - birthTime) < life && birthTime >= 0;
+        const remaining = (birthTime + life) - this.currentTime;
+        const isAlive = remaining > 0 && birthTime >= 0;
 
         if (!isAlive) {
           targetIndex = candidate;
@@ -939,15 +996,30 @@ export class SmokeSystem {
           fallbackCandidate = candidate;
         } else if (newPriority === slotPriority && slotPriority < 2 && fallbackCandidate === -1) {
           fallbackCandidate = candidate;
+        } else if (
+          newPriority >= 2
+          && slotPriority >= 2
+          && remaining < minHighPriorityRemaining
+        ) {
+          minHighPriorityRemaining = remaining;
+          oldestHighPriorityCandidate = candidate;
         }
       }
 
       if (targetIndex === -1 && fallbackCandidate !== -1) {
         targetIndex = fallbackCandidate;
+      } else if (
+        targetIndex === -1
+        && newPriority >= 2
+        && oldestHighPriorityCandidate !== -1
+      ) {
+        targetIndex = oldestHighPriorityCandidate;
       }
 
-      // Prioritize preserving existing smoke: drop new low-priority puff when ring buffer is full of alive smoke
+      // Preserve living high-priority smoke from low-priority overwrites,
+      // while advancing gpuCursor past the probed window to prevent deadlock
       if (targetIndex === -1) {
+        this.gpuCursor = (startCursor + maxProbes) % activeCap;
         return;
       }
 
@@ -963,7 +1035,7 @@ export class SmokeSystem {
       this.velocitiesArray[p3 + 1] = velocity.y;
       this.velocitiesArray[p3 + 2] = velocity.z;
 
-      const pColor = options.color || new THREE.Color(0xf2f5f9);
+      const pColor = options.color || DEFAULT_SMOKE_COLOR;
       this.colorsArray[p3] = pColor.r;
       this.colorsArray[p3 + 1] = pColor.g;
       this.colorsArray[p3 + 2] = pColor.b;
@@ -990,21 +1062,37 @@ export class SmokeSystem {
       this.smokeParamsArray[p4 + 2] = drag;
       this.smokeParamsArray[p4 + 3] = buoyancy;
 
+      this.isLaunchArray[idx] = category === 'launch' ? 1.0 : 0.0;
       this.priorityArray[idx] = newPriority;
+
+      const expiryTime = this.currentTime + effectiveLife;
+      if (expiryTime > this.maxAliveExpiryTime) {
+        this.maxAliveExpiryTime = expiryTime;
+      }
+
       this.markGpuIndexDirty(idx);
-      const nextCursor = (idx + 1) % this.maxGpuSmokeParticles;
-      if (nextCursor < this.gpuCursor) {
+      const nextCursor = (idx + 1) % activeCap;
+      if (nextCursor < startCursor) {
         this.gpuDirtyWrapped = true;
       }
       this.gpuCursor = nextCursor;
-      if (this.gpuParticleCount < this.maxGpuSmokeParticles) {
-        this.gpuParticleCount = Math.max(this.gpuParticleCount, idx + 1);
+      if (this.gpuParticleCount < activeCap) {
+        this.gpuParticleCount = Math.min(
+          activeCap,
+          Math.max(this.gpuParticleCount, idx + 1)
+        );
       }
       this.activePuffCount = this.gpuParticleCount;
       if (category === 'launch') {
-        this.activeLaunchCount++;
+        this.activeLaunchCount = Math.min(
+          this.maxPuffs.launch || activeCap,
+          this.activeLaunchCount + 1
+        );
       } else {
-        this.activeAerialCount++;
+        this.activeAerialCount = Math.min(
+          this.maxPuffs.aerial || activeCap,
+          this.activeAerialCount + 1
+        );
       }
       return;
     }
@@ -1163,7 +1251,7 @@ export class SmokeSystem {
     if (this.quality === 'off') return;
 
     const cfg = FIREWORK_CONFIG.SMOKE;
-    const burstPos = new THREE.Vector3(
+    const burstPos = _scratchBurstPos.set(
       detail.position?.x ?? 0,
       detail.position?.y ?? 160,
       detail.position?.z ?? 0
@@ -1190,9 +1278,9 @@ export class SmokeSystem {
         if (dist < blastEffectiveRadius && dist > 0.05) {
           const falloff = 1.0 - (dist / blastEffectiveRadius);
           const impulse = falloff * falloff * blastImpulseScale;
-          const pushDir = puff.position.clone().sub(burstPos).normalize();
+          _scratchDir.copy(puff.position).sub(burstPos).normalize();
           puff.velocity.addScaledVector(
-            pushDir,
+            _scratchDir,
             impulse
           );
 
@@ -1205,10 +1293,9 @@ export class SmokeSystem {
     }
 
     // Khoi mac dinh mau trang; chi khi co custom mau thi moi nhan mau theo phao
-    const defaultWhiteSmoke = new THREE.Color(0xf2f5f9);
     const smokeColor = detail.hasCustomColor && detail.colorHex !== undefined
       ? new THREE.Color(detail.colorHex)
-      : defaultWhiteSmoke;
+      : DEFAULT_SMOKE_COLOR;
 
     const hasBurstSmoke = Boolean(detail.hasBurstSmoke)
       || Boolean(detail.burstSmoke)
@@ -1233,7 +1320,7 @@ export class SmokeSystem {
     // Huong bung phinh bat doi xung cuc dai (dominant blowout vector)
     const blowoutAzimuth = Math.random() * Math.PI * 2;
     const blowoutElev = (Math.random() - 0.5) * Math.PI * 0.65;
-    const blowoutDir = new THREE.Vector3(
+    const blowoutDir = _scratchBlowoutDir.set(
       Math.cos(blowoutElev) * Math.cos(blowoutAzimuth),
       Math.sin(blowoutElev),
       Math.cos(blowoutElev) * Math.sin(blowoutAzimuth)
@@ -1250,12 +1337,13 @@ export class SmokeSystem {
 
     for (let i = 0; i < coreCount; i++) {
       const isNucleus = (i === 0);
-      const coreOffset = new THREE.Vector3(
+      _scratchOffset.set(
         (Math.random() - 0.5) * 6.5 * stretchX,
         (Math.random() - 0.5) * 4.5 * stretchY,
         (Math.random() - 0.5) * 6.5 * stretchZ
       );
-      const coreVelocity = coreOffset.clone().normalize().multiplyScalar(
+      _scratchPos.copy(burstPos).add(_scratchOffset);
+      _scratchVel.copy(_scratchOffset).normalize().multiplyScalar(
         0.8 + Math.random() * 1.5
       );
       const burstLife = cfg.burstLifeMin + Math.random() * (cfg.burstLifeMax - cfg.burstLifeMin);
@@ -1263,8 +1351,8 @@ export class SmokeSystem {
       const burstBuoyancy = cfg.burstBuoyancyMin + Math.random() * (cfg.burstBuoyancyMax - cfg.burstBuoyancyMin);
 
       this.spawnPuff(
-        burstPos.clone().add(coreOffset),
-        coreVelocity,
+        _scratchPos,
+        _scratchVel,
         {
           category: 'aerial',
           isNucleus: isNucleus,
@@ -1291,7 +1379,7 @@ export class SmokeSystem {
       const lobeAzimuth = (l / lobeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
       const lobeElevation = (Math.random() - 0.5) * Math.PI * 0.75;
 
-      const lobeDir = new THREE.Vector3(
+      _scratchDir.set(
         Math.cos(lobeElevation) * Math.cos(lobeAzimuth),
         Math.sin(lobeElevation),
         Math.cos(lobeElevation) * Math.sin(lobeAzimuth)
@@ -1302,17 +1390,17 @@ export class SmokeSystem {
         + Math.cos(lobeAzimuth * 3.0 - harmonicPhase * 0.5) * 0.16
         + Math.sin(lobeElevation * 2.5) * 0.14;
 
-      const blowoutAlign = Math.max(0.0, lobeDir.dot(blowoutDir));
+      const blowoutAlign = Math.max(0.0, _scratchDir.dot(blowoutDir));
       const blowoutBoost = Math.pow(blowoutAlign, 1.6) * 0.40;
-      const indent = Math.max(0.0, -lobeDir.dot(blowoutDir)) * 0.22;
+      const indent = Math.max(0.0, -_scratchDir.dot(blowoutDir)) * 0.22;
 
       const lobeDistortion = Math.max(0.55, 0.82 + harmonic + blowoutBoost - indent);
       const lobeDist = burstSpreadRadius * lobeDistortion;
 
-      const lobeOffset = new THREE.Vector3(
-        lobeDir.x * lobeDist * stretchX,
-        lobeDir.y * lobeDist * stretchY,
-        lobeDir.z * lobeDist * stretchZ
+      _scratchOffset.set(
+        _scratchDir.x * lobeDist * stretchX,
+        _scratchDir.y * lobeDist * stretchY,
+        _scratchDir.z * lobeDist * stretchZ
       );
 
       const isDominantLobe = blowoutAlign > 0.6;
@@ -1320,34 +1408,32 @@ export class SmokeSystem {
         ? (1.35 + Math.random() * 0.40)
         : (0.75 + Math.random() * 0.35);
 
-      const lobeCenter = burstPos.clone().add(lobeOffset);
+      _scratchLobeCenter.copy(burstPos).add(_scratchOffset);
       const lobeSeed = Math.random();
 
       for (let p = 0; p < puffsPerLobe; p++) {
         const isNucleus = (p === 0);
-        const puffJitter = new THREE.Vector3(
+        _scratchJitter.set(
           (Math.random() - 0.5) * 6.5 * stretchX,
           (Math.random() - 0.5) * 4.5 * stretchY,
           (Math.random() - 0.5) * 6.5 * stretchZ
         );
+        _scratchPos.copy(_scratchLobeCenter).add(_scratchJitter);
 
-        const puffVel = lobeOffset.clone().normalize().multiplyScalar(
+        _scratchVel.copy(_scratchOffset).normalize().multiplyScalar(
           1.6 + Math.random() * 3.2
-        ).add(
-          new THREE.Vector3(
-            (Math.random() - 0.5) * 1.5,
-            0.5 + Math.random() * 1.5,
-            (Math.random() - 0.5) * 1.5
-          )
         );
+        _scratchVel.x += (Math.random() - 0.5) * 1.5;
+        _scratchVel.y += 0.5 + Math.random() * 1.5;
+        _scratchVel.z += (Math.random() - 0.5) * 1.5;
 
         const burstLife = cfg.burstLifeMin + Math.random() * (cfg.burstLifeMax - cfg.burstLifeMin);
         const burstDrag = cfg.burstDragMin + Math.random() * (cfg.burstDragMax - cfg.burstDragMin);
         const burstBuoyancy = cfg.burstBuoyancyMin + Math.random() * (cfg.burstBuoyancyMax - cfg.burstBuoyancyMin);
 
         this.spawnPuff(
-          lobeCenter.clone().add(puffJitter),
-          puffVel,
+          _scratchPos,
+          _scratchVel,
           {
             category: 'aerial',
             isNucleus: isNucleus,
@@ -1374,26 +1460,27 @@ export class SmokeSystem {
     for (let t = 0; t < tuftCount; t++) {
       const tuftAzimuth = Math.random() * Math.PI * 2;
       const tuftElev = (Math.random() - 0.5) * Math.PI * 0.8;
-      const tuftDir = new THREE.Vector3(
+      _scratchDir.set(
         Math.cos(tuftElev) * Math.cos(tuftAzimuth),
         Math.sin(tuftElev),
         Math.cos(tuftElev) * Math.sin(tuftAzimuth)
       ).normalize();
 
       const tuftDist = burstSpreadRadius * (0.85 + Math.random() * 0.65);
-      const tuftOffset = new THREE.Vector3(
-        tuftDir.x * tuftDist * stretchX,
-        tuftDir.y * tuftDist * stretchY,
-        tuftDir.z * tuftDist * stretchZ
+      _scratchPos.set(
+        burstPos.x + _scratchDir.x * tuftDist * stretchX,
+        burstPos.y + _scratchDir.y * tuftDist * stretchY,
+        burstPos.z + _scratchDir.z * tuftDist * stretchZ
       );
+      _scratchVel.copy(_scratchDir).multiplyScalar(2.5 + Math.random() * 3.5);
 
       const burstLife = cfg.burstLifeMin * 0.8 + Math.random() * 4.0;
       const burstDrag = cfg.burstDragMin + Math.random() * 0.8;
       const burstBuoyancy = cfg.burstBuoyancyMin + Math.random() * 0.3;
 
       this.spawnPuff(
-        burstPos.clone().add(tuftOffset),
-        tuftDir.clone().multiplyScalar(2.5 + Math.random() * 3.5),
+        _scratchPos,
+        _scratchVel,
         {
           life: burstLife,
           scale: (cfg.burstBaseScale * 0.85) + Math.random() * 4.0,
@@ -1416,7 +1503,7 @@ export class SmokeSystem {
       for (let s = 0; s < streakCount; s++) {
         const sAzimuth = Math.random() * Math.PI * 2;
         const sElev = (Math.random() - 0.5) * Math.PI * 0.85;
-        const streakDir = new THREE.Vector3(
+        _scratchDir.set(
           Math.cos(sElev) * Math.cos(sAzimuth),
           Math.sin(sElev),
           Math.cos(sElev) * Math.sin(sAzimuth)
@@ -1429,32 +1516,27 @@ export class SmokeSystem {
         for (let p = 1; p <= pointsOnStreak; p++) {
           const frac = p / pointsOnStreak;
           const d = maxStreakDist * (frac * 0.75 + 0.25 * Math.random());
-          const streakPos = burstPos.clone().add(
-            new THREE.Vector3(
-              streakDir.x * d * stretchX,
-              streakDir.y * d * stretchY,
-              streakDir.z * d * stretchZ
-            )
+          _scratchPos.set(
+            burstPos.x + _scratchDir.x * d * stretchX,
+            burstPos.y + _scratchDir.y * d * stretchY,
+            burstPos.z + _scratchDir.z * d * stretchZ
           );
 
           // Van toc huong doc theo tia ban cua hat
-          const streakVel = streakDir.clone().multiplyScalar(
+          _scratchVel.copy(_scratchDir).multiplyScalar(
             (2.2 + Math.random() * 2.8) * (1.1 - frac * 0.4)
-          ).add(
-            new THREE.Vector3(
-              (Math.random() - 0.5) * 1.2,
-              0.4 + Math.random() * 1.0,
-              (Math.random() - 0.5) * 1.2
-            )
           );
+          _scratchVel.x += (Math.random() - 0.5) * 1.2;
+          _scratchVel.y += 0.4 + Math.random() * 1.0;
+          _scratchVel.z += (Math.random() - 0.5) * 1.2;
 
           const burstLife = cfg.burstLifeMin * 0.85 + Math.random() * 3.5;
           const burstDrag = cfg.burstDragMin + Math.random() * 0.6;
           const burstBuoyancy = cfg.burstBuoyancyMin + Math.random() * 0.25;
 
           this.spawnPuff(
-            streakPos,
-            streakVel,
+            _scratchPos,
+            _scratchVel,
             {
               life: burstLife,
               scale: (cfg.burstBaseScale * (0.55 + 0.35 * (1.0 - frac * 0.5))) + Math.random() * 1.8,
@@ -1549,10 +1631,31 @@ export class SmokeSystem {
         this.smokeUniforms.uWind.value.copy(this.currentWind);
       }
 
+      const activeCap = this.getActiveGpuCapacity();
+      if (
+        this.gpuParticleCount > 0
+        && this.currentTime > this.maxAliveExpiryTime
+      ) {
+        this.gpuParticleCount = 0;
+        this.gpuCursor = 0;
+        this.activePuffCount = 0;
+        this.activeLaunchCount = 0;
+        this.activeAerialCount = 0;
+        this.maxAliveExpiryTime = -Infinity;
+        this.gpuDirtyMin = -1;
+        this.gpuDirtyMax = -1;
+        this.gpuDirtyWrapped = false;
+        this.smokeGeometry.setDrawRange(
+          0,
+          0
+        );
+        return;
+      }
+
       if (this.gpuDirtyMin !== -1) {
         const offset = this.gpuDirtyWrapped ? 0 : this.gpuDirtyMin;
         const count = this.gpuDirtyWrapped
-          ? this.maxGpuSmokeParticles
+          ? activeCap
           : (this.gpuDirtyMax - this.gpuDirtyMin + 1);
 
         this.positionsAttr.needsUpdate = true;
@@ -1563,6 +1666,7 @@ export class SmokeSystem {
         this.seedsAttr.needsUpdate = true;
         this.lifeDataAttr.needsUpdate = true;
         this.smokeParamsAttr.needsUpdate = true;
+        this.isLaunchAttr.needsUpdate = true;
 
         if (this.positionsAttr.updateRange) {
           this.positionsAttr.updateRange.offset = offset * 3;
@@ -1596,6 +1700,10 @@ export class SmokeSystem {
           this.smokeParamsAttr.updateRange.offset = offset * 4;
           this.smokeParamsAttr.updateRange.count = count * 4;
         }
+        if (this.isLaunchAttr.updateRange) {
+          this.isLaunchAttr.updateRange.offset = offset;
+          this.isLaunchAttr.updateRange.count = count;
+        }
 
         this.gpuDirtyMin = -1;
         this.gpuDirtyMax = -1;
@@ -1604,7 +1712,7 @@ export class SmokeSystem {
 
       this.smokeGeometry.setDrawRange(
         0,
-        this.gpuParticleCount
+        Math.min(this.gpuParticleCount, activeCap)
       );
       return;
     }
@@ -1882,8 +1990,12 @@ export class SmokeSystem {
     this.gpuDirtyMin = -1;
     this.gpuDirtyMax = -1;
     this.gpuDirtyWrapped = false;
+    this.maxAliveExpiryTime = -Infinity;
     if (this.lifeDataArray) {
       this.lifeDataArray.fill(-999999.0);
+    }
+    if (this.isLaunchArray) {
+      this.isLaunchArray.fill(0);
     }
     if (this.priorityArray) {
       this.priorityArray.fill(0);

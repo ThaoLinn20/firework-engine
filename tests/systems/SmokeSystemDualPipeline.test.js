@@ -187,4 +187,95 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
 
     smokeSystem.maxGpuSmokeParticles = origMax;
   });
+
+  it('should enforce qualityCapacities on GPU active capacity and auto-reclaim drawRange after expiry', () => {
+    smokeSystem.setQuality('low');
+    expect(smokeSystem.getActiveGpuCapacity()).toBe(600);
+
+    smokeSystem.setQuality('medium');
+    expect(smokeSystem.getActiveGpuCapacity()).toBe(1800);
+
+    smokeSystem.setQuality('high');
+    expect(smokeSystem.getActiveGpuCapacity()).toBe(15000);
+
+    smokeSystem.setUnlimited(true);
+    expect(smokeSystem.getActiveGpuCapacity()).toBe(25000);
+    smokeSystem.setUnlimited(false);
+
+    smokeSystem.setQuality('low');
+    smokeSystem.clear();
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(0, 50, 0),
+      new THREE.Vector3(0, 1, 0),
+      { category: 'launch', life: 2.0 }
+    );
+    expect(smokeSystem.isLaunchArray[0]).toBe(1.0);
+    smokeSystem.update(0.5);
+    expect(smokeSystem.smokeGeometry.drawRange.count).toBe(1);
+
+    // Advance past expiry (0.5 + 2.0 = 2.5 > 2.0)
+    smokeSystem.update(2.0);
+    expect(smokeSystem.gpuParticleCount).toBe(0);
+    expect(smokeSystem.gpuCursor).toBe(0);
+    expect(smokeSystem.smokeGeometry.drawRange.count).toBe(0);
+    expect(smokeSystem.activeLaunchCount).toBe(0);
+    expect(smokeSystem.activeAerialCount).toBe(0);
+  });
+
+  it('should prevent gpuCursor deadlock when 16+ priority-2 slots are alive', () => {
+    const origMax = smokeSystem.maxGpuSmokeParticles;
+    smokeSystem.maxGpuSmokeParticles = 24;
+    smokeSystem.clear();
+
+    // Fill slots 0..15 with alive priority-2 launch puffs; slot 3 expires soonest
+    for (let i = 0; i < 16; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(i, 10, 0),
+        new THREE.Vector3(0, 1, 0),
+        {
+          category: 'launch',
+          life: i === 3 ? 1.0 : 20.0
+        }
+      );
+    }
+
+    // Reset cursor to 0 to simulate wrapping into a 16-slot priority-2 block
+    smokeSystem.gpuCursor = 0;
+
+    // 1. Low-priority aerial puff hits 16 blocked priority-2 slots -> must advance cursor past block
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(500, 500, 500),
+      new THREE.Vector3(0, 1, 0),
+      { category: 'aerial', life: 5.0 }
+    );
+    expect(smokeSystem.gpuCursor).toBe(16);
+
+    // Next aerial puff immediately claims free slot 16 instead of deadlocking
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(600, 600, 600),
+      new THREE.Vector3(0, 1, 0),
+      { category: 'aerial', life: 5.0 }
+    );
+    expect(smokeSystem.positionsArray[16 * 3]).toBe(600);
+    expect(smokeSystem.isLaunchArray[16]).toBe(0.0);
+
+    // 2. High-priority launch puff hitting 16 alive priority-2 slots evicts soonest-to-expire slot (index 3)
+    smokeSystem.gpuCursor = 0;
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(777, 888, 999),
+      new THREE.Vector3(0, 2, 0),
+      { category: 'launch', life: 15.0 }
+    );
+    expect(smokeSystem.positionsArray[3 * 3]).toBe(777);
+    expect(smokeSystem.positionsArray[3 * 3 + 1]).toBe(888);
+
+    smokeSystem.maxGpuSmokeParticles = origMax;
+  });
+
+  it('should expose tiered multi-light limits in FIREWORK_CONFIG.SMOKE.qualityMaxLights', () => {
+    expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.low).toBe(1);
+    expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.medium).toBe(2);
+    expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.high).toBe(4);
+    expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.unlimited).toBe(4);
+  });
 });
