@@ -576,10 +576,10 @@ var t = {
 		twistSpinFreqMax: 26,
 		twistCycleFreqMin: 2.2,
 		twistCycleFreqMax: 3.6,
-		trailLifeScale: .32,
-		trailCustomLife: .26,
-		trailOpacity: .65,
-		maxStepSpacing: .65
+		trailLifeScale: .62,
+		trailCustomLife: .58,
+		trailOpacity: .85,
+		maxStepSpacing: .5
 	}
 }, r = Object.freeze({
 	particleCountMultiplier: Object.freeze({
