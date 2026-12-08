@@ -1232,7 +1232,7 @@ export class ShellPresetFactory {
       launchTrail: true,
       launchSmoke: false,
       burstSmoke: false,
-      color: new THREE.Color(cfg.defaultColor ?? 0xffd78a),
+      color: cfg.defaultColor ?? 0xffd78a,
       shellSize: size
     };
   }

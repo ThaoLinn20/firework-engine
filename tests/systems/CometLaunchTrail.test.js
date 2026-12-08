@@ -13,7 +13,8 @@ import { FIREWORK_CONFIG } from '../../src/config/fireworks.js';
 describe('Comet Launch Trail preset and physics', () => {
   it('registers comet_launch_trail as a single-beam preset without default smoke', () => {
     const factory = new ShellPresetFactory();
-    const preset = factory.createPresetByKey('comet_launch_trail', 1.2);
+    const preset = factory.createPresetByKey('comet_launch_trail');
+    const sized = factory.cometLaunchTrail(1.2);
 
     expect(preset).toBeDefined();
     expect(preset.shellType).toBe('comet_launch_trail');
@@ -23,7 +24,7 @@ describe('Comet Launch Trail preset and physics', () => {
     expect(preset.launchTrail).toBe(true);
     expect(preset.launchSmoke).toBe(false);
     expect(preset.burstSmoke).toBe(false);
-    expect(preset.shellSize).toBe(1.2);
+    expect(sized.shellSize).toBe(1.2);
   });
 
   it('ascends strictly straight during early flight and bends gently near apex', () => {
