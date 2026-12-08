@@ -218,4 +218,30 @@ describe('Comet Launch Trail preset and physics', () => {
     expect(firstCallCustomLife).toBeGreaterThanOrEqual(0.7);
     expect(firstCallCustomLife).toBeLessThanOrEqual(1.0);
   });
+
+  it('forwards custom sound profile overrides on firework:launch for all comet types', () => {
+    const scene = new THREE.Scene();
+    const trailSystem = {
+      spawnTrailParticle: vi.fn(),
+      spawnEffectSpark: vi.fn()
+    };
+    const cometSystem = new CometSystem(scene, trailSystem, null);
+    const emitSpy = vi.spyOn(cometSystem, 'emitFireworkEvent');
+
+    cometSystem.launchRandom('comet_launch_trail', {
+      effectOverrides: {
+        sound: {
+          launch: 'heavy_mortar',
+          volumeMultiplier: 1.4
+        }
+      }
+    });
+
+    const launchCall = emitSpy.mock.calls.find(([type]) => type === 'firework:launch');
+    expect(launchCall).toBeDefined();
+    expect(launchCall[1].sound).toEqual({
+      launch: 'heavy_mortar',
+      volumeMultiplier: 1.4
+    });
+  });
 });

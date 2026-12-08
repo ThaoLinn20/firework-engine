@@ -11388,7 +11388,7 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 			} else this.spawnComet(_);
 		}
 		this.pendingDetachedLaunches.sort((e, t) => e.time - t.time);
-		let oe = ee ?? this.resolveBurstHeight(t, a), se = R || this.resolveLaunchVelocity(oe, p || 0), ce = se.lengthSq() > .001 ? se.clone().normalize() : new e.Vector3(0, 1, 0), le = F ? v : t, ue = !!(le?.customSmokeColor && le?.smokeColor), U = ue ? new e.Color(le.smokeColor).getHex() : void 0;
+		let oe = ee ?? this.resolveBurstHeight(t, a), se = R || this.resolveLaunchVelocity(oe, p || 0), ce = se.lengthSq() > .001 ? se.clone().normalize() : new e.Vector3(0, 1, 0), le = v || t, ue = !!(le?.customSmokeColor && le?.smokeColor), U = ue ? new e.Color(le.smokeColor).getHex() : void 0;
 		this.emitFireworkEvent("firework:launch", {
 			shellId: Date.now(),
 			shellType: "comet_cluster",
@@ -11397,7 +11397,7 @@ var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e
 			colorHex: A.getHex(),
 			hasCustomSmokeColor: ue,
 			smokeColorHex: U,
-			sound: (F ? v?.sound : t?.sound) || null,
+			sound: le?.sound || null,
 			position: {
 				x: O.x,
 				y: O.y,

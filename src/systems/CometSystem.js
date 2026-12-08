@@ -726,7 +726,7 @@ export class CometSystem {
       ? baseVelocity.clone().normalize()
       : new THREE.Vector3(0, 1, 0);
 
-    const activeLaunchPreset = isDetachedCluster ? finalPreset : preset;
+    const activeLaunchPreset = finalPreset || preset;
     const isCustomSmokeColor = Boolean(
       activeLaunchPreset?.customSmokeColor && activeLaunchPreset?.smokeColor
     );
@@ -745,7 +745,7 @@ export class CometSystem {
         colorHex: clusterColor.getHex(),
         hasCustomSmokeColor: isCustomSmokeColor,
         smokeColorHex: launchSmokeColorHex,
-        sound: (isDetachedCluster ? finalPreset?.sound : preset?.sound) || null,
+        sound: activeLaunchPreset?.sound || null,
         position: {
           x: basePosition.x,
           y: basePosition.y,
