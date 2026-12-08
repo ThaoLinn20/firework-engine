@@ -657,7 +657,18 @@ export const FIREWORK_CONFIG = {
     },
     // Hệ số kích thước và độ mờ cho khối khói lớn tự nhiên
     ambientBurstScaleMultiplier: 0.95,
-    ambientBurstOpacityMultiplier: 0.75
+    ambientBurstOpacityMultiplier: 0.75,
+    // Thuật toán chống mất khói đột ngột (Zero-Popping) và co giãn mật độ khói mới (Adaptive Spawn LOD)
+    zeroPopping: {
+      enabled: true,
+      reclaimProgress: 0.88,
+      lodStartPressure: 0.45,
+      streakDropPressure: 0.55,
+      tuftDropPressure: 0.68,
+      lobeDropPressure: 0.82,
+      volumeCompensationMax: 0.25,
+      alphaSoftenMax: 0.12
+    }
   },
 
   // Cấu hình pháo nổ phụ thứ cấp (Second Burst)

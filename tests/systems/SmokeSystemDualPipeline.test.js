@@ -94,20 +94,41 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(smokeSystem.smokeGeometry.drawRange.count).toBe(1);
   });
 
-  it('should wrap cursor cyclically without memory overflow when exceeding buffer capacity', () => {
+  it('should wrap cursor cyclically without memory overflow when reusing expired or imperceptible slots', () => {
     const origMax = smokeSystem.maxGpuSmokeParticles;
     smokeSystem.maxGpuSmokeParticles = 8; // Small test capacity
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 8; i++) {
       smokeSystem.spawnPuff(
         new THREE.Vector3(i, i * 2, 0),
-        new THREE.Vector3(0, 1, 0)
+        new THREE.Vector3(0, 1, 0),
+        { life: 10.0 }
+      );
+    }
+
+    // Attempting to spawn while all 8 slots are clearly visible (t = 0) must NOT pop old smoke
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(999, 999, 999),
+      new THREE.Vector3(0, 1, 0),
+      { life: 10.0 }
+    );
+    expect(smokeSystem.positionsArray[0]).toBe(0);
+
+    // Advance time to 9.0s (progress = 0.90 >= reclaimProgress 0.88 -> imperceptible fade)
+    smokeSystem.update(9.0);
+    smokeSystem.gpuDirtyWrapped = false;
+
+    for (let i = 0; i < 4; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(100 + i, i * 2, 0),
+        new THREE.Vector3(0, 1, 0),
+        { life: 10.0 }
       );
     }
 
     expect(smokeSystem.gpuParticleCount).toBe(8);
-    expect(smokeSystem.gpuCursor).toBe(4); // 12 % 8 = 4
-    expect(smokeSystem.gpuDirtyWrapped).toBe(true);
+    expect(smokeSystem.gpuCursor).toBe(4);
+    expect(smokeSystem.positionsArray[0]).toBe(100);
 
     smokeSystem.update(0.016);
 
@@ -222,44 +243,46 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(smokeSystem.activeAerialCount).toBe(0);
   });
 
-  it('should prevent gpuCursor deadlock when 16+ priority-2 slots are alive', () => {
+  it('should enforce Zero-Popping and advance gpuCursor past occupied windows without deadlock', () => {
     const origMax = smokeSystem.maxGpuSmokeParticles;
-    smokeSystem.maxGpuSmokeParticles = 24;
+    smokeSystem.maxGpuSmokeParticles = 40;
     smokeSystem.clear();
 
-    // Fill slots 0..15 with alive priority-2 launch puffs; slot 3 expires soonest
-    for (let i = 0; i < 16; i++) {
+    // Fill slots 0..23 with alive visible launch puffs; slot 3 has shorter life (2.0s)
+    for (let i = 0; i < 24; i++) {
       smokeSystem.spawnPuff(
         new THREE.Vector3(i, 10, 0),
         new THREE.Vector3(0, 1, 0),
         {
           category: 'launch',
-          life: i === 3 ? 1.0 : 20.0
+          life: i === 3 ? 2.0 : 20.0
         }
       );
     }
 
-    // Reset cursor to 0 to simulate wrapping into a 16-slot priority-2 block
+    // Reset cursor to 0 to simulate wrapping into a 24-slot block of visible smoke
     smokeSystem.gpuCursor = 0;
 
-    // 1. Low-priority aerial puff hits 16 blocked priority-2 slots -> must advance cursor past block
+    // 1. At t = 0, all 24 probed slots are visible -> new puff is skipped (zero-popping) and cursor advances to 24
     smokeSystem.spawnPuff(
       new THREE.Vector3(500, 500, 500),
       new THREE.Vector3(0, 1, 0),
-      { category: 'aerial', life: 5.0 }
+      { category: 'launch', life: 5.0 }
     );
-    expect(smokeSystem.gpuCursor).toBe(16);
+    expect(smokeSystem.positionsArray[3 * 3]).toBe(3); // Slot 3 NOT popped while clearly visible
+    expect(smokeSystem.gpuCursor).toBe(24);
 
-    // Next aerial puff immediately claims free slot 16 instead of deadlocking
+    // Next puff immediately claims free slot 24
     smokeSystem.spawnPuff(
       new THREE.Vector3(600, 600, 600),
       new THREE.Vector3(0, 1, 0),
       { category: 'aerial', life: 5.0 }
     );
-    expect(smokeSystem.positionsArray[16 * 3]).toBe(600);
-    expect(smokeSystem.isLaunchArray[16]).toBe(0.0);
+    expect(smokeSystem.positionsArray[24 * 3]).toBe(600);
+    expect(smokeSystem.isLaunchArray[24]).toBe(0.0);
 
-    // 2. High-priority launch puff hitting 16 alive priority-2 slots evicts soonest-to-expire slot (index 3)
+    // 2. Advance time to 1.8s: slot 3 progress = 1.8/2.0 = 0.90 >= 0.88 (imperceptible) -> safely reclaimed!
+    smokeSystem.update(1.8);
     smokeSystem.gpuCursor = 0;
     smokeSystem.spawnPuff(
       new THREE.Vector3(777, 888, 999),
@@ -270,6 +293,71 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(smokeSystem.positionsArray[3 * 3 + 1]).toBe(888);
 
     smokeSystem.maxGpuSmokeParticles = origMax;
+  });
+
+  it('should track O(1) occupancy pressure and progressively shed burst LOD under load', () => {
+    smokeSystem.setQuality('low'); // activeCap = 600
+    smokeSystem.clear();
+
+    expect(smokeSystem.getOccupancyPressure()).toBe(0);
+
+    // Low pressure LOD: all phases enabled, no compensation boost
+    const lowLod = smokeSystem.computeSpawnLod(0.10);
+    expect(lowLod.allowStreaks).toBe(true);
+    expect(lowLod.allowTufts).toBe(true);
+    expect(lowLod.allowLobes).toBe(true);
+    expect(lowLod.allowCore).toBe(true);
+    expect(lowLod.scaleBoost).toBe(1.0);
+
+    // Medium-high pressure LOD: streaks & tufts shed, lobes kept, volume compensated
+    const midLod = smokeSystem.computeSpawnLod(0.72);
+    expect(midLod.allowStreaks).toBe(false);
+    expect(midLod.allowTufts).toBe(false);
+    expect(midLod.allowLobes).toBe(true);
+    expect(midLod.allowCore).toBe(true);
+    expect(midLod.scaleBoost).toBeGreaterThan(1.0);
+    expect(midLod.opacityScale).toBeLessThan(1.0);
+
+    // High pressure LOD: only Core kept
+    const highLod = smokeSystem.computeSpawnLod(0.88);
+    expect(highLod.allowStreaks).toBe(false);
+    expect(highLod.allowTufts).toBe(false);
+    expect(highLod.allowLobes).toBe(false);
+    expect(highLod.allowCore).toBe(true);
+
+    // Measure actual burst emission count at 0% pressure vs ~85% pressure
+    smokeSystem.onBurst({
+      position: { x: 0, y: 150, z: 0 },
+      intensity: 0.8,
+      hasBurstSmoke: true
+    });
+    const lightLoadPuffs = smokeSystem.liveGpuCount;
+    expect(lightLoadPuffs).toBeGreaterThan(10);
+
+    // Fill buffer to ~85% occupancy (510 / 600)
+    smokeSystem.clear();
+    for (let i = 0; i < 510; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(i, 100, 0),
+        new THREE.Vector3(0, 1, 0),
+        { category: 'aerial', life: 10.0 }
+      );
+    }
+    expect(smokeSystem.getOccupancyPressure()).toBeCloseTo(510 / 600, 2);
+
+    const beforeHighPressureBurst = smokeSystem.liveGpuCount;
+    smokeSystem.onBurst({
+      position: { x: 0, y: 150, z: 0 },
+      intensity: 0.8,
+      hasBurstSmoke: true
+    });
+    const highLoadBurstPuffs = smokeSystem.liveGpuCount - beforeHighPressureBurst;
+    expect(highLoadBurstPuffs).toBeGreaterThanOrEqual(1);
+    expect(highLoadBurstPuffs).toBeLessThan(lightLoadPuffs);
+
+    // Advance past reclaim time (10s * 0.88 = 8.8s) -> O(1) bucket sweep brings liveGpuCount down
+    smokeSystem.update(9.5);
+    expect(smokeSystem.getOccupancyPressure()).toBeLessThan(0.1);
   });
 
   it('should expose tiered multi-light limits in FIREWORK_CONFIG.SMOKE.qualityMaxLights', () => {

@@ -36,6 +36,10 @@ const MAX_SMOKE_LIGHTS = renderingConfig.smoke?.maxLights
   ?? FIREWORK_CONFIG.SMOKE?.maxLights
   ?? 4;
 
+const EXPIRY_BUCKET_DT = 0.25;
+const EXPIRY_BUCKET_COUNT = 256;
+const EXPIRY_BUCKET_MASK = EXPIRY_BUCKET_COUNT - 1;
+
 const DEFAULT_SMOKE_COLOR = new THREE.Color(0xf2f5f9);
 const _scratchBurstPos = new THREE.Vector3();
 const _scratchBlowoutDir = new THREE.Vector3();
@@ -84,6 +88,13 @@ export class SmokeSystem {
     this.gpuDirtyWrapped = false;
     this.maxAliveExpiryTime = -Infinity;
     this.currentTime = 0;
+
+    // O(1) Time-Bucketed Occupancy Ring for Zero-Popping & Pressure-Driven Spawn LOD
+    this.expiryBuckets = new Int32Array(EXPIRY_BUCKET_COUNT);
+    this.liveGpuCount = 0;
+    this.lastSweptBucket = 0;
+    this.slotExpiryBucket = new Int32Array(this.allocatedCapacity);
+    this.slotExpiryBucket.fill(-1);
 
     this.smokeTexture = this.createSmokeTexture();
     this.puffs = [];
@@ -718,6 +729,101 @@ export class SmokeSystem {
     );
   }
 
+  sweepExpiryBuckets() {
+    const currentBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
+    if (currentBucket < this.lastSweptBucket) {
+      this.expiryBuckets.fill(0);
+      this.liveGpuCount = 0;
+      this.lastSweptBucket = currentBucket;
+      return;
+    }
+
+    const steps = currentBucket - this.lastSweptBucket;
+    if (steps <= 0) {
+      return;
+    }
+
+    if (steps >= EXPIRY_BUCKET_COUNT) {
+      this.expiryBuckets.fill(0);
+      this.liveGpuCount = 0;
+      this.lastSweptBucket = currentBucket;
+      return;
+    }
+
+    for (let b = this.lastSweptBucket + 1; b <= currentBucket; b++) {
+      const idx = b & EXPIRY_BUCKET_MASK;
+      const expired = this.expiryBuckets[idx];
+      if (expired > 0) {
+        this.liveGpuCount = Math.max(0, this.liveGpuCount - expired);
+        this.expiryBuckets[idx] = 0;
+      }
+    }
+    this.lastSweptBucket = currentBucket;
+  }
+
+  getOccupancyPressure() {
+    if (this.useGpuSimulation) {
+      this.sweepExpiryBuckets();
+      const activeCap = this.getActiveGpuCapacity();
+      if (activeCap <= 0) {
+        return 1.0;
+      }
+      return Math.min(1.0, Math.max(0.0, this.liveGpuCount / activeCap));
+    }
+
+    const totalCap = this.maxPuffs?.total ?? 0;
+    if (totalCap <= 0) {
+      return 1.0;
+    }
+    return Math.min(1.0, Math.max(0.0, this.puffs.length / totalCap));
+  }
+
+  computeSpawnLod(pressure) {
+    const zp = FIREWORK_CONFIG.SMOKE?.zeroPopping;
+    if (zp && zp.enabled === false) {
+      return {
+        lodScale: 1.0,
+        allowStreaks: true,
+        allowTufts: true,
+        allowLobes: true,
+        allowCore: true,
+        scaleBoost: 1.0,
+        opacityScale: 1.0
+      };
+    }
+
+    const startP = zp?.lodStartPressure ?? 0.45;
+    if (pressure < startP) {
+      return {
+        lodScale: 1.0,
+        allowStreaks: true,
+        allowTufts: true,
+        allowLobes: true,
+        allowCore: true,
+        scaleBoost: 1.0,
+        opacityScale: 1.0
+      };
+    }
+
+    const t = Math.min(1.0, (pressure - startP) / Math.max(0.05, 0.95 - startP));
+    const lodScale = Math.max(0.15, 1.0 - t * 0.85);
+    const streakDropP = zp?.streakDropPressure ?? 0.55;
+    const tuftDropP = zp?.tuftDropPressure ?? 0.68;
+    const lobeDropP = zp?.lobeDropPressure ?? 0.82;
+    const volCompMax = zp?.volumeCompensationMax ?? 0.25;
+    const alphaSoftenMax = zp?.alphaSoftenMax ?? 0.12;
+
+    return {
+      lodScale,
+      allowStreaks: pressure < streakDropP,
+      allowTufts: pressure < tuftDropP,
+      allowLobes: pressure < lobeDropP,
+      allowCore: pressure < 0.98,
+      scaleBoost: 1.0 + (1.0 - lodScale) * volCompMax,
+      opacityScale: 1.0 - (1.0 - lodScale) * alphaSoftenMax
+    };
+  }
+
   setQuality(qualityStr) {
     this.quality = qualityStr;
     this.updateCapacities();
@@ -966,16 +1072,21 @@ export class SmokeSystem {
         return;
       }
 
+      this.sweepExpiryBuckets();
+
       const isHighPriority = category === 'launch'
         || options.category === 'burst'
         || Boolean(options.isNucleus);
       const newPriority = isHighPriority ? 2 : 1;
 
+      const zp = cfg?.zeroPopping;
+      const zeroPopEnabled = zp ? zp.enabled !== false : true;
+      const reclaimProgress = zp?.reclaimProgress ?? 0.88;
+
       let targetIndex = -1;
+      let reclaimableCandidate = -1;
       let fallbackCandidate = -1;
-      let oldestHighPriorityCandidate = -1;
-      let minHighPriorityRemaining = Infinity;
-      const maxProbes = Math.min(16, activeCap);
+      const maxProbes = Math.min(24, activeCap);
       const startCursor = this.gpuCursor % activeCap;
 
       for (let i = 0; i < maxProbes; i++) {
@@ -983,47 +1094,55 @@ export class SmokeSystem {
         const p4 = candidate * 4;
         const birthTime = this.lifeDataArray[p4];
         const life = this.lifeDataArray[p4 + 1];
-        const remaining = (birthTime + life) - this.currentTime;
-        const isAlive = remaining > 0 && birthTime >= 0;
+        const age = this.currentTime - birthTime;
+        const isDead = birthTime < 0 || life <= 0 || age >= life;
 
-        if (!isAlive) {
+        if (isDead) {
           targetIndex = candidate;
           break;
         }
 
-        const slotPriority = this.priorityArray[candidate];
-        if (newPriority > slotPriority && fallbackCandidate === -1) {
-          fallbackCandidate = candidate;
-        } else if (newPriority === slotPriority && slotPriority < 2 && fallbackCandidate === -1) {
-          fallbackCandidate = candidate;
-        } else if (
-          newPriority >= 2
-          && slotPriority >= 2
-          && remaining < minHighPriorityRemaining
-        ) {
-          minHighPriorityRemaining = remaining;
-          oldestHighPriorityCandidate = candidate;
+        const progress = age / life;
+        if (progress >= reclaimProgress && reclaimableCandidate === -1) {
+          reclaimableCandidate = candidate;
+          continue;
+        }
+
+        if (!zeroPopEnabled) {
+          const slotPriority = this.priorityArray[candidate];
+          if (newPriority > slotPriority && fallbackCandidate === -1) {
+            fallbackCandidate = candidate;
+          } else if (newPriority === slotPriority && slotPriority < 2 && fallbackCandidate === -1) {
+            fallbackCandidate = candidate;
+          }
         }
       }
 
-      if (targetIndex === -1 && fallbackCandidate !== -1) {
+      if (targetIndex === -1 && reclaimableCandidate !== -1) {
+        targetIndex = reclaimableCandidate;
+      } else if (targetIndex === -1 && !zeroPopEnabled && fallbackCandidate !== -1) {
         targetIndex = fallbackCandidate;
-      } else if (
-        targetIndex === -1
-        && newPriority >= 2
-        && oldestHighPriorityCandidate !== -1
-      ) {
-        targetIndex = oldestHighPriorityCandidate;
       }
 
-      // Preserve living high-priority smoke from low-priority overwrites,
-      // while advancing gpuCursor past the probed window to prevent deadlock
+      // Zero-Popping Invariant: NEVER overwrite a clearly visible living smoke puff.
+      // Advance gpuCursor past the probed window and gracefully skip the new puff.
       if (targetIndex === -1) {
         this.gpuCursor = (startCursor + maxProbes) % activeCap;
         return;
       }
 
       const idx = targetIndex;
+
+      // If reclaiming a slot whose expiry bucket has not been swept yet, remove it from its old bucket
+      const prevBucket = this.slotExpiryBucket[idx];
+      if (prevBucket > this.lastSweptBucket) {
+        const prevIdx = prevBucket & EXPIRY_BUCKET_MASK;
+        if (this.expiryBuckets[prevIdx] > 0) {
+          this.expiryBuckets[prevIdx]--;
+        }
+        this.liveGpuCount = Math.max(0, this.liveGpuCount - 1);
+      }
+
       const p3 = idx * 3;
       const p4 = idx * 4;
 
@@ -1064,6 +1183,19 @@ export class SmokeSystem {
 
       this.isLaunchArray[idx] = category === 'launch' ? 1.0 : 0.0;
       this.priorityArray[idx] = newPriority;
+
+      // Register reclaim timestamp in O(1) occupancy ring
+      const currentBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
+      const reclaimTime = this.currentTime + effectiveLife * reclaimProgress;
+      const rawBucket = Math.floor(reclaimTime / EXPIRY_BUCKET_DT);
+      const bucketDelta = Math.max(
+        1,
+        Math.min(EXPIRY_BUCKET_COUNT - 1, rawBucket - currentBucket)
+      );
+      const targetBucket = currentBucket + bucketDelta;
+      this.expiryBuckets[targetBucket & EXPIRY_BUCKET_MASK]++;
+      this.slotExpiryBucket[idx] = targetBucket;
+      this.liveGpuCount++;
 
       const expiryTime = this.currentTime + effectiveLife;
       if (expiryTime > this.maxAliveExpiryTime) {
@@ -1163,9 +1295,15 @@ export class SmokeSystem {
       detail.position?.z ?? 0
     );
 
-    const count = this.unlimited
+    const baseCount = this.unlimited
       ? 14
       : (this.quality === 'high' ? 8 : (this.quality === 'low' ? 3 : 5));
+    const pressure = this.getOccupancyPressure();
+    const lod = this.computeSpawnLod(pressure);
+    if (!lod.allowCore) {
+      return;
+    }
+    const count = Math.max(1, Math.round(baseCount * lod.lodScale));
 
     const defaultNeutralSmoke = new THREE.Color(0xd8dee9);
     const launchSmokeBaseColor = detail.hasCustomColor && detail.colorHex !== undefined
@@ -1235,11 +1373,11 @@ export class SmokeSystem {
           isNucleus: isNucleus,
           nucleusBoost: nucleusBoost,
           life: launchLifeMin + Math.random() * (launchLifeMax - launchLifeMin),
-          scale: baseScale + Math.random() * scaleVariance,
+          scale: (baseScale + Math.random() * scaleVariance) * lod.scaleBoost,
           growth: launchGrowth * (0.8 + Math.random() * 0.45),
           drag: launchDrag,
           buoyancy: puffBuoyancy,
-          opacity: launchOpacityMin + Math.random() * (launchOpacityMax - launchOpacityMin),
+          opacity: (launchOpacityMin + Math.random() * (launchOpacityMax - launchOpacityMin)) * lod.opacityScale,
           color: puffColor
         }
       );
@@ -1330,10 +1468,19 @@ export class SmokeSystem {
     // Ban kinh cum khoi co ban nam trong khoang ~1/4 den 1/3 ban kinh phao
     const burstSpreadRadius = fireworkSpread * (0.18 + 0.08 * intensity);
 
+    const pressure = this.getOccupancyPressure();
+    const lod = this.computeSpawnLod(pressure);
+    if (!lod.allowCore) {
+      return;
+    }
+
     // Phase 1: Core Mass (Nhan dac trung tam) - Tao do dac noi tai ma khong lam phong to toan bo hinh
-    const coreCount = this.unlimited
+    const baseCoreCount = this.unlimited
       ? 6
       : (this.quality === 'high' ? 4 : (this.quality === 'low' ? 2 : 3));
+    const coreCount = lod.allowLobes
+      ? baseCoreCount
+      : Math.max(1, Math.round(baseCoreCount * Math.max(0.5, lod.lodScale)));
 
     for (let i = 0; i < coreCount; i++) {
       const isNucleus = (i === 0);
@@ -1358,22 +1505,28 @@ export class SmokeSystem {
           isNucleus: isNucleus,
           nucleusBoost: 3.8,
           life: burstLife,
-          scale: (cfg.burstBaseScale * 0.95) + Math.random() * 2.5,
+          scale: ((cfg.burstBaseScale * 0.95) + Math.random() * 2.5) * lod.scaleBoost,
           growth: (cfg.burstGrowth * 0.55) + Math.random() * 0.8,
           drag: burstDrag,
           buoyancy: burstBuoyancy,
           seed: (i * 0.23) % 1.0,
-          opacity: cfg.burstOpacity * 1.15 + Math.random() * 0.08,
+          opacity: (cfg.burstOpacity * 1.15 + Math.random() * 0.08) * lod.opacityScale,
           color: smokeColor
         }
       );
     }
 
     // Phase 2: Asymmetric Primary & Secondary Lobes (Cac thuy chinh loi lom meo mo)
-    const lobeCount = this.unlimited
+    const baseLobeCount = this.unlimited
       ? 8
       : (this.quality === 'high' ? 6 : (this.quality === 'low' ? 3 : 4));
-    const puffsPerLobe = this.unlimited ? 4 : (this.quality === 'high' ? 3 : 2);
+    const basePuffsPerLobe = this.unlimited ? 4 : (this.quality === 'high' ? 3 : 2);
+    const lobeCount = lod.allowLobes
+      ? Math.max(2, Math.round(baseLobeCount * lod.lodScale))
+      : 0;
+    const puffsPerLobe = lod.lodScale < 0.65
+      ? Math.max(1, basePuffsPerLobe - 1)
+      : basePuffsPerLobe;
 
     for (let l = 0; l < lobeCount; l++) {
       const lobeAzimuth = (l / lobeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
@@ -1439,12 +1592,12 @@ export class SmokeSystem {
             isNucleus: isNucleus,
             nucleusBoost: 3.5,
             life: burstLife,
-            scale: (cfg.burstBaseScale * lobeScaleMult) + Math.random() * 3.2,
+            scale: ((cfg.burstBaseScale * lobeScaleMult) + Math.random() * 3.2) * lod.scaleBoost,
             growth: (cfg.burstGrowth * 0.6) + Math.random() * 0.8,
             drag: burstDrag,
             buoyancy: burstBuoyancy,
             seed: (lobeSeed + p * 0.19) % 1.0,
-            opacity: cfg.burstOpacity + Math.random() * 0.08,
+            opacity: (cfg.burstOpacity + Math.random() * 0.08) * lod.opacityScale,
             color: smokeColor
           }
         );
@@ -1453,9 +1606,12 @@ export class SmokeSystem {
 
     // Phase 3: Perimeter Breakout Tufts (Cac vet mun khoi ria meo mo go ghe)
     // Pha vo duong cong tron hoan hao, tao cam giac canh khoi hoa lo tu nhien
-    const tuftCount = this.unlimited
+    const baseTuftCount = this.unlimited
       ? 10
       : (this.quality === 'high' ? 7 : (this.quality === 'low' ? 2 : 4));
+    const tuftCount = lod.allowTufts
+      ? Math.max(1, Math.round(baseTuftCount * lod.lodScale))
+      : 0;
 
     for (let t = 0; t < tuftCount; t++) {
       const tuftAzimuth = Math.random() * Math.PI * 2;
@@ -1494,11 +1650,12 @@ export class SmokeSystem {
       );
     }
 
-    // Phase 4: Radial Burst Streaks (Tia ban hat vi mo - bo qua khi bat che do onlyBurstSmoke)
-    if (!cfg.onlyBurstSmoke) {
-      const streakCount = this.unlimited
+    // Phase 4: Radial Burst Streaks (Tia ban hat vi mo - bo qua khi bat che do onlyBurstSmoke hoac ap suat cao)
+    if (!cfg.onlyBurstSmoke && lod.allowStreaks) {
+      const baseStreakCount = this.unlimited
         ? 14
         : (this.quality === 'high' ? 9 : (this.quality === 'low' ? 3 : 6));
+      const streakCount = Math.max(1, Math.round(baseStreakCount * lod.lodScale));
 
       for (let s = 0; s < streakCount; s++) {
         const sAzimuth = Math.random() * Math.PI * 2;
@@ -1626,6 +1783,7 @@ export class SmokeSystem {
 
     if (this.useGpuSimulation) {
       this.smokeUniforms.uTime.value = this.currentTime;
+      this.sweepExpiryBuckets();
       this.updateWindVectors();
       if (this.smokeUniforms.uWind) {
         this.smokeUniforms.uWind.value.copy(this.currentWind);
@@ -1641,6 +1799,10 @@ export class SmokeSystem {
         this.activePuffCount = 0;
         this.activeLaunchCount = 0;
         this.activeAerialCount = 0;
+        this.liveGpuCount = 0;
+        this.expiryBuckets.fill(0);
+        this.slotExpiryBucket.fill(-1);
+        this.lastSweptBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
         this.maxAliveExpiryTime = -Infinity;
         this.gpuDirtyMin = -1;
         this.gpuDirtyMax = -1;
@@ -1991,6 +2153,14 @@ export class SmokeSystem {
     this.gpuDirtyMax = -1;
     this.gpuDirtyWrapped = false;
     this.maxAliveExpiryTime = -Infinity;
+    this.liveGpuCount = 0;
+    this.lastSweptBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
+    if (this.expiryBuckets) {
+      this.expiryBuckets.fill(0);
+    }
+    if (this.slotExpiryBucket) {
+      this.slotExpiryBucket.fill(-1);
+    }
     if (this.lifeDataArray) {
       this.lifeDataArray.fill(-999999.0);
     }
