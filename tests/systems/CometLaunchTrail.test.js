@@ -215,7 +215,7 @@ describe('Comet Launch Trail preset and physics', () => {
     expect(spawnTrailParticle.mock.calls.length).toBeGreaterThanOrEqual(12);
     // Verify bounded customLife for worm trail
     const firstCallCustomLife = spawnTrailParticle.mock.calls[0][4];
-    expect(firstCallCustomLife).toBeGreaterThanOrEqual(0.45);
-    expect(firstCallCustomLife).toBeLessThanOrEqual(0.75);
+    expect(firstCallCustomLife).toBeGreaterThanOrEqual(0.7);
+    expect(firstCallCustomLife).toBeLessThanOrEqual(1.0);
   });
 });

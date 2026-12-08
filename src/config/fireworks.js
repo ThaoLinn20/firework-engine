@@ -787,7 +787,7 @@ export const FIREWORK_CONFIG = {
     twistCycleFreqMin: 2.2,
     twistCycleFreqMax: 3.6,
     trailLifeScale: 0.62,
-    trailCustomLife: 0.58,
+    trailCustomLife: 0.85,
     trailOpacity: 0.85,
     maxStepSpacing: 0.50
   }

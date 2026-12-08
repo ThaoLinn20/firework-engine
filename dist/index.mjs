@@ -577,7 +577,7 @@ var t = {
 		twistCycleFreqMin: 2.2,
 		twistCycleFreqMax: 3.6,
 		trailLifeScale: .62,
-		trailCustomLife: .58,
+		trailCustomLife: .85,
 		trailOpacity: .85,
 		maxStepSpacing: .5
 	}
