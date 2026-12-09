@@ -422,19 +422,22 @@ export const FIREWORK_CONFIG = {
   // Cấu hình vệt khói kéo dài dọc đường bay của hạt nổ pháo hoa (Burst Particle Smoke Trail)
   BURST_SMOKE_TRAIL: {
     maxLeaders: 20, // Tối đa 20 hạt dẫn đầu trong toàn chùm nổ (CPU)
-    gpuMaxLeaders: 40, // Tối đa 40 hạt dẫn đầu trên GPU
-    maxPuffsPerLeader: 8, // Mỗi hạt nhả tối đa 8 puffs dọc đường bay (CPU)
-    gpuMaxPuffsPerLeader: 16, // Nhả tối đa 16 puffs trên GPU
-    minStepDist: 1.4, // Khoảng cách bước nhả khói 1.4m để tạo vệt liền mạch
+    gpuMaxLeaders: 36, // Tối đa 36 hạt dẫn đầu trên GPU
+    maxPuffsPerLeader: 20, // Mỗi hạt nhả tối đa 20 puffs dọc đường bay (CPU)
+    gpuMaxPuffsPerLeader: 44, // Nhả tối đa 44 puffs trên GPU để tạo dải liền mạch
+    minStepDist: 0.75, // Bước nhả khói dày hơn trên CPU
+    gpuStepDist: 0.50, // Bước nội suy mượt liền mạch trên GPU
+    maxSubStepsPerFrame: 5, // Giới hạn nội suy tối đa mỗi frame chống spike
+    lateralJitter: 0.18, // Độ lệch vi mô tự nhiên dọc dải khói
     lifeMin: 4.5,
     lifeMax: 7.5,
-    baseScale: 3.2, // Rõ nét ngay từ lúc hạt bay ra từ tâm nổ
-    growth: 2.0,
-    drag: 1.1,
-    opacity: 0.36, // Độ đậm rõ ràng trên đường bay
-    driftDelay: 0.15, // Hiện rõ và nở tự nhiên ngay trong pha bay
-    nucleusBoost: 2.2,
-    wakeVelocityRatio: 0.02
+    baseScale: 5.4, // Kích cỡ dải khói dày dặn rõ nét sau đầu hạt pháo
+    growth: 1.65,
+    drag: 1.15,
+    opacity: 0.24, // Độ mờ mềm để các puff gối đầu hòa thành dải mịn
+    driftDelay: 0.22, // Hiện rõ và nở tự nhiên ngay trong pha bay
+    nucleusBoost: 1.8,
+    wakeVelocityRatio: 0.05
   },
 
   // Cấu hình hiệu ứng hạt nổ tăng tốc đổi hướng bất ngờ vẽ vệt sáng (Erratic Darting / Swimming Stars)
@@ -607,11 +610,23 @@ export const FIREWORK_CONFIG = {
     launchWindLoftFactor: 0.25,
     launchTurbulenceAmplitude: 0.45,
     trailGrowth: 3.5,
-    burstBaseScale: 32.0,
-    burstGrowth: 3.2,
+    burstBaseScale: 12.5,
+    burstGrowth: 2.4,
     // Độ mờ quang học cơ bản (base opacity)
     trailOpacity: 0.24,
-    burstOpacity: 0.18,
+    burstOpacity: 0.16,
+    // Cấu hình các cụm gói khói nhỏ bị đầu hạt pháo kéo bung ra ngoài khi bật burst-smoke
+    burstStarSmoke: {
+      lifeRatioLimit: 0.24,
+      wakeVelocityRatio: 0.34,
+      scaleMin: 5.8,
+      scaleMax: 9.6,
+      growth: 2.2,
+      drag: 2.2,
+      opacity: 0.15,
+      moduloHigh: 2,
+      moduloDefault: 3
+    },
     // Vô hiệu hóa khói vi mô li ti rải rác dọc đường bay của hạt pháo
     disableFlightSmoke: true,
     // Cấu hình vệt khói phóng rocket dạng tia phân đoạn liên tục (flight smoke streak trail)

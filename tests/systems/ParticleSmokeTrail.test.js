@@ -69,7 +69,7 @@ describe('Burst Particle Smoke Trail (Active Effect: smoke_trail)', () => {
     expect(leader.hasSmokeTrail).toBe(true);
     expect(leader.smokeTrailStart).toBeCloseTo(0.2, 2);
     expect(leader.smokeTrailEnd).toBeCloseTo(1.2, 2);
-    expect(leader.maxSmokePuffs).toBe(8);
+    expect(leader.maxSmokePuffs).toBe(FIREWORK_CONFIG.BURST_SMOKE_TRAIL.maxPuffsPerLeader);
     expect(leader.smokePuffCount).toBe(0);
   });
 
@@ -125,8 +125,9 @@ describe('Burst Particle Smoke Trail (Active Effect: smoke_trail)', () => {
     const firstPuff = spawnedPuffs[0];
     expect(firstPuff.opts.isNucleus).toBe(true);
     expect(firstPuff.opts.isHazePromoter).toBe(true);
-    expect(firstPuff.opts.nucleusBoost).toBe(2.2);
-    expect(firstPuff.opts.driftDelay).toBe(0.15);
+    expect(firstPuff.opts.nucleusBoost).toBe(FIREWORK_CONFIG.BURST_SMOKE_TRAIL.nucleusBoost);
+    expect(firstPuff.opts.driftDelay).toBe(FIREWORK_CONFIG.BURST_SMOKE_TRAIL.driftDelay);
+    expect(firstPuff.opts.scale).toBeGreaterThanOrEqual(4.5);
 
     // Phase 3: age > 1.5s (after end) -> should NOT emit any more puffs
     particle.age = 1.6;
@@ -135,5 +136,62 @@ describe('Burst Particle Smoke Trail (Active Effect: smoke_trail)', () => {
     }
     expect(particle.smokePuffCount).toBe(activePuffCount);
     expect(particle.smokePuffCount).toBeLessThanOrEqual(particle.maxSmokePuffs);
+  });
+
+  it('should interpolate continuous ribbon sub-steps for fast stars bounded by maxSubStepsPerFrame', () => {
+    const scene = new THREE.Scene();
+    const mockTrailSystem = {
+      spawnTrailParticle: vi.fn(),
+      spawnSpark: vi.fn()
+    };
+    const smokeSystem = new SmokeSystem({ instance: scene });
+    const fireworkSystem = new FireworkSystem(scene, mockTrailSystem, smokeSystem);
+
+    const spawnedPuffs = [];
+    smokeSystem.spawnPuff = vi.fn((pos, vel, opts) => {
+      spawnedPuffs.push({ pos: pos.clone(), opts });
+    });
+
+    const particle = BurstParticleFactory.createParticle({
+      position: new THREE.Vector3(0, 100, 0),
+      velocity: new THREE.Vector3(75, 0, 0),
+      color: new THREE.Color(0xffd700),
+      particleIndex: 0,
+      totalParticleCount: 100,
+      hasSmokeTrail: true,
+      isSmokeLeader: true,
+      smokeTrailStartTime: 0.0,
+      smokeTrailDuration: 2.0,
+      maxLife: 3.0
+    });
+    particle.lastSmokePos = new THREE.Vector3(0, 100, 0);
+    fireworkSystem.burstParticles = [particle];
+
+    // Single fast frame moving ~3.0m -> should emit multiple interpolated sub-steps <= maxSubStepsPerFrame
+    fireworkSystem.updateBurstParticles(0.04);
+    expect(spawnedPuffs.length).toBeGreaterThan(1);
+    expect(spawnedPuffs.length).toBeLessThanOrEqual(
+      FIREWORK_CONFIG.BURST_SMOKE_TRAIL.maxSubStepsPerFrame
+    );
+  });
+
+  it('should keep burst-smoke packets compact instead of a single oversized central blob', () => {
+    const scene = new THREE.Scene();
+    const smokeSystem = new SmokeSystem({ instance: scene });
+    const spawned = [];
+    smokeSystem.spawnPuff = vi.fn((pos, vel, opts) => {
+      spawned.push({ pos: pos.clone(), vel: vel.clone(), opts });
+    });
+
+    smokeSystem.onBurst({
+      position: new THREE.Vector3(0, 150, 0),
+      intensity: 0.8,
+      burstRadius: 60,
+      hasBurstSmoke: true
+    });
+
+    expect(spawned.length).toBeGreaterThan(5);
+    const maxScale = Math.max(...spawned.map((p) => p.opts.scale));
+    expect(maxScale).toBeLessThan(22);
   });
 });

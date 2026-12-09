@@ -1484,8 +1484,8 @@ export class SmokeSystem {
     ).normalize();
 
     const harmonicPhase = Math.random() * Math.PI * 2;
-    // Ban kinh cum khoi co ban nam trong khoang ~1/4 den 1/3 ban kinh phao
-    const burstSpreadRadius = fireworkSpread * (0.18 + 0.08 * intensity);
+    // Ban kinh phan tan cac cum goi khoi nho quanh tam no
+    const burstSpreadRadius = fireworkSpread * (0.24 + 0.10 * intensity);
 
     const pressure = this.getOccupancyPressure();
     const lod = this.computeSpawnLod(pressure);
@@ -1493,10 +1493,10 @@ export class SmokeSystem {
       return;
     }
 
-    // Phase 1: Core Mass (Nhan dac trung tam) - Tao do dac noi tai ma khong lam phong to toan bo hinh
+    // Phase 1: Compact Core Wisps (Loi khoi trung tam nho gon, khong thanh cuc to)
     const baseCoreCount = this.unlimited
-      ? 6
-      : (this.quality === 'high' ? 4 : (this.quality === 'low' ? 2 : 3));
+      ? 4
+      : (this.quality === 'high' ? 3 : (this.quality === 'low' ? 1 : 2));
     const coreCount = lod.allowLobes
       ? baseCoreCount
       : Math.max(1, Math.round(baseCoreCount * Math.max(0.5, lod.lodScale)));
@@ -1504,13 +1504,13 @@ export class SmokeSystem {
     for (let i = 0; i < coreCount; i++) {
       const isNucleus = (i === 0);
       _scratchOffset.set(
-        (Math.random() - 0.5) * 6.5 * stretchX,
-        (Math.random() - 0.5) * 4.5 * stretchY,
-        (Math.random() - 0.5) * 6.5 * stretchZ
+        (Math.random() - 0.5) * 5.0 * stretchX,
+        (Math.random() - 0.5) * 3.8 * stretchY,
+        (Math.random() - 0.5) * 5.0 * stretchZ
       );
       _scratchPos.copy(burstPos).add(_scratchOffset);
       _scratchVel.copy(_scratchOffset).normalize().multiplyScalar(
-        0.8 + Math.random() * 1.5
+        1.6 + Math.random() * 2.4
       );
       const burstLife = cfg.burstLifeMin + Math.random() * (cfg.burstLifeMax - cfg.burstLifeMin);
       const burstDrag = cfg.burstDragMin + Math.random() * (cfg.burstDragMax - cfg.burstDragMin);
@@ -1522,24 +1522,24 @@ export class SmokeSystem {
         {
           category: 'aerial',
           isNucleus: isNucleus,
-          nucleusBoost: 3.8,
+          nucleusBoost: 1.4,
           life: burstLife,
-          scale: ((cfg.burstBaseScale * 0.95) + Math.random() * 2.5) * lod.scaleBoost,
-          growth: (cfg.burstGrowth * 0.55) + Math.random() * 0.8,
+          scale: ((cfg.burstBaseScale * 0.75) + Math.random() * 2.0) * lod.scaleBoost,
+          growth: (cfg.burstGrowth * 0.48) + Math.random() * 0.5,
           drag: burstDrag,
           buoyancy: burstBuoyancy,
           seed: (i * 0.23) % 1.0,
-          opacity: (cfg.burstOpacity * 1.15 + Math.random() * 0.08) * lod.opacityScale,
+          opacity: (cfg.burstOpacity * 0.90 + Math.random() * 0.05) * lod.opacityScale,
           color: smokeColor
         }
       );
     }
 
-    // Phase 2: Asymmetric Primary & Secondary Lobes (Cac thuy chinh loi lom meo mo)
+    // Phase 2: Detached Radial Smoke Pockets (Cac cum goi khoi nho bi keo tach ra ngoai)
     const baseLobeCount = this.unlimited
       ? 8
       : (this.quality === 'high' ? 6 : (this.quality === 'low' ? 3 : 4));
-    const basePuffsPerLobe = this.unlimited ? 4 : (this.quality === 'high' ? 3 : 2);
+    const basePuffsPerLobe = this.unlimited ? 2 : (this.quality === 'high' ? 2 : 1);
     const lobeCount = lod.allowLobes
       ? Math.max(2, Math.round(baseLobeCount * lod.lodScale))
       : 0;
@@ -1577,8 +1577,8 @@ export class SmokeSystem {
 
       const isDominantLobe = blowoutAlign > 0.6;
       const lobeScaleMult = isDominantLobe
-        ? (1.35 + Math.random() * 0.40)
-        : (0.75 + Math.random() * 0.35);
+        ? (0.95 + Math.random() * 0.25)
+        : (0.62 + Math.random() * 0.28);
 
       _scratchLobeCenter.copy(burstPos).add(_scratchOffset);
       const lobeSeed = Math.random();
@@ -1586,14 +1586,14 @@ export class SmokeSystem {
       for (let p = 0; p < puffsPerLobe; p++) {
         const isNucleus = (p === 0);
         _scratchJitter.set(
-          (Math.random() - 0.5) * 6.5 * stretchX,
-          (Math.random() - 0.5) * 4.5 * stretchY,
-          (Math.random() - 0.5) * 6.5 * stretchZ
+          (Math.random() - 0.5) * 5.0 * stretchX,
+          (Math.random() - 0.5) * 3.6 * stretchY,
+          (Math.random() - 0.5) * 5.0 * stretchZ
         );
         _scratchPos.copy(_scratchLobeCenter).add(_scratchJitter);
 
         _scratchVel.copy(_scratchOffset).normalize().multiplyScalar(
-          1.6 + Math.random() * 3.2
+          3.2 + Math.random() * 4.5
         );
         _scratchVel.x += (Math.random() - 0.5) * 1.5;
         _scratchVel.y += 0.5 + Math.random() * 1.5;
@@ -1609,22 +1609,21 @@ export class SmokeSystem {
           {
             category: 'aerial',
             isNucleus: isNucleus,
-            nucleusBoost: 3.5,
+            nucleusBoost: 1.5,
             life: burstLife,
-            scale: ((cfg.burstBaseScale * lobeScaleMult) + Math.random() * 3.2) * lod.scaleBoost,
-            growth: (cfg.burstGrowth * 0.6) + Math.random() * 0.8,
+            scale: ((cfg.burstBaseScale * lobeScaleMult) + Math.random() * 2.2) * lod.scaleBoost,
+            growth: (cfg.burstGrowth * 0.52) + Math.random() * 0.6,
             drag: burstDrag,
             buoyancy: burstBuoyancy,
             seed: (lobeSeed + p * 0.19) % 1.0,
-            opacity: (cfg.burstOpacity + Math.random() * 0.08) * lod.opacityScale,
+            opacity: (cfg.burstOpacity * 0.88 + Math.random() * 0.06) * lod.opacityScale,
             color: smokeColor
           }
         );
       }
     }
 
-    // Phase 3: Perimeter Breakout Tufts (Cac vet mun khoi ria meo mo go ghe)
-    // Pha vo duong cong tron hoan hao, tao cam giac canh khoi hoa lo tu nhien
+    // Phase 3: Perimeter Breakout Tufts (Cac vet mun khoi ria nho gon)
     const baseTuftCount = this.unlimited
       ? 10
       : (this.quality === 'high' ? 7 : (this.quality === 'low' ? 2 : 4));
@@ -1641,13 +1640,13 @@ export class SmokeSystem {
         Math.cos(tuftElev) * Math.sin(tuftAzimuth)
       ).normalize();
 
-      const tuftDist = burstSpreadRadius * (0.85 + Math.random() * 0.65);
+      const tuftDist = burstSpreadRadius * (0.90 + Math.random() * 0.70);
       _scratchPos.set(
         burstPos.x + _scratchDir.x * tuftDist * stretchX,
         burstPos.y + _scratchDir.y * tuftDist * stretchY,
         burstPos.z + _scratchDir.z * tuftDist * stretchZ
       );
-      _scratchVel.copy(_scratchDir).multiplyScalar(2.5 + Math.random() * 3.5);
+      _scratchVel.copy(_scratchDir).multiplyScalar(3.5 + Math.random() * 4.5);
 
       const burstLife = cfg.burstLifeMin * 0.8 + Math.random() * 4.0;
       const burstDrag = cfg.burstDragMin + Math.random() * 0.8;
@@ -1658,18 +1657,18 @@ export class SmokeSystem {
         _scratchVel,
         {
           life: burstLife,
-          scale: (cfg.burstBaseScale * 0.85) + Math.random() * 4.0,
-          growth: (cfg.burstGrowth * 0.5) + Math.random() * 0.7,
+          scale: (cfg.burstBaseScale * 0.55) + Math.random() * 2.5,
+          growth: (cfg.burstGrowth * 0.45) + Math.random() * 0.5,
           drag: burstDrag,
           buoyancy: burstBuoyancy,
           seed: Math.random(),
-          opacity: cfg.burstOpacity * 0.78 + Math.random() * 0.06,
+          opacity: cfg.burstOpacity * 0.72 + Math.random() * 0.05,
           color: smokeColor
         }
       );
     }
 
-    // Phase 4: Radial Burst Streaks (Tia ban hat vi mo - bo qua khi bat che do onlyBurstSmoke hoac ap suat cao)
+    // Phase 4: Radial Burst Streaks (Tia khoi nho bi dau hat phao keo ra)
     if (!cfg.onlyBurstSmoke && lod.allowStreaks) {
       const baseStreakCount = this.unlimited
         ? 14
@@ -1685,8 +1684,7 @@ export class SmokeSystem {
           Math.cos(sElev) * Math.sin(sAzimuth)
         ).normalize();
 
-        // Do dai tia xap xi ngau nhien trong khoang 1/3 ban kinh/dien tich toa cua phao (0.24 den 0.38)
-        const maxStreakDist = fireworkSpread * (0.24 + Math.random() * 0.14);
+        const maxStreakDist = fireworkSpread * (0.28 + Math.random() * 0.16);
         const pointsOnStreak = this.quality === 'low' ? 2 : 3;
 
         for (let p = 1; p <= pointsOnStreak; p++) {
@@ -1698,9 +1696,8 @@ export class SmokeSystem {
             burstPos.z + _scratchDir.z * d * stretchZ
           );
 
-          // Van toc huong doc theo tia ban cua hat
           _scratchVel.copy(_scratchDir).multiplyScalar(
-            (2.2 + Math.random() * 2.8) * (1.1 - frac * 0.4)
+            (3.4 + Math.random() * 3.8) * (1.15 - frac * 0.35)
           );
           _scratchVel.x += (Math.random() - 0.5) * 1.2;
           _scratchVel.y += 0.4 + Math.random() * 1.0;
@@ -1715,12 +1712,12 @@ export class SmokeSystem {
             _scratchVel,
             {
               life: burstLife,
-              scale: (cfg.burstBaseScale * (0.55 + 0.35 * (1.0 - frac * 0.5))) + Math.random() * 1.8,
-              growth: (cfg.burstGrowth * 0.52) + Math.random() * 0.6,
+              scale: (cfg.burstBaseScale * (0.45 + 0.25 * (1.0 - frac * 0.5))) + Math.random() * 1.4,
+              growth: (cfg.burstGrowth * 0.45) + Math.random() * 0.5,
               drag: burstDrag,
               buoyancy: burstBuoyancy,
               seed: (s * 0.17 + p * 0.29) % 1.0,
-              opacity: (cfg.burstOpacity * (0.85 - frac * 0.25)) + Math.random() * 0.05,
+              opacity: (cfg.burstOpacity * (0.80 - frac * 0.22)) + Math.random() * 0.04,
               color: smokeColor
             }
           );

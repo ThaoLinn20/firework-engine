@@ -4555,13 +4555,15 @@ export class FireworkSystem {
         }
       }
 
+      const starSmokeCfg = FIREWORK_CONFIG.SMOKE?.burstStarSmoke || {};
+      const starBurstLimit = p.burstSmokeLimit ?? (starSmokeCfg.lifeRatioLimit ?? 0.24);
       const isStarBurstSmoke = p.hasBurstSmoke
         && p.isSmokeLeader
         && !p.isCrossetteBranch
         && (
           p.burstSmokeEnd !== undefined
             ? (p.age >= (p.burstSmokeStart ?? 0) && p.age <= p.burstSmokeEnd)
-            : (lifeRatio <= (p.burstSmokeLimit ?? 0.33))
+            : (lifeRatio <= starBurstLimit)
         );
       const shouldEmitSmoke = (spawnSmoke || isStarBurstSmoke)
         && p.baseColor.r + p.baseColor.g + p.baseColor.b > 0.01;
@@ -4569,7 +4571,7 @@ export class FireworkSystem {
       if (shouldEmitSmoke && !FIREWORK_CONFIG.SMOKE?.onlyBurstSmoke) {
         let spawnChance = 0.5;
         if (isStarBurstSmoke) {
-          spawnChance = lifeRatio < 0.15 ? 0.95 : 0.65;
+          spawnChance = lifeRatio < 0.14 ? 0.95 : 0.72;
         } else if (lifeRatio < 0.12) {
           spawnChance = 1.0;
         } else if (lifeRatio < 0.52) {
@@ -4578,29 +4580,43 @@ export class FireworkSystem {
           spawnChance = 0.85 * (1.0 - (lifeRatio - 0.52) / 0.48);
         }
 
-        const moduloCheck = (this.smokeSystem && this.smokeSystem.quality === 'high') ? 3 : 5;
+        const moduloHigh = starSmokeCfg.moduloHigh ?? 2;
+        const moduloDefault = starSmokeCfg.moduloDefault ?? 3;
+        const moduloCheck = (this.smokeSystem && this.smokeSystem.quality === 'high')
+          ? moduloHigh
+          : moduloDefault;
         if (p.particleIndex % moduloCheck === 0 && Math.random() < spawnChance) {
           const defaultWhiteSmoke = new THREE.Color(0xf2f5f9);
           const particleColor = (p.preset?.customSmokeColor && p.preset?.smokeColor)
             ? new THREE.Color(p.preset.smokeColor)
             : defaultWhiteSmoke;
-          const smokeVel = p.velocity.clone().multiplyScalar(0.14);
-          const densityMult = isStarBurstSmoke ? 1.1 : (spawnSmoke ? 1.4 : 1.0);
+          const wakeRatio = isStarBurstSmoke
+            ? (starSmokeCfg.wakeVelocityRatio ?? 0.34)
+            : 0.14;
+          const smokeVel = p.velocity.clone().multiplyScalar(wakeRatio);
           const smokeCfg = FIREWORK_CONFIG.SMOKE;
           const starSmokeBaseLife = smokeLife || (
             (smokeCfg.trailLifeMin + smokeCfg.trailLifeMax) * 0.5
           );
+          const scaleMin = isStarBurstSmoke ? (starSmokeCfg.scaleMin ?? 5.8) : 2.8;
+          const scaleMax = isStarBurstSmoke ? (starSmokeCfg.scaleMax ?? 9.6) : 4.6;
+          const packetScale = scaleMin + Math.random() * Math.max(0.1, scaleMax - scaleMin);
+          const basePacketOpacity = isStarBurstSmoke
+            ? (starSmokeCfg.opacity ?? 0.15)
+            : (smokeOpacity || 0.15);
+          const radialTaper = isStarBurstSmoke
+            ? Math.max(0.45, 1.15 - lifeRatio * 1.6)
+            : (lifeRatio < 0.15 ? 1.25 : 1.0);
+
           const smokeOptions = {
             category: isStarBurstSmoke ? 'burst' : 'aerial',
             force: isStarBurstSmoke,
             life: starSmokeBaseLife * (0.8 + 0.4 * Math.random()),
-            scale: (2.8 + Math.random() * 1.8) * densityMult,
-            growth: 2.8,
-            drag: 2.5,
+            scale: packetScale,
+            growth: isStarBurstSmoke ? (starSmokeCfg.growth ?? 2.2) : 2.8,
+            drag: isStarBurstSmoke ? (starSmokeCfg.drag ?? 2.2) : 2.5,
             buoyancy: smokeCfg.trailBuoyancy,
-            opacity: (
-              smokeOpacity || 0.15
-            ) * parentFade * (lifeRatio < 0.15 ? 1.25 : 1.0) * densityMult,
+            opacity: basePacketOpacity * parentFade * radialTaper,
             color: particleColor
           };
 
@@ -4631,55 +4647,94 @@ export class FireworkSystem {
         p.age >= (p.smokeTrailStart ?? 0) &&
         p.age <= (p.smokeTrailEnd ?? 999)
       ) {
-        let shouldEmitRibbon = false;
-        if (!p.lastSmokePos) {
-          p.lastSmokePos = p.position.clone();
-          shouldEmitRibbon = true;
-        } else {
-          const cfg = FIREWORK_CONFIG.BURST_SMOKE_TRAIL || {};
-          const isGpu = Boolean(this.smokeSystem?.useGpuSimulation);
-          const minStep = isGpu
-            ? Math.max(0.65, (cfg.minStepDist ?? 1.4) * 0.55)
-            : (cfg.minStepDist ?? 1.4);
-          if (p.position.distanceTo(p.lastSmokePos) >= minStep) {
-            p.lastSmokePos.copy(p.position);
-            shouldEmitRibbon = true;
-          }
-        }
+        const cfg = FIREWORK_CONFIG.BURST_SMOKE_TRAIL || {};
+        const isGpu = Boolean(this.smokeSystem?.useGpuSimulation);
+        const baseStep = isGpu
+          ? (cfg.gpuStepDist ?? 0.50)
+          : (cfg.minStepDist ?? 0.75);
+        const pressure = typeof this.smokeSystem?.getOccupancyPressure === 'function'
+          ? this.smokeSystem.getOccupancyPressure()
+          : 0;
+        const pressureExcess = Math.max(0, (pressure - 0.65) / 0.35);
+        const effectiveStep = baseStep * (1.0 + pressureExcess * 1.25);
+        const scaleComp = 1.0 + pressureExcess * 0.20;
+        const maxSubSteps = cfg.maxSubStepsPerFrame ?? 5;
+        const lateralJitter = cfg.lateralJitter ?? 0.18;
 
-        if (shouldEmitRibbon) {
+        const emitSmokeRibbonPuff = (emitPos) => {
           p.smokePuffCount++;
-          const cfg = FIREWORK_CONFIG.BURST_SMOKE_TRAIL || {};
-          const life = (cfg.lifeMin ?? 5.0) + Math.random() * ((cfg.lifeMax ?? 8.0) - (cfg.lifeMin ?? 5.0));
-          _smokeTrailVel.copy(p.velocity).multiplyScalar(cfg.wakeVelocityRatio ?? 0.02);
-          _smokeTrailColor.copy(_smokeTrailDefaultColor).lerp(p.baseColor || p.color, 0.20);
+          const lifeMin = cfg.lifeMin ?? 4.5;
+          const lifeMax = cfg.lifeMax ?? 7.5;
+          const life = lifeMin + Math.random() * (lifeMax - lifeMin);
+          _smokeTrailVel.copy(p.velocity).multiplyScalar(cfg.wakeVelocityRatio ?? 0.05);
+
+          if (p.preset?.customSmokeColor && p.preset?.smokeColor) {
+            _smokeTrailColor.set(p.preset.smokeColor);
+          } else {
+            _smokeTrailColor.copy(_smokeTrailDefaultColor).lerp(p.baseColor || p.color, 0.18);
+          }
+
+          const puffScale = (cfg.baseScale ?? 5.4) * scaleComp * (0.90 + Math.random() * 0.20);
+          const puffOpacity = (cfg.opacity ?? 0.24) * Math.max(0.45, parentFade);
 
           const smokeOptions = {
             category: 'aerial',
             isNucleus: true,
             isHazePromoter: true,
-            nucleusBoost: cfg.nucleusBoost ?? 2.8,
-            driftDelay: cfg.driftDelay ?? 1.0,
+            nucleusBoost: cfg.nucleusBoost ?? 1.8,
+            driftDelay: cfg.driftDelay ?? 0.22,
             life: life,
-            scale: cfg.baseScale ?? 1.6,
-            growth: cfg.growth ?? 1.8,
-            drag: cfg.drag ?? 1.1,
-            opacity: cfg.opacity ?? 0.22,
+            scale: puffScale,
+            growth: cfg.growth ?? 1.65,
+            drag: cfg.drag ?? 1.15,
+            opacity: puffOpacity,
             color: _smokeTrailColor
           };
 
           if (this.smokeSystem) {
             this.smokeSystem.spawnPuff(
-              p.position,
+              emitPos,
               _smokeTrailVel,
               smokeOptions
             );
           } else {
             globalEventBus.emit('smoke:puff', {
-              position: p.position.clone(),
+              position: emitPos.clone(),
               velocity: _smokeTrailVel.clone(),
               options: smokeOptions
             });
+          }
+        };
+
+        if (!p.lastSmokePos) {
+          p.lastSmokePos = p.position.clone();
+          emitSmokeRibbonPuff(p.position);
+        } else {
+          const dist = p.position.distanceTo(p.lastSmokePos);
+          if (dist >= effectiveStep) {
+            const remaining = Math.max(0, p.maxSmokePuffs - p.smokePuffCount);
+            const steps = Math.min(
+              maxSubSteps,
+              remaining,
+              Math.floor(dist / effectiveStep)
+            );
+            if (steps > 0) {
+              for (let s = 1; s <= steps; s++) {
+                const alpha = s / steps;
+                _scratchLerpPos.lerpVectors(
+                  p.lastSmokePos,
+                  p.position,
+                  alpha
+                );
+                if (lateralJitter > 0) {
+                  _scratchLerpPos.x += (Math.random() - 0.5) * lateralJitter;
+                  _scratchLerpPos.y += (Math.random() - 0.5) * lateralJitter;
+                  _scratchLerpPos.z += (Math.random() - 0.5) * lateralJitter;
+                }
+                emitSmokeRibbonPuff(_scratchLerpPos);
+              }
+              p.lastSmokePos.copy(p.position);
+            }
           }
         }
       }
