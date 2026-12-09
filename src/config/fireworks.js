@@ -664,9 +664,10 @@ export const FIREWORK_CONFIG = {
       opacityWeight: 0.45,
       maxMergedScale: 42.0,
       maxMergedOpacity: 0.34,
-      lifeExtendFactor: 0.12,
-      maxLifeMultiplier: 1.45,
-      satelliteLifeRatio: 0.42
+      lifeExtendFactor: 0.28,
+      maxLifeMultiplier: 2.2,
+      satelliteLifeRatio: 0.24,
+      satelliteMaxLife: 6.5
     },
     // Số lượng nguồn sáng động chiếu rọi lên khói tối đa và theo phân cấp đồ họa
     maxLights: 4,

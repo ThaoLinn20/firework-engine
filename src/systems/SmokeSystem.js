@@ -1362,15 +1362,20 @@ export class SmokeSystem {
         return;
       }
 
-      // Layer 1: Universal GPU Progressive Coalescence (satellites dissolve early to free slots)
+      // Layer 1: Universal GPU Progressive Coalescence (satellites dissolve early so only large merged clouds linger)
       const scCfg = cfg?.spatialCoalescence;
-      const gpuEffectiveLife = (
+      const isSatelliteGpu = (
         cfg?.coalescenceEnabled !== false
         && options.isNucleus === false
         && !options.disableCoalescence
         && activeCap >= 64
-      )
-        ? (effectiveLife * (scCfg?.satelliteLifeRatio ?? 0.42))
+      );
+      const satelliteMaxLife = (scCfg?.satelliteMaxLife ?? 6.5) * this.lifespanMultiplier;
+      const gpuEffectiveLife = isSatelliteGpu
+        ? Math.min(
+          satelliteMaxLife,
+          effectiveLife * (scCfg?.satelliteLifeRatio ?? 0.24)
+        )
         : effectiveLife;
 
       // Enforce reserved launch floor so heavy aerial bursts never starve launch smoke
@@ -2021,6 +2026,7 @@ export class SmokeSystem {
         _scratchPos,
         _scratchVel,
         {
+          isNucleus: false,
           life: burstLife,
           scale: (cfg.burstBaseScale * 0.55) + Math.random() * 2.5,
           growth: (cfg.burstGrowth * 0.45) + Math.random() * 0.5,
@@ -2076,6 +2082,7 @@ export class SmokeSystem {
             _scratchPos,
             _scratchVel,
             {
+              isNucleus: false,
               life: burstLife,
               scale: (cfg.burstBaseScale * (0.45 + 0.25 * (1.0 - frac * 0.5))) + Math.random() * 1.4,
               growth: (cfg.burstGrowth * 0.45) + Math.random() * 0.5,

@@ -4610,6 +4610,7 @@ export class FireworkSystem {
 
           const smokeOptions = {
             category: isStarBurstSmoke ? 'burst' : 'aerial',
+            isNucleus: false,
             force: isStarBurstSmoke,
             life: starSmokeBaseLife * (0.8 + 0.4 * Math.random()),
             scale: packetScale,
