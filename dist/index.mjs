@@ -10635,19 +10635,19 @@ var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(),
 				let l = 1 - c * (1 - (o?.minSpawnChanceMultiplier ?? .42)), u = a?.defaultTrailSpawnChance ?? .95, d = t || r || i || H ? .95 : S < .65 ? u : .8, p = Number.isFinite(s.trailDensityScale) ? s.trailDensityScale : 1, h = Math.min(1, (g === void 0 ? d : g) * Math.min(2, p) * l);
 				if (Math.random() < h * R) {
 					let t = s.trailThick ? 1.45 : s.trailThin ? .55 : 1, n = (m ?? .25) * R * t, r = s.preset?.trailColor;
-					if (r === "shell") nt.copy(s.baseColor);
-					else if (typeof r == "string" && r.length > 0 && r !== "gold") {
+					if (r === "gold") nt.copy(rt);
+					else if (typeof r == "string" && r.length > 0 && r !== "shell") {
 						if (s._cachedTrailColorHex !== r) {
 							s._cachedTrailColorObj ||= new e.Color();
 							try {
 								s._cachedTrailColorObj.set(r);
 							} catch {
-								s._cachedTrailColorObj.copy(rt);
+								s._cachedTrailColorObj.copy(s.baseColor);
 							}
 							s._cachedTrailColorHex = r;
 						}
 						nt.copy(s._cachedTrailColorObj);
-					} else typeof r == "number" && Number.isFinite(r) ? nt.setHex(r) : nt.copy(rt);
+					} else typeof r == "number" && Number.isFinite(r) ? nt.setHex(r) : nt.copy(s.baseColor);
 					nt.multiplyScalar(n);
 					let l = s.trailThick ? 1.25 : s.trailThin ? .65 : 1, u = (f || .8) * (.2 + .8 * R) * l;
 					it.copy(s.velocity).multiplyScalar(i ? .7 : .25);

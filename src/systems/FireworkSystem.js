@@ -4438,12 +4438,12 @@ export class FireworkSystem {
           const thickMul = p.trailThick ? 1.45 : (p.trailThin ? 0.55 : 1.0);
           const currentIntensity = (trailIntensity ?? 0.25) * parentFade * thickMul;
           const rawTrailColor = p.preset?.trailColor;
-          if (rawTrailColor === 'shell') {
-            _scratchBurstTrailColor.copy(p.baseColor);
+          if (rawTrailColor === 'gold') {
+            _scratchBurstTrailColor.copy(_defaultBurstTrailColor);
           } else if (
             typeof rawTrailColor === 'string'
             && rawTrailColor.length > 0
-            && rawTrailColor !== 'gold'
+            && rawTrailColor !== 'shell'
           ) {
             if (p._cachedTrailColorHex !== rawTrailColor) {
               if (!p._cachedTrailColorObj) {
@@ -4452,7 +4452,7 @@ export class FireworkSystem {
               try {
                 p._cachedTrailColorObj.set(rawTrailColor);
               } catch {
-                p._cachedTrailColorObj.copy(_defaultBurstTrailColor);
+                p._cachedTrailColorObj.copy(p.baseColor);
               }
               p._cachedTrailColorHex = rawTrailColor;
             }
@@ -4460,7 +4460,7 @@ export class FireworkSystem {
           } else if (typeof rawTrailColor === 'number' && Number.isFinite(rawTrailColor)) {
             _scratchBurstTrailColor.setHex(rawTrailColor);
           } else {
-            _scratchBurstTrailColor.copy(_defaultBurstTrailColor);
+            _scratchBurstTrailColor.copy(p.baseColor);
           }
           _scratchBurstTrailColor.multiplyScalar(currentIntensity);
 
