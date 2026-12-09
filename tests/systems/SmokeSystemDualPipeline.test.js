@@ -417,7 +417,7 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(smokeSystem.smokeParamsArray[1 * 4 + 1]).toBeCloseTo(5.0, 4);
   });
 
-  it('should inject Time-Animated Edge Erosion GLSL and vLifeProgress into smoke shaders', () => {
+  it('should inject Progressive Radial Diffusion and Soft Internal Billowing GLSL into smoke shaders', () => {
     const mockShader = {
       uniforms: {},
       vertexShader: '#include <begin_vertex>\ngl_PointSize = size;',
@@ -428,8 +428,9 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(mockShader.vertexShader).toContain('varying float vLifeProgress;');
     expect(mockShader.vertexShader).toContain('vLifeProgress = tRatio;');
     expect(mockShader.fragmentShader).toContain('varying float vLifeProgress;');
-    expect(mockShader.fragmentShader).toContain('float erosionMask = smoothstep(');
-    expect(mockShader.fragmentShader).toContain('erodeUv');
+    expect(mockShader.fragmentShader).toContain('float innerEdge = mix(0.36, 0.08, vLifeProgress);');
+    expect(mockShader.fragmentShader).toContain('float billowDensity = mix(0.80, 1.0, billowNoise);');
+    expect(mockShader.fragmentShader).not.toContain('erosionMask');
   });
 
   it('should coalesce nearby smoke puffs into a larger GPU nucleus via O(1) spatial hash without extra slots', () => {

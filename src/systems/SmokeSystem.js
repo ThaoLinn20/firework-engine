@@ -455,30 +455,31 @@ export class SmokeSystem {
             centered.x * s + centered.y * c
           );
 
-          // Organic harmonic contour warping (bien dang vien thanh cac thuy meo mo go ghe)
+          // Organic harmonic contour warping that softens as the cloud expands and diffuses
           float pAngle = atan(rotated.y, rotated.x);
           float pDist = length(rotated);
-          float warp = sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.25) * 0.11
-                     + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.18) * 0.07;
+          float warpStrength = mix(1.0, 0.45, vLifeProgress);
+          float warp = (
+            sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.22) * 0.11
+            + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.16) * 0.07
+          ) * warpStrength;
           vec2 warpedCoord = rotated * (1.0 + warp) + vec2(0.5);
           vec4 mapTexel = texture2D( map, warpedCoord );
-          float edgeCutoff = smoothstep(0.50, 0.44, pDist * (1.0 + warp * 0.65));
 
-          // Time-Animated Edge Erosion: cuon va ra soi tu nhien tu ria vao tam theo tuoi hat
-          vec2 erodeUv = rotated * 4.4
+          // Progressive Radial Diffusion: crisp cauliflower at birth, ultra-soft Gaussian veil as it expands
+          float innerEdge = mix(0.36, 0.08, vLifeProgress);
+          float edgeCutoff = smoothstep(0.50, innerEdge, pDist * (1.0 + warp * 0.55));
+
+          // Soft Internal Billowing: gentle internal rolling density (0.80..1.0), never punches holes to 0
+          vec2 billowUv = rotated * 3.6
             + vec2(vSeed * 17.3, -vSeed * 11.9)
-            + vec2(uTime * 0.24, -uTime * 0.17);
-          float n1 = sin(erodeUv.x + sin(erodeUv.y * 1.35 + vSeed * 6.2831)) * 0.5 + 0.5;
-          float n2 = cos(erodeUv.y * 1.95 - cos(erodeUv.x * 1.75 + uTime * 0.36)) * 0.5 + 0.5;
-          float erodeNoise = n1 * 0.62 + n2 * 0.38;
-          float rimWeight = smoothstep(0.10, 0.48, pDist);
-          float erodeThreshold = vLifeProgress * 0.72 + rimWeight * (0.16 + vLifeProgress * 0.36);
-          float erosionMask = smoothstep(
-            erodeThreshold - 0.22,
-            erodeThreshold + 0.22,
-            erodeNoise + (1.0 - rimWeight) * 0.46
-          );
-          mapTexel.a *= edgeCutoff * mix(1.0, erosionMask, smoothstep(0.05, 0.92, vLifeProgress));
+            + vec2(uTime * 0.20, -uTime * 0.14);
+          float b1 = sin(billowUv.x + sin(billowUv.y * 1.3 + vSeed * 6.2831)) * 0.5 + 0.5;
+          float b2 = cos(billowUv.y * 1.8 - cos(billowUv.x * 1.6 + uTime * 0.30)) * 0.5 + 0.5;
+          float billowNoise = b1 * 0.60 + b2 * 0.40;
+          float billowDensity = mix(0.80, 1.0, billowNoise);
+
+          mapTexel.a *= edgeCutoff * billowDensity;
           diffuseColor *= mapTexel;
         #endif
 
