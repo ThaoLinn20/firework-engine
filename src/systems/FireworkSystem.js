@@ -4653,7 +4653,7 @@ export class FireworkSystem {
           ? (cfg.gpuStepDist ?? 0.50)
           : (cfg.minStepDist ?? 0.75);
         const pressure = typeof this.smokeSystem?.getOccupancyPressure === 'function'
-          ? this.smokeSystem.getOccupancyPressure()
+          ? this.smokeSystem.getOccupancyPressure('aerial')
           : 0;
         const pressureExcess = Math.max(0, (pressure - 0.65) / 0.35);
         const effectiveStep = baseStep * (1.0 + pressureExcess * 1.25);

@@ -334,16 +334,16 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     const lightLoadPuffs = smokeSystem.liveGpuCount;
     expect(lightLoadPuffs).toBeGreaterThan(10);
 
-    // Fill buffer to ~85% occupancy (510 / 600)
+    // Fill aerial partition to ~85% occupancy (383 / 450)
     smokeSystem.clear();
-    for (let i = 0; i < 510; i++) {
+    for (let i = 0; i < 383; i++) {
       smokeSystem.spawnPuff(
         new THREE.Vector3(i, 100, 0),
         new THREE.Vector3(0, 1, 0),
         { category: 'aerial', life: 10.0 }
       );
     }
-    expect(smokeSystem.getOccupancyPressure()).toBeCloseTo(510 / 600, 2);
+    expect(smokeSystem.getOccupancyPressure('aerial')).toBeCloseTo(383 / 450, 2);
 
     const beforeHighPressureBurst = smokeSystem.liveGpuCount;
     smokeSystem.onBurst({
@@ -358,6 +358,63 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     // Advance past reclaim time (10s * 0.88 = 8.8s) -> O(1) bucket sweep brings liveGpuCount down
     smokeSystem.update(9.5);
     expect(smokeSystem.getOccupancyPressure()).toBeLessThan(0.1);
+  });
+
+  it('should reserve GPU launch quota so 100% aerial saturation never starves launch smoke', () => {
+    smokeSystem.setQuality('low'); // launch: 150, aerial: 450, total: 600
+    smokeSystem.clear();
+
+    // Flood aerial smoke beyond total capacity
+    for (let i = 0; i < 700; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(i, 150, 0),
+        new THREE.Vector3(0, 1, 0),
+        { category: 'aerial', life: 20.0 }
+      );
+    }
+
+    // Aerial is capped at its 450 partition, preserving 150 slots for launch smoke
+    expect(smokeSystem.liveAerialGpuCount).toBe(450);
+    expect(smokeSystem.getOccupancyPressure('aerial')).toBe(1.0);
+    expect(smokeSystem.getOccupancyPressure('launch')).toBe(0);
+
+    // Launch smoke still spawns cleanly into reserved capacity
+    smokeSystem.onLaunch({
+      position: { x: 0, y: 0, z: 0 },
+      direction: { x: 0, y: 1, z: 0 }
+    });
+    expect(smokeSystem.liveLaunchGpuCount).toBeGreaterThan(0);
+  });
+
+  it('should apply nucleusBoost to growth in GPU spawnPuff for CPU/GPU parity', () => {
+    smokeSystem.clear();
+
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(0, 100, 0),
+      new THREE.Vector3(0, 1, 0),
+      {
+        category: 'aerial',
+        isNucleus: false,
+        growth: 2.0,
+        nucleusBoost: 2.5,
+        life: 5.0
+      }
+    );
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(10, 100, 0),
+      new THREE.Vector3(0, 1, 0),
+      {
+        category: 'aerial',
+        isNucleus: true,
+        growth: 2.0,
+        nucleusBoost: 2.5,
+        life: 5.0
+      }
+    );
+
+    // Non-nucleus stores raw growth; nucleus scales growth by nucleusBoost
+    expect(smokeSystem.smokeParamsArray[0 * 4 + 1]).toBeCloseTo(2.0, 4);
+    expect(smokeSystem.smokeParamsArray[1 * 4 + 1]).toBeCloseTo(5.0, 4);
   });
 
   it('should expose tiered multi-light limits in FIREWORK_CONFIG.SMOKE.qualityMaxLights', () => {

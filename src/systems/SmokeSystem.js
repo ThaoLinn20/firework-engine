@@ -80,7 +80,7 @@ export class SmokeSystem {
     this.maxGpuSmokeParticles = maxGpuSmoke;
     this.allocatedCapacity = Math.max(BUFFER_CAPACITY, maxGpuSmoke);
 
-    // GPU Ring-Buffer State
+    // Contiguous GPU Ring-Buffer with reserved logical launch/aerial quotas
     this.gpuCursor = 0;
     this.gpuParticleCount = 0;
     this.gpuDirtyMin = -1;
@@ -89,12 +89,17 @@ export class SmokeSystem {
     this.maxAliveExpiryTime = -Infinity;
     this.currentTime = 0;
 
-    // O(1) Time-Bucketed Occupancy Ring for Zero-Popping & Pressure-Driven Spawn LOD
+    // O(1) Time-Bucketed Occupancy Rings (per category) for Zero-Popping & Pressure-Driven Spawn LOD
     this.expiryBuckets = new Int32Array(EXPIRY_BUCKET_COUNT);
+    this.launchExpiryBuckets = new Int32Array(EXPIRY_BUCKET_COUNT);
+    this.aerialExpiryBuckets = new Int32Array(EXPIRY_BUCKET_COUNT);
     this.liveGpuCount = 0;
+    this.liveLaunchGpuCount = 0;
+    this.liveAerialGpuCount = 0;
     this.lastSweptBucket = 0;
     this.slotExpiryBucket = new Int32Array(this.allocatedCapacity);
     this.slotExpiryBucket.fill(-1);
+    this.slotCategory = new Uint8Array(this.allocatedCapacity);
 
     this.smokeTexture = this.createSmokeTexture();
     this.puffs = [];
@@ -729,11 +734,34 @@ export class SmokeSystem {
     );
   }
 
+  getGpuPartition(category) {
+    const activeCap = this.getActiveGpuCapacity();
+    if (activeCap <= 0) {
+      return { start: 0, capacity: 0 };
+    }
+    const desiredLaunch = Math.max(0, this.maxPuffs?.launch ?? 0);
+    const desiredTotal = Math.max(1, this.maxPuffs?.total ?? activeCap);
+    const launchCap = activeCap >= desiredTotal
+      ? Math.min(activeCap, desiredLaunch)
+      : Math.max(1, Math.min(activeCap - 1, Math.round(activeCap * (desiredLaunch / desiredTotal))));
+    if (category === 'launch') {
+      return { start: 0, capacity: launchCap };
+    }
+    return {
+      start: launchCap,
+      capacity: Math.max(0, activeCap - launchCap)
+    };
+  }
+
   sweepExpiryBuckets() {
     const currentBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
     if (currentBucket < this.lastSweptBucket) {
       this.expiryBuckets.fill(0);
+      this.launchExpiryBuckets.fill(0);
+      this.aerialExpiryBuckets.fill(0);
       this.liveGpuCount = 0;
+      this.liveLaunchGpuCount = 0;
+      this.liveAerialGpuCount = 0;
       this.lastSweptBucket = currentBucket;
       return;
     }
@@ -745,25 +773,50 @@ export class SmokeSystem {
 
     if (steps >= EXPIRY_BUCKET_COUNT) {
       this.expiryBuckets.fill(0);
+      this.launchExpiryBuckets.fill(0);
+      this.aerialExpiryBuckets.fill(0);
       this.liveGpuCount = 0;
+      this.liveLaunchGpuCount = 0;
+      this.liveAerialGpuCount = 0;
       this.lastSweptBucket = currentBucket;
       return;
     }
 
     for (let b = this.lastSweptBucket + 1; b <= currentBucket; b++) {
       const idx = b & EXPIRY_BUCKET_MASK;
+      const expiredLaunch = this.launchExpiryBuckets[idx];
+      if (expiredLaunch > 0) {
+        this.liveLaunchGpuCount = Math.max(0, this.liveLaunchGpuCount - expiredLaunch);
+        this.launchExpiryBuckets[idx] = 0;
+      }
+      const expiredAerial = this.aerialExpiryBuckets[idx];
+      if (expiredAerial > 0) {
+        this.liveAerialGpuCount = Math.max(0, this.liveAerialGpuCount - expiredAerial);
+        this.aerialExpiryBuckets[idx] = 0;
+      }
       const expired = this.expiryBuckets[idx];
       if (expired > 0) {
         this.liveGpuCount = Math.max(0, this.liveGpuCount - expired);
         this.expiryBuckets[idx] = 0;
       }
     }
+    this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
     this.lastSweptBucket = currentBucket;
   }
 
-  getOccupancyPressure() {
+  getOccupancyPressure(category = null) {
     if (this.useGpuSimulation) {
       this.sweepExpiryBuckets();
+      if (category === 'launch') {
+        const part = this.getGpuPartition('launch');
+        if (part.capacity <= 0) return 1.0;
+        return Math.min(1.0, Math.max(0.0, this.liveLaunchGpuCount / part.capacity));
+      }
+      if (category === 'aerial') {
+        const part = this.getGpuPartition('aerial');
+        if (part.capacity <= 0) return 1.0;
+        return Math.min(1.0, Math.max(0.0, this.liveAerialGpuCount / part.capacity));
+      }
       const activeCap = this.getActiveGpuCapacity();
       if (activeCap <= 0) {
         return 1.0;
@@ -771,6 +824,16 @@ export class SmokeSystem {
       return Math.min(1.0, Math.max(0.0, this.liveGpuCount / activeCap));
     }
 
+    if (category === 'launch') {
+      const cap = this.maxPuffs?.launch ?? 0;
+      if (cap <= 0) return 1.0;
+      return Math.min(1.0, Math.max(0.0, this.activeLaunchCount / cap));
+    }
+    if (category === 'aerial') {
+      const cap = this.maxPuffs?.aerial ?? 0;
+      if (cap <= 0) return 1.0;
+      return Math.min(1.0, Math.max(0.0, this.activeAerialCount / cap));
+    }
     const totalCap = this.maxPuffs?.total ?? 0;
     if (totalCap <= 0) {
       return 1.0;
@@ -1068,20 +1131,35 @@ export class SmokeSystem {
 
     if (this.useGpuSimulation && !options.cpuOnly) {
       const activeCap = this.getActiveGpuCapacity();
-      if (activeCap <= 0) {
+      const part = this.getGpuPartition(category);
+      if (activeCap <= 0 || part.capacity <= 0) {
         return;
       }
 
       this.sweepExpiryBuckets();
 
-      const isHighPriority = category === 'launch'
-        || options.category === 'burst'
-        || Boolean(options.isNucleus);
-      const newPriority = isHighPriority ? 2 : 1;
+      const isLaunchCat = category === 'launch';
+      const currentCategoryLive = isLaunchCat
+        ? this.liveLaunchGpuCount
+        : this.liveAerialGpuCount;
 
+      // Enforce reserved launch floor so heavy aerial bursts never starve launch smoke
       const zp = cfg?.zeroPopping;
       const zeroPopEnabled = zp ? zp.enabled !== false : true;
       const reclaimProgress = zp?.reclaimProgress ?? 0.88;
+      if (
+        zeroPopEnabled
+        && !isLaunchCat
+        && activeCap >= 64
+        && this.liveAerialGpuCount >= part.capacity
+      ) {
+        return;
+      }
+
+      const isHighPriority = isLaunchCat
+        || options.category === 'burst'
+        || Boolean(options.isNucleus);
+      const newPriority = isHighPriority ? 2 : 1;
 
       let targetIndex = -1;
       let reclaimableCandidate = -1;
@@ -1122,6 +1200,14 @@ export class SmokeSystem {
         targetIndex = reclaimableCandidate;
       } else if (targetIndex === -1 && !zeroPopEnabled && fallbackCandidate !== -1) {
         targetIndex = fallbackCandidate;
+      } else if (
+        targetIndex === -1
+        && isLaunchCat
+        && activeCap >= 64
+        && this.gpuParticleCount < activeCap
+      ) {
+        // Launch smoke has reserved capacity in the contiguous tail: claim it in O(1) without starvation
+        targetIndex = this.gpuParticleCount;
       }
 
       // Zero-Popping Invariant: NEVER overwrite a clearly visible living smoke puff.
@@ -1140,7 +1226,18 @@ export class SmokeSystem {
         if (this.expiryBuckets[prevIdx] > 0) {
           this.expiryBuckets[prevIdx]--;
         }
-        this.liveGpuCount = Math.max(0, this.liveGpuCount - 1);
+        if (this.slotCategory[idx] === 1) {
+          if (this.launchExpiryBuckets[prevIdx] > 0) {
+            this.launchExpiryBuckets[prevIdx]--;
+          }
+          this.liveLaunchGpuCount = Math.max(0, this.liveLaunchGpuCount - 1);
+        } else {
+          if (this.aerialExpiryBuckets[prevIdx] > 0) {
+            this.aerialExpiryBuckets[prevIdx]--;
+          }
+          this.liveAerialGpuCount = Math.max(0, this.liveAerialGpuCount - 1);
+        }
+        this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
       }
 
       const p3 = idx * 3;
@@ -1172,7 +1269,13 @@ export class SmokeSystem {
       this.lifeDataArray[p4 + 2] = options.driftDelay ?? 0;
       this.lifeDataArray[p4 + 3] = seed;
 
-      const growth = options.growth ?? cfg.trailGrowth;
+      // Apply nucleusBoost to growth for GPU/CPU visual parity
+      const isNucleusGpu = Boolean(options.isNucleus);
+      const rawGrowth = options.growth ?? cfg.trailGrowth;
+      const nucleusBoostGpu = isNucleusGpu
+        ? Math.max(1.0, Number(options.nucleusBoost ?? cfg.coalescenceExpansionBoost ?? 1.5))
+        : 1.0;
+      const growth = isNucleusGpu ? (rawGrowth * nucleusBoostGpu) : rawGrowth;
       const drag = options.drag ?? cfg.trailDrag;
       const buoyancy = options.buoyancy ?? cfg.trailBuoyancy;
 
@@ -1181,10 +1284,11 @@ export class SmokeSystem {
       this.smokeParamsArray[p4 + 2] = drag;
       this.smokeParamsArray[p4 + 3] = buoyancy;
 
-      this.isLaunchArray[idx] = category === 'launch' ? 1.0 : 0.0;
+      this.isLaunchArray[idx] = isLaunchCat ? 1.0 : 0.0;
       this.priorityArray[idx] = newPriority;
+      this.slotCategory[idx] = isLaunchCat ? 1 : 0;
 
-      // Register reclaim timestamp in O(1) occupancy ring
+      // Register reclaim timestamp in O(1) occupancy rings
       const currentBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
       const reclaimTime = this.currentTime + effectiveLife * reclaimProgress;
       const rawBucket = Math.floor(reclaimTime / EXPIRY_BUCKET_DT);
@@ -1193,9 +1297,17 @@ export class SmokeSystem {
         Math.min(EXPIRY_BUCKET_COUNT - 1, rawBucket - currentBucket)
       );
       const targetBucket = currentBucket + bucketDelta;
-      this.expiryBuckets[targetBucket & EXPIRY_BUCKET_MASK]++;
+      const targetBucketIdx = targetBucket & EXPIRY_BUCKET_MASK;
+      this.expiryBuckets[targetBucketIdx]++;
+      if (isLaunchCat) {
+        this.launchExpiryBuckets[targetBucketIdx]++;
+        this.liveLaunchGpuCount++;
+      } else {
+        this.aerialExpiryBuckets[targetBucketIdx]++;
+        this.liveAerialGpuCount++;
+      }
       this.slotExpiryBucket[idx] = targetBucket;
-      this.liveGpuCount++;
+      this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
 
       const expiryTime = this.currentTime + effectiveLife;
       if (expiryTime > this.maxAliveExpiryTime) {
@@ -1215,14 +1327,14 @@ export class SmokeSystem {
         );
       }
       this.activePuffCount = this.gpuParticleCount;
-      if (category === 'launch') {
+      if (isLaunchCat) {
         this.activeLaunchCount = Math.min(
-          this.maxPuffs.launch || activeCap,
+          part.capacity,
           this.activeLaunchCount + 1
         );
       } else {
         this.activeAerialCount = Math.min(
-          this.maxPuffs.aerial || activeCap,
+          part.capacity,
           this.activeAerialCount + 1
         );
       }
@@ -1298,7 +1410,7 @@ export class SmokeSystem {
     const baseCount = this.unlimited
       ? 14
       : (this.quality === 'high' ? 8 : (this.quality === 'low' ? 3 : 5));
-    const pressure = this.getOccupancyPressure();
+    const pressure = this.getOccupancyPressure('launch');
     const lod = this.computeSpawnLod(pressure);
     if (!lod.allowCore) {
       return;
@@ -1487,7 +1599,7 @@ export class SmokeSystem {
     // Ban kinh phan tan cac cum goi khoi nho quanh tam no
     const burstSpreadRadius = fireworkSpread * (0.24 + 0.10 * intensity);
 
-    const pressure = this.getOccupancyPressure();
+    const pressure = this.getOccupancyPressure('aerial');
     const lod = this.computeSpawnLod(pressure);
     if (!lod.allowCore) {
       return;
@@ -1812,11 +1924,17 @@ export class SmokeSystem {
       ) {
         this.gpuParticleCount = 0;
         this.gpuCursor = 0;
+        this.gpuLaunchCursor = 0;
+        this.gpuAerialCursor = 0;
         this.activePuffCount = 0;
         this.activeLaunchCount = 0;
         this.activeAerialCount = 0;
         this.liveGpuCount = 0;
+        this.liveLaunchGpuCount = 0;
+        this.liveAerialGpuCount = 0;
         this.expiryBuckets.fill(0);
+        this.launchExpiryBuckets.fill(0);
+        this.aerialExpiryBuckets.fill(0);
         this.slotExpiryBucket.fill(-1);
         this.lastSweptBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
         this.maxAliveExpiryTime = -Infinity;
@@ -2164,18 +2282,31 @@ export class SmokeSystem {
     this.activeLaunchCount = 0;
     this.activeAerialCount = 0;
     this.gpuCursor = 0;
+    this.gpuLaunchCursor = 0;
+    this.gpuAerialCursor = 0;
     this.gpuParticleCount = 0;
     this.gpuDirtyMin = -1;
     this.gpuDirtyMax = -1;
     this.gpuDirtyWrapped = false;
     this.maxAliveExpiryTime = -Infinity;
     this.liveGpuCount = 0;
+    this.liveLaunchGpuCount = 0;
+    this.liveAerialGpuCount = 0;
     this.lastSweptBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
     if (this.expiryBuckets) {
       this.expiryBuckets.fill(0);
     }
+    if (this.launchExpiryBuckets) {
+      this.launchExpiryBuckets.fill(0);
+    }
+    if (this.aerialExpiryBuckets) {
+      this.aerialExpiryBuckets.fill(0);
+    }
     if (this.slotExpiryBucket) {
       this.slotExpiryBucket.fill(-1);
+    }
+    if (this.slotCategory) {
+      this.slotCategory.fill(0);
     }
     if (this.lifeDataArray) {
       this.lifeDataArray.fill(-999999.0);
