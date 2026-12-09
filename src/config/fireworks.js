@@ -132,6 +132,8 @@ export const FIREWORK_CONFIG = {
     maxTrailSubSteps: 3,
     // Ti le sinh hat duoi co ban trong pha bung no nhanh
     defaultTrailSpawnChance: 0.95,
+    // Mau sac mac dinh cua hat trail sinh ra sau khi no (vang am titanium-gold)
+    defaultTrailColor: 0xffcf5c,
     // Cau hinh dieu tiet tai dong cho hat no (Dynamic Soft Throttling)
     throttling: {
       enabled: true,

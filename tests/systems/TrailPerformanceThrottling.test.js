@@ -232,4 +232,46 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
     expect(trailSystem.trailParticles.length).toBe(1);
     expect(trailSystem.trailParticles.length).toBeLessThan(lightLoadTrailsPerStar);
   });
+
+  it('should default burst star trails to warm gold and honor trailColor shell or custom hex overrides', () => {
+    const createBlueStar = (trailColor) => BurstParticleFactory.createParticle({
+      position: new THREE.Vector3(0, 200, 0),
+      velocity: new THREE.Vector3(20, 0, 0),
+      color: new THREE.Color(0x0044ff),
+      baseColor: new THREE.Color(0x0044ff),
+      maxLife: 2.0,
+      effectType: 'crysanthemum-trail',
+      effectState: {
+        effectType: 'crysanthemum-trail'
+      },
+      preset: trailColor !== undefined ? { trailColor } : {}
+    });
+
+    vi.spyOn(Math, 'random').mockReturnValue(0.05);
+
+    // 1. Default (undefined): warm gold (#ffcf5c) -> red channel strongly dominates blue
+    trailSystem.clear();
+    fireworkSystem.burstParticles = [createBlueStar(undefined)];
+    fireworkSystem.updateBurstParticles(0.016);
+    expect(trailSystem.trailParticles.length).toBeGreaterThan(0);
+    const defaultCol = trailSystem.trailParticles[0].color;
+    expect(defaultCol.r).toBeGreaterThan(defaultCol.b * 2.0);
+
+    // 2. 'shell': matches star baseColor (0x0044ff -> blue dominates red)
+    trailSystem.clear();
+    fireworkSystem.burstParticles = [createBlueStar('shell')];
+    fireworkSystem.updateBurstParticles(0.016);
+    expect(trailSystem.trailParticles.length).toBeGreaterThan(0);
+    const shellCol = trailSystem.trailParticles[0].color;
+    expect(shellCol.b).toBeGreaterThan(shellCol.r * 5.0);
+
+    // 3. Custom hex '#00ff44': green channel dominates
+    trailSystem.clear();
+    fireworkSystem.burstParticles = [createBlueStar('#00ff44')];
+    fireworkSystem.updateBurstParticles(0.016);
+    expect(trailSystem.trailParticles.length).toBeGreaterThan(0);
+    const customCol = trailSystem.trailParticles[0].color;
+    expect(customCol.g).toBeGreaterThan(customCol.r * 5.0);
+    expect(customCol.g).toBeGreaterThan(customCol.b * 2.0);
+  });
 });

@@ -76,6 +76,9 @@ const _smokeTrailVel = new THREE.Vector3();
 const _smokeTrailColor = new THREE.Color();
 const _smokeTrailDefaultColor = new THREE.Color(0xf2f5f8);
 const _scratchBurstTrailColor = new THREE.Color();
+const _defaultBurstTrailColor = new THREE.Color(
+  FIREWORK_CONFIG.BURST?.defaultTrailColor ?? 0xffcf5c
+);
 const _scratchBurstTrailVel = new THREE.Vector3();
 const _whiteColor = new THREE.Color(0xffffff);
 
@@ -4434,7 +4437,32 @@ export class FireworkSystem {
         if (Math.random() < spawnChance * parentFade) {
           const thickMul = p.trailThick ? 1.45 : (p.trailThin ? 0.55 : 1.0);
           const currentIntensity = (trailIntensity ?? 0.25) * parentFade * thickMul;
-          _scratchBurstTrailColor.copy(p.baseColor).multiplyScalar(currentIntensity);
+          const rawTrailColor = p.preset?.trailColor;
+          if (rawTrailColor === 'shell') {
+            _scratchBurstTrailColor.copy(p.baseColor);
+          } else if (
+            typeof rawTrailColor === 'string'
+            && rawTrailColor.length > 0
+            && rawTrailColor !== 'gold'
+          ) {
+            if (p._cachedTrailColorHex !== rawTrailColor) {
+              if (!p._cachedTrailColorObj) {
+                p._cachedTrailColorObj = new THREE.Color();
+              }
+              try {
+                p._cachedTrailColorObj.set(rawTrailColor);
+              } catch {
+                p._cachedTrailColorObj.copy(_defaultBurstTrailColor);
+              }
+              p._cachedTrailColorHex = rawTrailColor;
+            }
+            _scratchBurstTrailColor.copy(p._cachedTrailColorObj);
+          } else if (typeof rawTrailColor === 'number' && Number.isFinite(rawTrailColor)) {
+            _scratchBurstTrailColor.setHex(rawTrailColor);
+          } else {
+            _scratchBurstTrailColor.copy(_defaultBurstTrailColor);
+          }
+          _scratchBurstTrailColor.multiplyScalar(currentIntensity);
 
           const trailLifeScale = p.trailThick ? 1.25 : (p.trailThin ? 0.65 : 1.0);
           const currentLife = (trailLife || 0.8) * (0.2 + 0.8 * parentFade) * trailLifeScale;
