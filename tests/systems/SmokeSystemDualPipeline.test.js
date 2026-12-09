@@ -417,6 +417,21 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(smokeSystem.smokeParamsArray[1 * 4 + 1]).toBeCloseTo(5.0, 4);
   });
 
+  it('should inject Time-Animated Edge Erosion GLSL and vLifeProgress into smoke shaders', () => {
+    const mockShader = {
+      uniforms: {},
+      vertexShader: '#include <begin_vertex>\ngl_PointSize = size;',
+      fragmentShader: 'vec4 diffuseColor = vec4( diffuse, opacity );\n#include <map_particle_fragment>'
+    };
+    smokeSystem.smokeMaterial.onBeforeCompile(mockShader);
+
+    expect(mockShader.vertexShader).toContain('varying float vLifeProgress;');
+    expect(mockShader.vertexShader).toContain('vLifeProgress = tRatio;');
+    expect(mockShader.fragmentShader).toContain('varying float vLifeProgress;');
+    expect(mockShader.fragmentShader).toContain('float erosionMask = smoothstep(');
+    expect(mockShader.fragmentShader).toContain('erodeUv');
+  });
+
   it('should expose tiered multi-light limits in FIREWORK_CONFIG.SMOKE.qualityMaxLights', () => {
     expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.low).toBe(1);
     expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.medium).toBe(2);

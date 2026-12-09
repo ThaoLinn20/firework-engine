@@ -309,11 +309,13 @@ export class SmokeSystem {
         varying float vSeed;
         varying vec3 vWorldPos;
         varying float vGpuIsDead;
+        varying float vLifeProgress;
       ` + shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
         #include <begin_vertex>
         vGpuIsDead = 0.0;
+        vLifeProgress = 0.0;
         if (uGpuSim > 0.5) {
           float birthTime = aLifeData.x;
           float life = aLifeData.y;
@@ -323,6 +325,7 @@ export class SmokeSystem {
             transformed = vec3(0.0, -99999.0, 0.0);
             vGpuIsDead = 1.0;
             vOpacity = 0.0;
+            vLifeProgress = 1.0;
           } else {
             float driftDelay = aLifeData.z;
             float seed = aLifeData.w;
@@ -373,6 +376,7 @@ export class SmokeSystem {
 
             vWorldPos = transformed;
             vSeed = seed;
+            vLifeProgress = tRatio;
 
             float fade = max(0.0, 1.0 - tRatio);
             float expansionThinned = 1.0 / sqrt(max(1.0, growthScale * 0.25));
@@ -382,6 +386,7 @@ export class SmokeSystem {
           vWorldPos = position;
           vSeed = aSeed;
           vOpacity = aOpacity;
+          vLifeProgress = clamp(1.0 - aOpacity * 3.0, 0.0, 1.0);
         }
         `
       ).replace(
@@ -429,12 +434,13 @@ export class SmokeSystem {
         varying float vSeed;
         varying vec3 vWorldPos;
         varying float vGpuIsDead;
+        varying float vLifeProgress;
       ` + shader.fragmentShader.replace(
         '#include <map_particle_fragment>',
         `
         if (vGpuIsDead > 0.5) discard;
         #ifdef USE_MAP
-          float angle = vSeed * 6.2831853;
+          float angle = vSeed * 6.2831853 + uTime * (0.04 + fract(vSeed * 9.17) * 0.05);
           vec2 centered = gl_PointCoord - vec2(0.5);
           float s = sin(angle);
           float c = cos(angle);
@@ -446,12 +452,27 @@ export class SmokeSystem {
           // Organic harmonic contour warping (bien dang vien thanh cac thuy meo mo go ghe)
           float pAngle = atan(rotated.y, rotated.x);
           float pDist = length(rotated);
-          float warp = sin(pAngle * 3.0 + vSeed * 11.3) * 0.11
-                     + cos(pAngle * 5.0 - vSeed * 7.7) * 0.07;
+          float warp = sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.25) * 0.11
+                     + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.18) * 0.07;
           vec2 warpedCoord = rotated * (1.0 + warp) + vec2(0.5);
           vec4 mapTexel = texture2D( map, warpedCoord );
           float edgeCutoff = smoothstep(0.50, 0.44, pDist * (1.0 + warp * 0.65));
-          mapTexel.a *= edgeCutoff;
+
+          // Time-Animated Edge Erosion: cuon va ra soi tu nhien tu ria vao tam theo tuoi hat
+          vec2 erodeUv = rotated * 4.4
+            + vec2(vSeed * 17.3, -vSeed * 11.9)
+            + vec2(uTime * 0.24, -uTime * 0.17);
+          float n1 = sin(erodeUv.x + sin(erodeUv.y * 1.35 + vSeed * 6.2831)) * 0.5 + 0.5;
+          float n2 = cos(erodeUv.y * 1.95 - cos(erodeUv.x * 1.75 + uTime * 0.36)) * 0.5 + 0.5;
+          float erodeNoise = n1 * 0.62 + n2 * 0.38;
+          float rimWeight = smoothstep(0.10, 0.48, pDist);
+          float erodeThreshold = vLifeProgress * 0.72 + rimWeight * (0.16 + vLifeProgress * 0.36);
+          float erosionMask = smoothstep(
+            erodeThreshold - 0.22,
+            erodeThreshold + 0.22,
+            erodeNoise + (1.0 - rimWeight) * 0.46
+          );
+          mapTexel.a *= edgeCutoff * mix(1.0, erosionMask, smoothstep(0.05, 0.92, vLifeProgress));
           diffuseColor *= mapTexel;
         #endif
 
