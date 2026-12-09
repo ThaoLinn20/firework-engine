@@ -4677,10 +4677,12 @@ export class FireworkSystem {
           const puffScale = (cfg.baseScale ?? 5.4) * scaleComp * (0.90 + Math.random() * 0.20);
           const puffOpacity = (cfg.opacity ?? 0.24) * Math.max(0.45, parentFade);
 
+          const isRibbonNucleus = (p.smokePuffCount % 3 === 1);
           const smokeOptions = {
             category: 'aerial',
-            isNucleus: true,
-            isHazePromoter: true,
+            isSmokeTrail: true,
+            isNucleus: isRibbonNucleus,
+            isHazePromoter: isRibbonNucleus,
             nucleusBoost: cfg.nucleusBoost ?? 1.8,
             driftDelay: cfg.driftDelay ?? 0.22,
             life: life,

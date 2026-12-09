@@ -100,6 +100,12 @@ export class SmokeSystem {
     this.slotExpiryBucket = new Int32Array(this.allocatedCapacity);
     this.slotExpiryBucket.fill(-1);
     this.slotCategory = new Uint8Array(this.allocatedCapacity);
+    this.slotMergeCount = new Uint8Array(this.allocatedCapacity);
+    this.slotBaseLife = new Float32Array(this.allocatedCapacity);
+    this.spatialHash = new Map();
+    this.spatialCoalescenceEnabled = options.spatialCoalescence !== undefined
+      ? Boolean(options.spatialCoalescence)
+      : Boolean(FIREWORK_CONFIG.SMOKE?.spatialCoalescence?.enabled ?? true);
 
     this.smokeTexture = this.createSmokeTexture();
     this.puffs = [];
@@ -774,6 +780,179 @@ export class SmokeSystem {
     };
   }
 
+  computeSpatialCellKey(x, y, z, cellSize, categoryId) {
+    const inv = 1.0 / Math.max(1.0, cellSize);
+    const gx = Math.max(-2047, Math.min(2047, Math.floor(x * inv))) + 2048;
+    const gy = Math.max(-2047, Math.min(2047, Math.floor(y * inv))) + 2048;
+    const gz = Math.max(-2047, Math.min(2047, Math.floor(z * inv))) + 2048;
+    return ((categoryId & 3) * 68719476736) + (gx * 16777216) + (gy * 4096) + gz;
+  }
+
+  trySpatialMergeGpu(
+    origin,
+    category,
+    baseScale,
+    baseOpacity,
+    effectiveLife,
+    pColor,
+    options = {}
+  ) {
+    const sc = FIREWORK_CONFIG.SMOKE?.spatialCoalescence;
+    if (!sc || !this.spatialCoalescenceEnabled || options.disableCoalescence) {
+      return false;
+    }
+
+    const isLaunchCat = category === 'launch';
+    const catId = isLaunchCat ? 1 : (options.isSmokeTrail ? 2 : 0);
+    const cellSize = isLaunchCat
+      ? (sc.launchCellSize ?? 9.0)
+      : (options.isSmokeTrail ? (sc.trailCellSize ?? 7.0) : (sc.aerialCellSize ?? 15.0));
+
+    const cellKey = this.computeSpatialCellKey(
+      origin.x,
+      origin.y,
+      origin.z,
+      cellSize,
+      catId
+    );
+    const slotIdx = this.spatialHash.get(cellKey);
+    if (slotIdx === undefined) {
+      return false;
+    }
+
+    const expectedSlotCat = isLaunchCat ? 1 : 0;
+    if (this.slotCategory[slotIdx] !== expectedSlotCat) {
+      this.spatialHash.delete(cellKey);
+      return false;
+    }
+
+    const p4 = slotIdx * 4;
+    const birthTime = this.lifeDataArray[p4];
+    const curLife = this.lifeDataArray[p4 + 1];
+    const age = this.currentTime - birthTime;
+    const mergeWindow = sc.mergeWindowSec ?? 5.5;
+    const maxMerges = sc.maxMerges ?? 6;
+
+    if (
+      birthTime < 0
+      || curLife <= 0
+      || age < 0
+      || age >= curLife
+      || age > mergeWindow
+      || this.slotMergeCount[slotIdx] >= maxMerges
+    ) {
+      this.spatialHash.delete(cellKey);
+      return false;
+    }
+
+    // Estimate current drifted position using closed-form GPU kinematics
+    const p3 = slotIdx * 3;
+    const dragScale = Math.max(0.001, this.smokeParamsArray[p4 + 2] || 1.0);
+    const buoyancy = this.smokeParamsArray[p4 + 3] || 0.0;
+    const driftDelay = this.lifeDataArray[p4 + 2] || 0.0;
+    const seed = this.lifeDataArray[p4 + 3] || 0.5;
+    const dragFactor = (1.0 - Math.exp(-dragScale * age)) / dragScale;
+    const windAge = Math.max(0.0, age - driftDelay);
+    const windShear = 0.78 + 0.44 * seed;
+
+    const estX = this.positionsArray[p3]
+      + this.velocitiesArray[p3] * dragFactor
+      + this.currentWind.x * windShear * windAge * 0.72;
+    const estY = this.positionsArray[p3 + 1]
+      + this.velocitiesArray[p3 + 1] * dragFactor
+      + (buoyancy / dragScale) * (age - dragFactor)
+      + this.currentWind.y * windAge * 0.50;
+    const estZ = this.positionsArray[p3 + 2]
+      + this.velocitiesArray[p3 + 2] * dragFactor
+      + this.currentWind.z * windShear * windAge * 0.72;
+
+    const dx = origin.x - estX;
+    const dy = origin.y - estY;
+    const dz = origin.z - estZ;
+    const maxDist = cellSize * 1.15;
+    if ((dx * dx + dy * dy + dz * dz) > (maxDist * maxDist)) {
+      return false;
+    }
+
+    // Volume-conserving cubic-root scale merge (reduces 2D pixel overdraw!)
+    const curScale = this.sizesArray[slotIdx];
+    const volumeWeight = sc.volumeWeight ?? 0.65;
+    const maxMergedScale = sc.maxMergedScale ?? 42.0;
+    const nextScale = Math.min(
+      maxMergedScale,
+      Math.cbrt(
+        (curScale * curScale * curScale)
+        + (baseScale * baseScale * baseScale) * volumeWeight
+      )
+    );
+    this.sizesArray[slotIdx] = nextScale;
+    this.smokeParamsArray[p4] = nextScale;
+
+    // Asymptotic opacity merge (softly thickens without harsh whiteout)
+    const curOpacity = this.opacitiesArray[slotIdx];
+    const opacityWeight = sc.opacityWeight ?? 0.45;
+    const maxMergedOpacity = sc.maxMergedOpacity ?? 0.34;
+    const nextOpacity = Math.min(
+      maxMergedOpacity,
+      1.0 - (1.0 - curOpacity) * (1.0 - Math.min(0.95, baseOpacity * opacityWeight))
+    );
+    this.opacitiesArray[slotIdx] = nextOpacity;
+
+    // Smooth RGB color mixing weighted by accumulated merge count
+    const mergeCount = this.slotMergeCount[slotIdx];
+    const blendWeight = 1.0 / (mergeCount + 2);
+    this.colorsArray[p3] += (pColor.r - this.colorsArray[p3]) * blendWeight;
+    this.colorsArray[p3 + 1] += (pColor.g - this.colorsArray[p3 + 1]) * blendWeight;
+    this.colorsArray[p3 + 2] += (pColor.b - this.colorsArray[p3 + 2]) * blendWeight;
+
+    // Modest life extension with synchronized O(1) expiry buckets
+    const lifeExtendFactor = sc.lifeExtendFactor ?? 0.12;
+    const maxLifeMult = sc.maxLifeMultiplier ?? 1.45;
+    const origLife = this.slotBaseLife[slotIdx] > 0 ? this.slotBaseLife[slotIdx] : curLife;
+    const nextLife = Math.min(
+      origLife * maxLifeMult,
+      curLife + effectiveLife * lifeExtendFactor
+    );
+
+    if (nextLife > curLife + 0.001) {
+      this.lifeDataArray[p4 + 1] = nextLife;
+      const reclaimProgress = FIREWORK_CONFIG.SMOKE?.zeroPopping?.reclaimProgress ?? 0.88;
+      const currentBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
+      const newReclaimTime = birthTime + nextLife * reclaimProgress;
+      const rawBucket = Math.floor(newReclaimTime / EXPIRY_BUCKET_DT);
+      const bucketDelta = Math.max(
+        1,
+        Math.min(EXPIRY_BUCKET_COUNT - 1, rawBucket - currentBucket)
+      );
+      const newBucket = currentBucket + bucketDelta;
+      const oldBucket = this.slotExpiryBucket[slotIdx];
+
+      if (oldBucket !== newBucket && oldBucket > this.lastSweptBucket) {
+        const oldIdx = oldBucket & EXPIRY_BUCKET_MASK;
+        const newIdx = newBucket & EXPIRY_BUCKET_MASK;
+        if (this.expiryBuckets[oldIdx] > 0) this.expiryBuckets[oldIdx]--;
+        this.expiryBuckets[newIdx]++;
+        if (isLaunchCat) {
+          if (this.launchExpiryBuckets[oldIdx] > 0) this.launchExpiryBuckets[oldIdx]--;
+          this.launchExpiryBuckets[newIdx]++;
+        } else {
+          if (this.aerialExpiryBuckets[oldIdx] > 0) this.aerialExpiryBuckets[oldIdx]--;
+          this.aerialExpiryBuckets[newIdx]++;
+        }
+        this.slotExpiryBucket[slotIdx] = newBucket;
+      }
+
+      const newExpiry = birthTime + nextLife;
+      if (newExpiry > this.maxAliveExpiryTime) {
+        this.maxAliveExpiryTime = newExpiry;
+      }
+    }
+
+    this.slotMergeCount[slotIdx] = mergeCount + 1;
+    this.markGpuIndexDirty(slotIdx);
+    return true;
+  }
+
   sweepExpiryBuckets() {
     const currentBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
     if (currentBucket < this.lastSweptBucket) {
@@ -1160,9 +1339,38 @@ export class SmokeSystem {
       this.sweepExpiryBuckets();
 
       const isLaunchCat = category === 'launch';
-      const currentCategoryLive = isLaunchCat
-        ? this.liveLaunchGpuCount
-        : this.liveAerialGpuCount;
+      const pColorPre = options.color || DEFAULT_SMOKE_COLOR;
+      const baseScalePre = (options.scale ?? cfg.trailBaseScale) * this.density;
+      const baseOpacityPre = (options.opacity ?? cfg.trailOpacity) * this.density;
+
+      // Layer 2: O(1) Spawn-Time Spatial Hash Coalescence (merge into live nearby nucleus)
+      if (
+        this.spatialCoalescenceEnabled
+        && !options.disableCoalescence
+        && activeCap >= 64
+        && this.trySpatialMergeGpu(
+          origin,
+          category,
+          baseScalePre,
+          baseOpacityPre,
+          effectiveLife,
+          pColorPre,
+          options
+        )
+      ) {
+        return;
+      }
+
+      // Layer 1: Universal GPU Progressive Coalescence (satellites dissolve early to free slots)
+      const scCfg = cfg?.spatialCoalescence;
+      const gpuEffectiveLife = (
+        cfg?.coalescenceEnabled !== false
+        && options.isNucleus === false
+        && !options.disableCoalescence
+        && activeCap >= 64
+      )
+        ? (effectiveLife * (scCfg?.satelliteLifeRatio ?? 0.42))
+        : effectiveLife;
 
       // Enforce reserved launch floor so heavy aerial bursts never starve launch smoke
       const zp = cfg?.zeroPopping;
@@ -1286,7 +1494,7 @@ export class SmokeSystem {
       this.seedsArray[idx] = seed;
 
       this.lifeDataArray[p4] = this.currentTime;
-      this.lifeDataArray[p4 + 1] = effectiveLife;
+      this.lifeDataArray[p4 + 1] = gpuEffectiveLife;
       this.lifeDataArray[p4 + 2] = options.driftDelay ?? 0;
       this.lifeDataArray[p4 + 3] = seed;
 
@@ -1308,10 +1516,33 @@ export class SmokeSystem {
       this.isLaunchArray[idx] = isLaunchCat ? 1.0 : 0.0;
       this.priorityArray[idx] = newPriority;
       this.slotCategory[idx] = isLaunchCat ? 1 : 0;
+      this.slotMergeCount[idx] = 0;
+      this.slotBaseLife[idx] = gpuEffectiveLife;
+
+      // Register nucleus in O(1) Spatial Hash for future nearby merges
+      if (
+        isNucleusGpu
+        && this.spatialCoalescenceEnabled
+        && !options.disableCoalescence
+        && activeCap >= 64
+      ) {
+        const catId = isLaunchCat ? 1 : (options.isSmokeTrail ? 2 : 0);
+        const cellSize = isLaunchCat
+          ? (scCfg?.launchCellSize ?? 9.0)
+          : (options.isSmokeTrail ? (scCfg?.trailCellSize ?? 7.0) : (scCfg?.aerialCellSize ?? 15.0));
+        const cellKey = this.computeSpatialCellKey(
+          origin.x,
+          origin.y,
+          origin.z,
+          cellSize,
+          catId
+        );
+        this.spatialHash.set(cellKey, idx);
+      }
 
       // Register reclaim timestamp in O(1) occupancy rings
       const currentBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
-      const reclaimTime = this.currentTime + effectiveLife * reclaimProgress;
+      const reclaimTime = this.currentTime + gpuEffectiveLife * reclaimProgress;
       const rawBucket = Math.floor(reclaimTime / EXPIRY_BUCKET_DT);
       const bucketDelta = Math.max(
         1,
@@ -1330,7 +1561,7 @@ export class SmokeSystem {
       this.slotExpiryBucket[idx] = targetBucket;
       this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
 
-      const expiryTime = this.currentTime + effectiveLife;
+      const expiryTime = this.currentTime + gpuEffectiveLife;
       if (expiryTime > this.maxAliveExpiryTime) {
         this.maxAliveExpiryTime = expiryTime;
       }
@@ -1773,7 +2004,7 @@ export class SmokeSystem {
         Math.cos(tuftElev) * Math.sin(tuftAzimuth)
       ).normalize();
 
-      const tuftDist = burstSpreadRadius * (0.90 + Math.random() * 0.70);
+      const tuftDist = burstSpreadRadius * (0.82 + Math.random() * 0.42);
       _scratchPos.set(
         burstPos.x + _scratchDir.x * tuftDist * stretchX,
         burstPos.y + _scratchDir.y * tuftDist * stretchY,
@@ -1957,6 +2188,9 @@ export class SmokeSystem {
         this.launchExpiryBuckets.fill(0);
         this.aerialExpiryBuckets.fill(0);
         this.slotExpiryBucket.fill(-1);
+        this.slotMergeCount.fill(0);
+        this.slotBaseLife.fill(0);
+        this.spatialHash.clear();
         this.lastSweptBucket = Math.floor(this.currentTime / EXPIRY_BUCKET_DT);
         this.maxAliveExpiryTime = -Infinity;
         this.gpuDirtyMin = -1;
@@ -2328,6 +2562,15 @@ export class SmokeSystem {
     }
     if (this.slotCategory) {
       this.slotCategory.fill(0);
+    }
+    if (this.slotMergeCount) {
+      this.slotMergeCount.fill(0);
+    }
+    if (this.slotBaseLife) {
+      this.slotBaseLife.fill(0);
+    }
+    if (this.spatialHash) {
+      this.spatialHash.clear();
     }
     if (this.lifeDataArray) {
       this.lifeDataArray.fill(-999999.0);

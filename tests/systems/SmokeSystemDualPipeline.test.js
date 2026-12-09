@@ -332,7 +332,7 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
       hasBurstSmoke: true
     });
     const lightLoadPuffs = smokeSystem.liveGpuCount;
-    expect(lightLoadPuffs).toBeGreaterThan(10);
+    expect(lightLoadPuffs).toBeGreaterThanOrEqual(4);
 
     // Fill aerial partition to ~85% occupancy (383 / 450)
     smokeSystem.clear();
@@ -430,6 +430,92 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(mockShader.fragmentShader).toContain('varying float vLifeProgress;');
     expect(mockShader.fragmentShader).toContain('float erosionMask = smoothstep(');
     expect(mockShader.fragmentShader).toContain('erodeUv');
+  });
+
+  it('should coalesce nearby smoke puffs into a larger GPU nucleus via O(1) spatial hash without extra slots', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    // Spawn initial red nucleus puff at (10, 122, 10)
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(10, 122, 10),
+      new THREE.Vector3(0, 1, 0),
+      {
+        category: 'aerial',
+        isNucleus: true,
+        scale: 12.0,
+        opacity: 0.16,
+        life: 10.0,
+        color: new THREE.Color(1, 0, 0)
+      }
+    );
+    expect(smokeSystem.liveGpuCount).toBe(1);
+    const initialScale = smokeSystem.sizesArray[0];
+    const initialLife = smokeSystem.lifeDataArray[1];
+
+    // Spawn 2 nearby white puffs inside the same spatial cell (cellSize = 15 -> y in [120, 135))
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(12, 123, 11),
+      new THREE.Vector3(0, 1, 0),
+      {
+        category: 'aerial',
+        isNucleus: false,
+        scale: 12.0,
+        opacity: 0.16,
+        life: 10.0,
+        color: new THREE.Color(1, 1, 1)
+      }
+    );
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(11, 121, 9),
+      new THREE.Vector3(0, 1, 0),
+      {
+        category: 'aerial',
+        isNucleus: false,
+        scale: 12.0,
+        opacity: 0.16,
+        life: 10.0,
+        color: new THREE.Color(1, 1, 1)
+      }
+    );
+
+    // Still only 1 GPU slot used; scale, opacity, life grew and color blended toward white
+    expect(smokeSystem.liveGpuCount).toBe(1);
+    expect(smokeSystem.slotMergeCount[0]).toBe(2);
+    expect(smokeSystem.sizesArray[0]).toBeGreaterThan(initialScale);
+    expect(smokeSystem.sizesArray[0]).toBeLessThanOrEqual(
+      FIREWORK_CONFIG.SMOKE.spatialCoalescence.maxMergedScale
+    );
+    expect(smokeSystem.lifeDataArray[1]).toBeGreaterThan(initialLife);
+    expect(smokeSystem.colorsArray[1]).toBeGreaterThan(0); // Green channel blended from white
+  });
+
+  it('should shorten satellite puff lifetime on GPU for Universal Progressive Coalescence', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(0, 100, 0),
+      new THREE.Vector3(0, 1, 0),
+      {
+        category: 'aerial',
+        isNucleus: true,
+        life: 10.0
+      }
+    );
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(80, 100, 0),
+      new THREE.Vector3(0, 1, 0),
+      {
+        category: 'aerial',
+        isNucleus: false,
+        life: 10.0
+      }
+    );
+
+    const expectedRatio = FIREWORK_CONFIG.SMOKE.spatialCoalescence.satelliteLifeRatio;
+    expect(smokeSystem.lifeDataArray[0 * 4 + 1]).toBeCloseTo(10.0, 2);
+    expect(smokeSystem.lifeDataArray[1 * 4 + 1]).toBeCloseTo(10.0 * expectedRatio, 2);
   });
 
   it('should expose tiered multi-light limits in FIREWORK_CONFIG.SMOKE.qualityMaxLights', () => {

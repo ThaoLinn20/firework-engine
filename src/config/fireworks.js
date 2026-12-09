@@ -652,6 +652,22 @@ export const FIREWORK_CONFIG = {
     coalescenceEnabled: true,
     coalescenceNucleusRatio: 0.25,
     coalescenceExpansionBoost: 3.5,
+    // Cấu hình cộng dồn không gian O(1) trên GPU (Spawn-Time Spatial Hash Coalescence)
+    spatialCoalescence: {
+      enabled: true,
+      launchCellSize: 9.0,
+      aerialCellSize: 15.0,
+      trailCellSize: 7.0,
+      mergeWindowSec: 5.5,
+      maxMerges: 6,
+      volumeWeight: 0.65,
+      opacityWeight: 0.45,
+      maxMergedScale: 42.0,
+      maxMergedOpacity: 0.34,
+      lifeExtendFactor: 0.12,
+      maxLifeMultiplier: 1.45,
+      satelliteLifeRatio: 0.42
+    },
     // Số lượng nguồn sáng động chiếu rọi lên khói tối đa và theo phân cấp đồ họa
     maxLights: 4,
     qualityMaxLights: {
