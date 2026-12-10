@@ -1701,6 +1701,14 @@ export class FireworkSystem {
         terminalFlareDuration: undefined,
         terminalFlareIntensity: undefined,
         terminalFlareSizeMultiplier: undefined,
+        cascadeWave: undefined,
+        'cascade-wave': undefined,
+        cascade_wave: undefined,
+        cascadeDuration: undefined,
+        cascadeMode: undefined,
+        cascadeRings: undefined,
+        cascadeAngle: undefined,
+        cascadeDirection: undefined,
         ...pickSubShellEffectProps(stage)
       };
 
@@ -2871,6 +2879,206 @@ export class FireworkSystem {
     return BurstParticleFactory.createRandomBurstRotation();
   }
 
+  buildCascadeWaveContext(hasCascadeWave, preset) {
+    const rawDuration = preset?.cascadeDuration ?? preset?.cascadeWaveDuration;
+    const cascadeDuration = (rawDuration !== undefined && !isNaN(Number(rawDuration)))
+      ? Math.max(0.05, Number(rawDuration))
+      : (FIREWORK_CONFIG.CASCADE_WAVE?.defaultDuration ?? 0.60);
+    const cascadeMode = preset?.cascadeMode
+      || preset?.cascadeWaveMode
+      || preset?.cascadeDirection
+      || preset?.cascadeWaveDirection
+      || (FIREWORK_CONFIG.CASCADE_WAVE?.defaultMode ?? 'radial-outward');
+    const rawRingCount = preset?.cascadeRings
+      ?? preset?.ringCount
+      ?? FIREWORK_CONFIG.CASCADE_WAVE?.defaultRings
+      ?? 8;
+    const ringCount = Math.max(3, Math.min(24, Math.round(Number(rawRingCount) || 8)));
+
+    const waveVector = new THREE.Vector3(0, 1, 0);
+    const waveQuat = new THREE.Quaternion();
+    let isRandomShuffle = false;
+    let ringShuffleMap = null;
+
+    if (hasCascadeWave) {
+      if (
+        cascadeMode === 'random'
+        || cascadeMode === 'random-direction'
+        || cascadeMode === 'random_direction'
+        || cascadeMode === 'parallel-rings'
+        || cascadeMode === 'parallel_rings'
+        || cascadeMode === 'parallel-rings-top-down'
+        || cascadeMode === 'parallel_rings_top_down'
+      ) {
+        const randAngle = Math.random() * Math.PI * 2;
+        const randZ = (Math.random() - 0.5) * 0.4;
+        const planarFactor = Math.sqrt(Math.max(0, 1.0 - randZ * randZ));
+        waveVector.set(
+          -Math.sin(randAngle) * planarFactor,
+          Math.cos(randAngle) * planarFactor,
+          randZ
+        ).normalize();
+      } else if (
+        cascadeMode === 'bottom-up'
+        || cascadeMode === 'parallel-rings-bottom-up'
+        || cascadeMode === 'parallel_rings_bottom_up'
+      ) {
+        waveVector.set(0, -1, 0);
+      } else if (
+        cascadeMode === 'left-to-right'
+        || cascadeMode === 'horizontal-left-right'
+        || cascadeMode === 'horizontal_left_right'
+      ) {
+        waveVector.set(-1, 0, 0);
+      } else if (
+        cascadeMode === 'right-to-left'
+        || cascadeMode === 'horizontal-right-left'
+        || cascadeMode === 'horizontal_right_left'
+      ) {
+        waveVector.set(1, 0, 0);
+      } else if (cascadeMode === 'diagonal-down' || cascadeMode === 'diagonal_down') {
+        waveVector.set(-1, 1, 0).normalize();
+      } else if (cascadeMode === 'diagonal-up' || cascadeMode === 'diagonal_up') {
+        waveVector.set(-1, -1, 0).normalize();
+      } else if (
+        cascadeMode === 'custom-angle'
+        || cascadeMode === 'custom_angle'
+        || (preset?.cascadeAngle !== undefined && !isNaN(Number(preset.cascadeAngle)))
+        || (preset?.cascadeWaveAngle !== undefined && !isNaN(Number(preset.cascadeWaveAngle)))
+      ) {
+        const angleDeg = Number(preset?.cascadeAngle ?? preset?.cascadeWaveAngle) || 0;
+        const angleRad = (angleDeg * Math.PI) / 180.0;
+        waveVector.set(
+          -Math.sin(angleRad),
+          Math.cos(angleRad),
+          0
+        ).normalize();
+      } else if (
+        cascadeMode === 'random-shuffle'
+        || cascadeMode === 'random_shuffle'
+        || cascadeMode === 'random-rings'
+      ) {
+        isRandomShuffle = true;
+        const indices = Array.from({ length: ringCount }, (_, idx) => idx);
+        for (let k = indices.length - 1; k > 0; k--) {
+          const j = Math.floor(Math.random() * (k + 1));
+          const tmp = indices[k];
+          indices[k] = indices[j];
+          indices[j] = tmp;
+        }
+        ringShuffleMap = indices;
+      }
+
+      if (Math.abs(waveVector.y - 1.0) > 0.0001) {
+        if (Math.abs(waveVector.y + 1.0) < 0.0001) {
+          waveQuat.setFromAxisAngle(_waveScratchAxisZ, Math.PI);
+        } else {
+          waveQuat.setFromUnitVectors(_waveScratchUp, waveVector);
+        }
+      }
+    }
+
+    return {
+      hasCascadeWave: Boolean(hasCascadeWave),
+      cascadeDuration,
+      cascadeMode,
+      ringCount,
+      waveVector,
+      waveQuat,
+      isRandomShuffle,
+      ringShuffleMap
+    };
+  }
+
+  computeCascadeWaveDelay(ctx, params) {
+    if (!ctx || !ctx.hasCascadeWave || !params || params.totalCount <= 1) {
+      return 0.0;
+    }
+
+    const {
+      cascadeDuration,
+      cascadeMode,
+      ringCount,
+      waveVector,
+      isRandomShuffle,
+      ringShuffleMap
+    } = ctx;
+    const { direction, localDir, rawDir, index, totalCount, speedNorm = 0.5 } = params;
+
+    let particlePhase = 0;
+    if (
+      cascadeMode === 'parallel-rings-equator-out'
+      || cascadeMode === 'parallel_rings_equator_out'
+    ) {
+      if (rawDir?.ringIndex !== undefined && rawDir?.ringIndex !== null) {
+        const actualRingCount = rawDir?.ringCount ?? ringCount;
+        const mid = (actualRingCount - 1) / 2.0;
+        particlePhase = Math.abs(rawDir.ringIndex - mid) / Math.max(0.5, mid);
+      } else {
+        const normDist = Math.abs(direction.dot(waveVector));
+        const ringIndex = Math.min(ringCount - 1, Math.floor(normDist * ringCount));
+        particlePhase = ringIndex / Math.max(1, ringCount - 1);
+      }
+    } else if (isRandomShuffle && ringShuffleMap) {
+      if (rawDir?.ringIndex !== undefined && rawDir?.ringIndex !== null) {
+        const shuffledRank = ringShuffleMap[rawDir.ringIndex % ringShuffleMap.length];
+        particlePhase = shuffledRank / Math.max(1, ringShuffleMap.length - 1);
+      } else {
+        const proj = direction.dot(waveVector);
+        const normH = Math.max(0, Math.min(1, (1.0 - proj) * 0.5));
+        const ringIndex = Math.min(ringCount - 1, Math.floor(normH * ringCount));
+        const shuffledRank = ringShuffleMap[ringIndex % ringShuffleMap.length];
+        particlePhase = shuffledRank / Math.max(1, ringShuffleMap.length - 1);
+      }
+    } else if (
+      cascadeMode === 'random'
+      || cascadeMode === 'random-direction'
+      || cascadeMode === 'random_direction'
+      || cascadeMode === 'custom-angle'
+      || cascadeMode === 'custom_angle'
+      || cascadeMode === 'left-to-right'
+      || cascadeMode === 'right-to-left'
+      || cascadeMode === 'diagonal-down'
+      || cascadeMode === 'diagonal-up'
+      || cascadeMode === 'parallel-rings'
+      || cascadeMode === 'parallel_rings'
+      || cascadeMode === 'parallel-rings-top-down'
+      || cascadeMode === 'parallel_rings_top_down'
+      || cascadeMode === 'parallel-rings-bottom-up'
+      || cascadeMode === 'parallel_rings_bottom_up'
+      || cascadeMode === 'top-down'
+      || cascadeMode === 'top_down'
+      || cascadeMode === 'bottom-up'
+      || cascadeMode === 'bottom_up'
+    ) {
+      if (rawDir?.ringIndex !== undefined && rawDir?.ringIndex !== null) {
+        const actualRingCount = rawDir?.ringCount ?? ringCount;
+        particlePhase = rawDir.ringIndex / Math.max(1, actualRingCount - 1);
+      } else {
+        const proj = direction.dot(waveVector);
+        const normH = Math.max(0, Math.min(1, (1.0 - proj) * 0.5));
+        const ringIndex = Math.min(ringCount - 1, Math.floor(normH * ringCount));
+        particlePhase = ringIndex / Math.max(1, ringCount - 1);
+      }
+    } else if (cascadeMode === 'clockwise' || cascadeMode === 'clockwise_sweep') {
+      const sweepDir = localDir || direction;
+      const theta = Math.atan2(sweepDir.z, sweepDir.x);
+      particlePhase = (theta + Math.PI) / (Math.PI * 2.0);
+    } else if (cascadeMode === 'counter-clockwise' || cascadeMode === 'counter_clockwise_sweep') {
+      const sweepDir = localDir || direction;
+      const theta = Math.atan2(sweepDir.z, sweepDir.x);
+      particlePhase = 1.0 - (theta + Math.PI) / (Math.PI * 2.0);
+    } else if (cascadeMode === 'sequential' || cascadeMode === 'index') {
+      particlePhase = index / Math.max(1, totalCount - 1);
+    } else if (cascadeMode === 'radial-inward' || cascadeMode === 'radial_inward') {
+      particlePhase = Math.max(0, Math.min(1, 1.0 - speedNorm));
+    } else {
+      particlePhase = index / Math.max(1, totalCount - 1);
+    }
+
+    return Math.max(0, Math.min(1, particlePhase)) * cascadeDuration;
+  }
+
   spawnSecondBurst(p, activeParticles) {
     if (!p || !p.secondBurstConfig) return;
     const cfg = p.secondBurstConfig;
@@ -2930,6 +3138,7 @@ export class FireworkSystem {
       isErraticDartShell,
       hasBurstSmoke: isBurstSmokeActive,
       hasSmokeTrail: isSmokeTrailActive,
+      hasCascadeWave: isChildCascadeWave,
       isGhostEffect,
       isCCEffect,
       isLongBurn: isContourLongBurn,
@@ -2941,6 +3150,8 @@ export class FireworkSystem {
       effects: childEffects,
       dynamicsType: childDynamics
     });
+
+    const childCascadeCtx = this.buildCascadeWaveContext(isChildCascadeWave, cfg);
 
     const childLifeMul = (cfg?.starLifeMultiplier !== undefined && !isNaN(Number(cfg.starLifeMultiplier)))
       ? Math.max(0.01, Number(cfg.starLifeMultiplier))
@@ -3007,7 +3218,19 @@ export class FireworkSystem {
         childParticleCount,
         cfg
       );
-      const dir = rawDir.applyQuaternion(burstRotation).normalize();
+      const localDir = rawDir.clone();
+      const dir = rawDir.clone().applyQuaternion(burstRotation).normalize();
+      const childPhaseDelay = this.computeCascadeWaveDelay(
+        childCascadeCtx,
+        {
+          direction: dir,
+          localDir,
+          rawDir,
+          index: k,
+          totalCount: childParticleCount,
+          speedNorm: 0.5
+        }
+      );
       const speedVariance = (isInstantBurst ? 0.95 : 0.85) + Math.random() * 0.3;
       const contourApexSpeedMul = isContourApexHang
         ? (FIREWORK_CONFIG.BURST?.apexSpeedMultiplier ?? 3.0)
@@ -3038,6 +3261,10 @@ export class FireworkSystem {
         ? new THREE.Color(cfg.tadpoleColor).multiplyScalar(brightnessIntensity)
         : childColor;
 
+      const baseChildMaxLife = isContourLongBurn
+        ? childLife * (FIREWORK_CONFIG.BURST?.longBurnMultiplier ?? 2.2)
+        : childLife * childLifeMul * (isContourApexHang ? 1.35 : 1.0);
+
       const particle = BurstParticleFactory.createParticle({
         position: originPos,
         velocity: vel,
@@ -3045,12 +3272,12 @@ export class FireworkSystem {
         baseColor: effectiveChildColor,
         color2: childColor2,
         age: 0,
-        maxLife: isContourLongBurn
-          ? childLife * (FIREWORK_CONFIG.BURST?.longBurnMultiplier ?? 2.2)
-          : childLife * childLifeMul * (isContourApexHang ? 1.35 : 1.0),
+        maxLife: baseChildMaxLife + childPhaseDelay,
         isLongBurn: isContourLongBurn || childLifeMul >= 1.5,
         isApexHang: isContourApexHang,
         isSlowBurst: isContourSlowBurst,
+        hasCascadeWave: isChildCascadeWave,
+        phaseDelay: childPhaseDelay,
         effectType: isGhostEffect ? 'ghost' : (isCCEffect ? 'crysanthemum-cc' : childDynamics),
         crackle: childEffects.includes('crackle') || Boolean(cfg.crackle),
         phase: (childEffectState.phase && childEffectState.phase[k] !== undefined)

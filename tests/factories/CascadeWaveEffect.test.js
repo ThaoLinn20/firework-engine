@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import {
+  pickSubShellEffectProps,
+  resolveSecondBurstConfig
+} from '../../src/factories/FireworkCompositionHelper.js';
 import { BurstParticleFactory } from '../../src/factories/BurstParticleFactory.js';
 import { BurstEffectProcessor } from '../../src/factories/BurstEffectProcessor.js';
 import { FireworkSystem } from '../../src/systems/FireworkSystem.js';
@@ -384,5 +388,127 @@ describe('Cascade Wave Spatial-Temporal Sequence Modifier', () => {
 
       fireworkSystem.destroy();
     }
+  });
+
+  it('should preserve canonical Cascade Wave scalar properties in pickSubShellEffectProps and resolveSecondBurstConfig', () => {
+    const rawChild = {
+      cascadeWave: true,
+      'cascade-wave': true,
+      cascadeDuration: 2.4,
+      cascadeMode: 'clockwise',
+      cascadeRings: 11,
+      cascadeAngle: 60
+    };
+    const picked = pickSubShellEffectProps(rawChild);
+    expect(picked.cascadeDuration).toBe(2.4);
+    expect(picked.cascadeMode).toBe('clockwise');
+    expect(picked.cascadeRings).toBe(11);
+    expect(picked.cascadeAngle).toBe(60);
+
+    const resolved = resolveSecondBurstConfig({
+      secondBurst: {
+        enabled: true,
+        childShells: [rawChild]
+      }
+    });
+    expect(resolved.childShells[0].cascadeDuration).toBe(2.4);
+    expect(resolved.childShells[0].cascadeMode).toBe('clockwise');
+    expect(resolved.childShells[0].cascadeRings).toBe(11);
+    expect(resolved.childShells[0].cascadeAngle).toBe(60);
+  });
+
+  it('should apply per-stage Cascade Wave parameters in Multi-Nested without leaking parent cascade config', () => {
+    const scene = new THREE.Scene();
+    const fireworkSystem = new FireworkSystem(scene);
+    const pos = new THREE.Vector3(0, 120, 0);
+    const baseColor = new THREE.Color(0xffd700);
+
+    fireworkSystem.triggerMultiNestedBurst(
+      pos,
+      baseColor,
+      {
+        multiNested: true,
+        cascadeWave: true,
+        cascadeDuration: 0.4,
+        stages: [
+          {
+            delay: 0,
+            shapeType: 'ring',
+            dynamicsType: 'standard',
+            color: '#00ffff',
+            scale: 1.0,
+            effects: ['cascade-wave'],
+            cascadeWave: true,
+            cascadeDuration: 2.5,
+            cascadeMode: 'clockwise'
+          },
+          {
+            delay: 0,
+            shapeType: 'sphere',
+            dynamicsType: 'standard',
+            color: '#ff3366',
+            scale: 0.8,
+            effects: ['strobe']
+          }
+        ]
+      },
+      'multi-cascade-test'
+    );
+
+    const stage0Particles = fireworkSystem.burstParticles.filter(
+      (p) => p.shellId === 'multi-cascade-test-stage-0'
+    );
+    const stage1Particles = fireworkSystem.burstParticles.filter(
+      (p) => p.shellId === 'multi-cascade-test-stage-1'
+    );
+
+    expect(stage0Particles.length).toBeGreaterThan(10);
+    expect(stage0Particles.every((p) => p.hasCascadeWave)).toBe(true);
+    const maxStage0Delay = Math.max(...stage0Particles.map((p) => p.phaseDelay));
+    expect(maxStage0Delay).toBeGreaterThan(2.0);
+    expect(maxStage0Delay).toBeLessThanOrEqual(2.55);
+
+    // Stage 1 has cascade disabled -> must NOT inherit parent cascadeWave
+    expect(stage1Particles.length).toBeGreaterThan(10);
+    expect(stage1Particles.every((p) => !p.hasCascadeWave && p.phaseDelay === 0)).toBe(true);
+
+    fireworkSystem.destroy();
+  });
+
+  it('should apply Cascade Wave phase delays on Second Burst child shells', () => {
+    const scene = new THREE.Scene();
+    const fireworkSystem = new FireworkSystem(scene);
+    const activeParticles = [];
+
+    const parentParticle = {
+      position: new THREE.Vector3(0, 140, 0),
+      velocity: new THREE.Vector3(5, 10, 0),
+      shellId: 'sb-cascade-test',
+      renderSize: 26,
+      heightProfile: null,
+      preset: {},
+      secondBurstConfig: {
+        shapeType: 'ring',
+        dynamicsType: 'standard',
+        color: '#00ffaa',
+        scale: 0.6,
+        effects: ['cascade-wave'],
+        cascadeWave: true,
+        cascadeDuration: 1.8,
+        cascadeMode: 'clockwise',
+        cascadeRings: 6
+      }
+    };
+
+    fireworkSystem.spawnSecondBurst(parentParticle, activeParticles);
+
+    expect(activeParticles.length).toBeGreaterThan(8);
+    expect(activeParticles.every((p) => p.hasCascadeWave)).toBe(true);
+    const delays = activeParticles.map((p) => p.phaseDelay);
+    const spread = Math.max(...delays) - Math.min(...delays);
+    expect(spread).toBeGreaterThan(1.3);
+    expect(Math.max(...delays)).toBeLessThanOrEqual(1.85);
+
+    fireworkSystem.destroy();
   });
 });
