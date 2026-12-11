@@ -184,6 +184,7 @@ export class TrailSystem {
           uniform float uGpuSim;
           varying vec4 vGpuTrailColor;
           varying float vGpuIsDead;
+          varying float vPointSize;
         ` + shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
@@ -273,6 +274,7 @@ export class TrailSystem {
           } else {
             gl_PointSize = size;
           }
+          vPointSize = gl_PointSize;
           `
         );
       }
@@ -282,6 +284,7 @@ export class TrailSystem {
           uniform float uEdgeSoftness;
           uniform float uGpuSim;
           varying vec4 vGpuTrailColor;
+          varying float vPointSize;
         ` + shader.fragmentShader.replace(
           '#include <color_fragment>',
           `
@@ -290,6 +293,7 @@ export class TrailSystem {
           vec2 coord = gl_PointCoord - vec2(0.5);
           float dist = length(coord) * 2.0;
           if (dist > uEdgeSoftness) discard;
+          float softness = max(0.05, uEdgeSoftness);
 
           vec3 baseRgb = (uGpuSim > 0.5) ? vGpuTrailColor.rgb : diffuseColor.rgb;
           float baseAlpha = (uGpuSim > 0.5) ? vGpuTrailColor.a : diffuseColor.a;
@@ -303,27 +307,20 @@ export class TrailSystem {
           float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));
           float edgeDamp = mix(1.0, 0.70, whiteness);
 
-          vec4 stop0 = vec4(1.0, 1.0, 1.0, 1.0);
-          vec4 stop1 = vec4(baseRgb, 0.3 * edgeDamp);
-          vec4 stop2 = vec4(baseRgb, 0.13 * edgeDamp);
-          vec4 stop3 = vec4(baseRgb, 0.0);
+          // Size-Aware Two-Component Optical PSF for trail sparks
+          float sizeFactor = smoothstep(6.0, 32.0, vPointSize);
+          float coreSigma = mix(0.20, 0.085, sizeFactor);
+          float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
+
+          float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
+          float haloPower = mix(2.2, 4.0, sizeFactor);
+          float haloWeight = mix(0.28, 0.14, sizeFactor) * edgeDamp;
+          float halo = pow(radial, haloPower) * haloWeight;
+
+          float alpha = clamp(core + halo, 0.0, 1.0);
+          vec3 finalRgb = mix(baseRgb, vec3(1.0), smoothstep(0.45, 0.90, core));
           
-          float outerStart = min(0.32, uEdgeSoftness * 0.45);
-          vec4 gradientColor;
-          if (dist < 0.024) {
-              gradientColor = stop0;
-          } else if (dist < min(0.125, outerStart)) {
-              float t = (dist - 0.024) / max(0.001, min(0.125, outerStart) - 0.024);
-              gradientColor = mix(stop0, stop1, t);
-          } else if (dist < outerStart) {
-              float t = (dist - min(0.125, outerStart)) / max(0.001, outerStart - min(0.125, outerStart));
-              gradientColor = mix(stop1, stop2, t);
-          } else {
-              float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);
-              gradientColor = mix(stop2, stop3, t);
-          }
-          
-          diffuseColor = vec4(gradientColor.rgb, gradientColor.a * baseAlpha);
+          diffuseColor = vec4(finalRgb, alpha * baseAlpha);
           `
         );
       }

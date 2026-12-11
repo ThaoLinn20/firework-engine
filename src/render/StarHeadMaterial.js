@@ -51,6 +51,7 @@ export function createStarHeadMaterial(options = {}) {
         attribute float aSize;
         attribute float aOpacity;
         varying float vOpacity;
+        varying float vPointSize;
       ` + shader.vertexShader.replace(
         '#include <common>',
         `
@@ -60,7 +61,18 @@ export function createStarHeadMaterial(options = {}) {
         'gl_PointSize = size;',
         `
         gl_PointSize = aSize;
+        vPointSize = aSize;
         vOpacity = aOpacity;
+        `
+      );
+    } else {
+      shader.vertexShader = `
+        varying float vPointSize;
+      ` + shader.vertexShader.replace(
+        'gl_PointSize = size;',
+        `
+        gl_PointSize = size;
+        vPointSize = gl_PointSize;
         `
       );
     }
@@ -70,6 +82,7 @@ export function createStarHeadMaterial(options = {}) {
 
     shader.fragmentShader = `
       uniform float uEdgeSoftness;
+      varying float vPointSize;
       ${opacityVaryingDecl}
     ` + shader.fragmentShader.replace(
       '#include <color_fragment>',
@@ -79,6 +92,7 @@ export function createStarHeadMaterial(options = {}) {
       vec2 coord = gl_PointCoord - vec2(0.5);
       float dist = length(coord) * 2.0;
       if (dist > uEdgeSoftness) discard;
+      float softness = max(0.05, uEdgeSoftness);
 
       // Whiteness-Adaptive Optical Falloff:
       // Preserves 100% of warm colored halo for chromatic stars,
@@ -90,27 +104,22 @@ export function createStarHeadMaterial(options = {}) {
       float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));
       float edgeDamp = mix(1.0, 0.70, whiteness);
 
-      vec4 stop0 = vec4(1.0, 1.0, 1.0, 1.0);
-      vec4 stop1 = vec4(diffuseColor.rgb, 0.34 * edgeDamp);
-      vec4 stop2 = vec4(diffuseColor.rgb, 0.16 * edgeDamp);
-      vec4 stop3 = vec4(diffuseColor.rgb, 0.0);
+      // Size-Aware Two-Component Optical PSF (Tight Gaussian Core + Steep Power-Law Halo):
+      // Small particles (< 6px) keep a soft anti-aliased profile; large particles tighten
+      // their incandescent core and steepen outer falloff to eliminate blurry bokeh discs.
+      float sizeFactor = smoothstep(6.0, 32.0, vPointSize);
+      float coreSigma = mix(0.20, 0.085, sizeFactor);
+      float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
 
-      float outerStart = min(0.32, uEdgeSoftness * 0.45);
-      vec4 gradientColor;
-      if (dist < 0.024) {
-          gradientColor = stop0;
-      } else if (dist < min(0.125, outerStart)) {
-          float t = (dist - 0.024) / max(0.001, min(0.125, outerStart) - 0.024);
-          gradientColor = mix(stop0, stop1, t);
-      } else if (dist < outerStart) {
-          float t = (dist - min(0.125, outerStart)) / max(0.001, outerStart - min(0.125, outerStart));
-          gradientColor = mix(stop1, stop2, t);
-      } else {
-          float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);
-          gradientColor = mix(stop2, stop3, t);
-      }
+      float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
+      float haloPower = mix(2.2, 4.0, sizeFactor);
+      float haloWeight = mix(0.32, 0.16, sizeFactor) * edgeDamp;
+      float halo = pow(radial, haloPower) * haloWeight;
 
-      diffuseColor = vec4(gradientColor.rgb, gradientColor.a * diffuseColor.a${opacityFactor});
+      float alpha = clamp(core + halo, 0.0, 1.0);
+      vec3 finalRgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.45, 0.90, core));
+
+      diffuseColor = vec4(finalRgb, alpha * diffuseColor.a${opacityFactor});
       `
     );
   };

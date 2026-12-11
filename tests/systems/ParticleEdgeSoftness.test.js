@@ -51,13 +51,21 @@ describe('Particle Edge Softness Shader Uniform and System Integration', () => {
 
     expect(mockShader.uniforms.uEdgeSoftness).toBeDefined();
     expect(mockShader.uniforms.uEdgeSoftness.value).toBe(0.75);
+    expect(mockShader.vertexShader).toContain('varying float vPointSize;');
+    expect(mockShader.vertexShader).toContain('vPointSize = aSize;');
     expect(mockShader.fragmentShader).toContain('uniform float uEdgeSoftness;');
     expect(mockShader.fragmentShader).toContain('if (dist > uEdgeSoftness) discard;');
+    expect(mockShader.fragmentShader).toContain('varying float vPointSize;');
+    expect(mockShader.fragmentShader).toContain('smoothstep(6.0, 32.0, vPointSize)');
   });
 
   it('should inject uEdgeSoftness uniform and shader logic during onBeforeCompile in TrailSystem', () => {
     const mockShader = {
       uniforms: {},
+      vertexShader: `
+        #include <begin_vertex>
+        gl_PointSize = size;
+      `,
       fragmentShader: `
         #include <color_fragment>
       `
@@ -67,7 +75,10 @@ describe('Particle Edge Softness Shader Uniform and System Integration', () => {
 
     expect(mockShader.uniforms.uEdgeSoftness).toBeDefined();
     expect(mockShader.uniforms.uEdgeSoftness.value).toBe(0.75);
+    expect(mockShader.vertexShader).toContain('varying float vPointSize;');
+    expect(mockShader.vertexShader).toContain('vPointSize = gl_PointSize;');
     expect(mockShader.fragmentShader).toContain('uniform float uEdgeSoftness;');
     expect(mockShader.fragmentShader).toContain('if (dist > uEdgeSoftness) discard;');
+    expect(mockShader.fragmentShader).toContain('smoothstep(6.0, 32.0, vPointSize)');
   });
 });
