@@ -94,16 +94,6 @@ export function createStarHeadMaterial(options = {}) {
       if (dist > uEdgeSoftness) discard;
       float softness = max(0.05, uEdgeSoftness);
 
-      // Whiteness-Adaptive Optical Falloff:
-      // Preserves 100% of warm colored halo for chromatic stars,
-      // while cleanly suppressing the chalky grey circular fringe on pure white stars.
-      float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-      float maxC = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
-      float minC = min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b);
-      float sat = maxC > 0.001 ? (maxC - minC) / maxC : 0.0;
-      float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));
-      float edgeDamp = mix(1.0, 0.70, whiteness);
-
       // Size-Aware Two-Component Optical PSF (Tight Gaussian Core + Steep Power-Law Halo):
       // Small particles (< 6px) keep a soft anti-aliased profile; large particles tighten
       // their incandescent core and steepen outer falloff to eliminate blurry bokeh discs.
@@ -113,7 +103,7 @@ export function createStarHeadMaterial(options = {}) {
 
       float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
       float haloPower = mix(2.2, 4.0, sizeFactor);
-      float haloWeight = mix(0.32, 0.16, sizeFactor) * edgeDamp;
+      float haloWeight = mix(0.32, 0.16, sizeFactor);
       float halo = pow(radial, haloPower) * haloWeight;
 
       float alpha = clamp(core + halo, 0.0, 1.0);
