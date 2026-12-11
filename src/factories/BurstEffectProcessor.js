@@ -1018,21 +1018,10 @@ export class BurstEffectProcessor {
             const decayProgress = (lifeRatio - ignitionEnd) / (flashEnd - ignitionEnd);
             flashT = 1.0 - decayProgress;
           }
-          r = THREE.MathUtils.lerp(
-            r,
-            Math.max(r, 1.65),
-            flashT
-          );
-          g = THREE.MathUtils.lerp(
-            g,
-            Math.max(g, 1.55),
-            flashT
-          );
-          b = THREE.MathUtils.lerp(
-            b,
-            Math.max(b, 1.35),
-            flashT
-          );
+          const flashBoost = 1.0 + flashT * 0.35;
+          r = r * flashBoost;
+          g = g * flashBoost;
+          b = b * flashBoost;
         } else if (lifeRatio >= attenuationStart && lifeRatio < coolingStart) {
           // Giai đoạn bắt đầu đạt đỉnh nở và rơi xuống (Apex to Fall Transition):
           // Ánh sáng phát ra từ từ dịu bớt khi động năng bung giảm và trọng lực bắt đầu kéo hạt rơi
@@ -1086,9 +1075,10 @@ export class BurstEffectProcessor {
     // Khi hạt chịu biến thiên vận tốc đột ngột, lõi hạt nóng sáng rực rỡ (incandescent core boost)
     if (particle.frictionHeat && particle.frictionHeat > 0.02) {
       const heat = Math.min(1.0, particle.frictionHeat);
-      r = THREE.MathUtils.lerp(r, Math.max(r, 2.2), heat * 0.75);
-      g = THREE.MathUtils.lerp(g, Math.max(g, 2.1), heat * 0.75);
-      b = THREE.MathUtils.lerp(b, Math.max(b, 1.8), heat * 0.75);
+      const heatBoost = 1.0 + heat * 0.45;
+      r *= heatBoost;
+      g *= heatBoost;
+      b *= heatBoost;
     }
 
     // Giai đoạn tối màu (Dark Phase): Triệt tiêu toàn bộ phát xạ quang học trong cửa sổ hiệu ứng

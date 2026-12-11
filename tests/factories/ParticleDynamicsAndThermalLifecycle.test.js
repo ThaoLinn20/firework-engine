@@ -344,11 +344,10 @@ describe('Particle Dynamics and Thermal Lifecycle', () => {
 
     expect(particle.frictionHeat).toBeGreaterThan(0.05);
 
-    // Verify resolveParticleColor boosts core brightness when frictionHeat is present
+    // Verify resolveParticleColor boosts chromatic brightness when frictionHeat is present without bleaching to white
     const boostedColor = BurstEffectProcessor.resolveParticleColor(particle, 0.35);
-    expect(boostedColor.r).toBeGreaterThan(0.5); // Core whitening
-    expect(boostedColor.g).toBeGreaterThan(0.8);
-    expect(boostedColor.b).toBeGreaterThan(1.2);
+    expect(boostedColor.r).toBeLessThan(0.1);
+    expect(boostedColor.b).toBeGreaterThan(particle.baseColor.b);
   });
 
   it('should apply wind coupling to standard burst particles only in late phase after phaseApexEnd', () => {
