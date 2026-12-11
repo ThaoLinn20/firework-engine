@@ -8825,24 +8825,29 @@ function q(t = {}) {
       if (dist > uEdgeSoftness) discard;
       float softness = max(0.05, uEdgeSoftness);
 
-      // Size-Aware Two-Component Optical PSF calibrated to real-world star radial profiles:
-      // - Blazing white-hot pinpoint core (decays ~1.6x faster than colored body, with HDR punch)
-      // - Saturated chromatic Gaussian body + steep power-law halo (zero blurry bokeh rim)
+      // Size-Aware Two-Component HDR Optical PSF (toneMapped: false pipeline):
+      // - Tight incandescent white pinpoint core (~2.1x HDR) that lets UnrealBloom create natural lens glow
+      // - Saturated chromatic body (~1.35x HDR) with headroom guard so already-HDR flares never double-boost
+      // - Lean power-law halo so dense AdditiveBlending bursts stay razor-sharp without bokeh discs
       float sizeFactor = smoothstep(6.0, 32.0, vPointSize);
-      float coreSigma = mix(0.22, 0.115, sizeFactor);
+      float coreSigma = mix(0.20, 0.105, sizeFactor);
       float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
 
-      float whiteSigma = coreSigma * 0.62;
+      float whiteSigma = coreSigma * 0.56;
       float hotPinpoint = exp(-(dist * dist) / (2.0 * whiteSigma * whiteSigma));
       float whiteMix = clamp(hotPinpoint * 0.92, 0.0, 0.92);
 
       float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
-      float haloPower = mix(1.9, 3.0, sizeFactor);
-      float haloWeight = mix(0.45, 0.30, sizeFactor);
+      float haloPower = mix(2.2, 3.6, sizeFactor);
+      float haloWeight = mix(0.28, 0.15, sizeFactor);
       float halo = pow(radial, haloPower) * haloWeight;
 
       float alpha = clamp(core + halo, 0.0, 1.0);
-      vec3 finalRgb = mix(diffuseColor.rgb, vec3(1.0), whiteMix) * (1.0 + 0.55 * hotPinpoint);
+      float vPeak = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
+      float sdrHeadroom = 1.0 - smoothstep(1.1, 2.5, vPeak);
+      float bodyBoost = 1.0 + 0.35 * sdrHeadroom;
+      float coreBoost = 1.0 + (1.10 * sdrHeadroom + 0.35 * (1.0 - sdrHeadroom)) * hotPinpoint;
+      vec3 finalRgb = mix(diffuseColor.rgb * bodyBoost, vec3(1.0) * max(1.0, vPeak), whiteMix) * coreBoost;
 
       diffuseColor = vec4(finalRgb, alpha * diffuseColor.a${n});
       `);
@@ -9274,6 +9279,7 @@ var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(),
 		}, this.instancedShellRenderer = new Se(t), this.allocatedMaxBurstParticles = 1e5, this.maxBurstParticles = 6e3, this.graphicsQualityMultiplier = 1, this.burstParticles = [], this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles), this.globalBurstGeometry = new e.BufferGeometry(), this.globalBurstGeometry.setAttribute("position", new e.BufferAttribute(this.burstPositionsArray, 3)), this.globalBurstGeometry.setAttribute("color", new e.BufferAttribute(this.burstColorsArray, 3)), this.globalBurstGeometry.setAttribute("aSize", new e.BufferAttribute(this.burstSizesArray, 1)), this.globalBurstGeometry.setAttribute("aOpacity", new e.BufferAttribute(this.burstOpacitiesArray, 1));
 		let a = q({
 			edgeSoftness: d.post?.particleEdgeSoftness ?? .75,
+			toneMapped: !1,
 			usePerParticleAttributes: !0
 		});
 		this.burstUniforms = a.uniforms, this.globalBurstMaterial = a.material, this.globalBurstPoints = new e.Points(this.globalBurstGeometry, this.globalBurstMaterial), this.globalBurstPoints.frustumCulled = !1, this.globalBurstPoints.layers.enable(1), this.scene.add(this.globalBurstPoints), this.burstLinePositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 2 * 3), this.burstLineColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 2 * 3), this.burstLinesGeometry = new e.BufferGeometry(), this.burstLinesPositionsAttr = new e.BufferAttribute(this.burstLinePositionsArray, 3), this.burstLinesColorsAttr = new e.BufferAttribute(this.burstLineColorsArray, 3), this.burstLinesGeometry.setAttribute("position", this.burstLinesPositionsAttr), this.burstLinesGeometry.setAttribute("color", this.burstLinesColorsAttr), this.burstLinesGeometry.setDrawRange(0, 0), this.burstLinesMaterial = new e.LineBasicMaterial({

@@ -162,6 +162,7 @@ export class FireworkSystem {
 
     const starHead = createStarHeadMaterial({
       edgeSoftness: renderingConfig.post?.particleEdgeSoftness ?? 0.75,
+      toneMapped: false,
       usePerParticleAttributes: true
     });
     this.burstUniforms = starHead.uniforms;
