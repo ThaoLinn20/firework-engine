@@ -102,12 +102,13 @@ export function createStarHeadMaterial(options = {}) {
       float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
 
       float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
-      float haloPower = mix(2.2, 4.0, sizeFactor);
-      float haloWeight = mix(0.32, 0.16, sizeFactor);
+      float haloPower = mix(2.0, 3.2, sizeFactor);
+      float haloWeight = mix(0.42, 0.26, sizeFactor);
       float halo = pow(radial, haloPower) * haloWeight;
 
       float alpha = clamp(core + halo, 0.0, 1.0);
-      vec3 finalRgb = mix(diffuseColor.rgb, vec3(1.0), smoothstep(0.45, 0.90, core));
+      float whiteCore = smoothstep(0.84, 0.99, core) * mix(0.45, 0.78, sizeFactor);
+      vec3 finalRgb = mix(diffuseColor.rgb, vec3(1.0), whiteCore);
 
       diffuseColor = vec4(finalRgb, alpha * diffuseColor.a${opacityFactor});
       `

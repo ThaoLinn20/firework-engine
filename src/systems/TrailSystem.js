@@ -305,12 +305,13 @@ export class TrailSystem {
           float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
 
           float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
-          float haloPower = mix(2.2, 4.0, sizeFactor);
-          float haloWeight = mix(0.28, 0.14, sizeFactor);
+          float haloPower = mix(2.0, 3.2, sizeFactor);
+          float haloWeight = mix(0.36, 0.22, sizeFactor);
           float halo = pow(radial, haloPower) * haloWeight;
 
           float alpha = clamp(core + halo, 0.0, 1.0);
-          vec3 finalRgb = mix(baseRgb, vec3(1.0), smoothstep(0.45, 0.90, core));
+          float whiteCore = smoothstep(0.88, 1.0, core) * 0.22;
+          vec3 finalRgb = mix(baseRgb, vec3(1.0), whiteCore);
           
           diffuseColor = vec4(finalRgb, alpha * baseAlpha);
           `
