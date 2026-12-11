@@ -299,19 +299,21 @@ export class TrailSystem {
           float baseAlpha = (uGpuSim > 0.5) ? vGpuTrailColor.a : diffuseColor.a;
           if (baseAlpha <= 0.001) discard;
 
-          // Size-Aware Two-Component Optical PSF for trail sparks
+          // Size-Aware Two-Component Optical PSF for trail sparks (rich color + crisp bright tip)
           float sizeFactor = smoothstep(6.0, 32.0, vPointSize);
-          float coreSigma = mix(0.20, 0.085, sizeFactor);
+          float coreSigma = mix(0.21, 0.105, sizeFactor);
           float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
+
+          float whiteSigma = coreSigma * 0.55;
+          float hotPinpoint = exp(-(dist * dist) / (2.0 * whiteSigma * whiteSigma));
 
           float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
           float haloPower = mix(2.0, 3.2, sizeFactor);
-          float haloWeight = mix(0.36, 0.22, sizeFactor);
+          float haloWeight = mix(0.38, 0.24, sizeFactor);
           float halo = pow(radial, haloPower) * haloWeight;
 
           float alpha = clamp(core + halo, 0.0, 1.0);
-          float whiteCore = smoothstep(0.88, 1.0, core) * 0.22;
-          vec3 finalRgb = mix(baseRgb, vec3(1.0), whiteCore);
+          vec3 finalRgb = mix(baseRgb, vec3(1.0), hotPinpoint * 0.30) * (1.0 + 0.25 * hotPinpoint);
           
           diffuseColor = vec4(finalRgb, alpha * baseAlpha);
           `

@@ -94,21 +94,24 @@ export function createStarHeadMaterial(options = {}) {
       if (dist > uEdgeSoftness) discard;
       float softness = max(0.05, uEdgeSoftness);
 
-      // Size-Aware Two-Component Optical PSF (Tight Gaussian Core + Steep Power-Law Halo):
-      // Small particles (< 6px) keep a soft anti-aliased profile; large particles tighten
-      // their incandescent core and steepen outer falloff to eliminate blurry bokeh discs.
+      // Size-Aware Two-Component Optical PSF calibrated to real-world star radial profiles:
+      // - Blazing white-hot pinpoint core (decays ~1.6x faster than colored body, with HDR punch)
+      // - Saturated chromatic Gaussian body + steep power-law halo (zero blurry bokeh rim)
       float sizeFactor = smoothstep(6.0, 32.0, vPointSize);
-      float coreSigma = mix(0.20, 0.085, sizeFactor);
+      float coreSigma = mix(0.22, 0.115, sizeFactor);
       float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
 
+      float whiteSigma = coreSigma * 0.62;
+      float hotPinpoint = exp(-(dist * dist) / (2.0 * whiteSigma * whiteSigma));
+      float whiteMix = clamp(hotPinpoint * 0.92, 0.0, 0.92);
+
       float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
-      float haloPower = mix(2.0, 3.2, sizeFactor);
-      float haloWeight = mix(0.42, 0.26, sizeFactor);
+      float haloPower = mix(1.9, 3.0, sizeFactor);
+      float haloWeight = mix(0.45, 0.30, sizeFactor);
       float halo = pow(radial, haloPower) * haloWeight;
 
       float alpha = clamp(core + halo, 0.0, 1.0);
-      float whiteCore = smoothstep(0.84, 0.99, core) * mix(0.45, 0.78, sizeFactor);
-      vec3 finalRgb = mix(diffuseColor.rgb, vec3(1.0), whiteCore);
+      vec3 finalRgb = mix(diffuseColor.rgb, vec3(1.0), whiteMix) * (1.0 + 0.55 * hotPinpoint);
 
       diffuseColor = vec4(finalRgb, alpha * diffuseColor.a${opacityFactor});
       `
