@@ -8825,29 +8825,30 @@ function q(t = {}) {
       if (dist > uEdgeSoftness) discard;
       float softness = max(0.05, uEdgeSoftness);
 
-      // Size-Aware Two-Component HDR Optical PSF (toneMapped: false pipeline):
-      // - Tight incandescent white pinpoint core (~2.1x HDR) that lets UnrealBloom create natural lens glow
-      // - Saturated chromatic body (~1.35x HDR) with headroom guard so already-HDR flares never double-boost
-      // - Lean power-law halo so dense AdditiveBlending bursts stay razor-sharp without bokeh discs
+      // Size-Aware Solid-Bead + Pure-Color HDR Optical Profile (toneMapped: false pipeline):
+      // Mirrors CometEntity's crisp 2-layer look on GPU-batched THREE.Points:
+      // 1. Flat-top crisp solid colored bead (eliminates soft/milky Gaussian blur at the center)
+      // 2. Pure saturated HDR color (~1.85x) so UnrealBloom radiates vivid color instead of white fog
+      // 3. Tight incandescent pinpoint only at dead center (< 65% of bead radius)
       float sizeFactor = smoothstep(6.0, 32.0, vPointSize);
-      float coreSigma = mix(0.20, 0.105, sizeFactor);
-      float core = exp(-(dist * dist) / (2.0 * coreSigma * coreSigma));
+      float coreRadius = mix(0.28, 0.14, sizeFactor);
 
-      float whiteSigma = coreSigma * 0.56;
-      float hotPinpoint = exp(-(dist * dist) / (2.0 * whiteSigma * whiteSigma));
-      float whiteMix = clamp(hotPinpoint * 0.92, 0.0, 0.92);
+      float bead = 1.0 - smoothstep(coreRadius * 0.42, coreRadius, dist);
+      float pinpoint = 1.0 - smoothstep(0.0, coreRadius * 0.65, dist);
 
       float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
-      float haloPower = mix(2.2, 3.6, sizeFactor);
-      float haloWeight = mix(0.28, 0.15, sizeFactor);
+      float haloPower = mix(2.6, 4.2, sizeFactor);
+      float haloWeight = mix(0.24, 0.14, sizeFactor);
       float halo = pow(radial, haloPower) * haloWeight;
 
-      float alpha = clamp(core + halo, 0.0, 1.0);
+      float alpha = clamp(bead + halo, 0.0, 1.0);
       float vPeak = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
       float sdrHeadroom = 1.0 - smoothstep(1.1, 2.5, vPeak);
-      float bodyBoost = 1.0 + 0.35 * sdrHeadroom;
-      float coreBoost = 1.0 + (1.10 * sdrHeadroom + 0.35 * (1.0 - sdrHeadroom)) * hotPinpoint;
-      vec3 finalRgb = mix(diffuseColor.rgb * bodyBoost, vec3(1.0) * max(1.0, vPeak), whiteMix) * coreBoost;
+      float colorHdr = 1.0 + 0.85 * sdrHeadroom;
+      float whiteHdr = max(1.0, vPeak) * (1.0 + 1.40 * sdrHeadroom);
+
+      vec3 vividColor = diffuseColor.rgb * colorHdr;
+      vec3 finalRgb = mix(vividColor, vec3(whiteHdr), pinpoint * 0.72);
 
       diffuseColor = vec4(finalRgb, alpha * diffuseColor.a${n});
       `);
