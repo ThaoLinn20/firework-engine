@@ -8799,7 +8799,7 @@ var H = {
 };
 // src/render/StarHeadMaterial.js
 function q(t = {}) {
-	let { size: n = 1, opacity: r = 1, toneMapped: i = !0, edgeSoftness: a = d.post?.particleEdgeSoftness ?? .75, usePerParticleAttributes: o = !1 } = t, s = { uEdgeSoftness: { value: a } }, c = new e.PointsMaterial({
+	let { size: n = 1, opacity: r = 1, toneMapped: i = !0, edgeSoftness: a = d.post?.particleEdgeSoftness ?? .75, usePerParticleAttributes: o = !1, useVelocityStretch: s = !1 } = t, c = { uEdgeSoftness: { value: a } }, l = new e.PointsMaterial({
 		size: n,
 		opacity: r,
 		sizeAttenuation: !1,
@@ -8810,29 +8810,38 @@ function q(t = {}) {
 		blending: e.AdditiveBlending,
 		toneMapped: i
 	});
-	return c.onBeforeCompile = (e) => {
-		e.uniforms.uEdgeSoftness = s.uEdgeSoftness, e.vertexShader = o ? "\n        attribute float aSize;\n        attribute float aOpacity;\n        varying float vOpacity;\n        varying float vPointSize;\n      " + e.vertexShader.replace("#include <common>", "\n        #include <common>\n        ").replace("gl_PointSize = size;", "\n        gl_PointSize = aSize;\n        vPointSize = aSize;\n        vOpacity = aOpacity;\n        ") : "\n        varying float vPointSize;\n      " + e.vertexShader.replace("gl_PointSize = size;", "\n        gl_PointSize = size;\n        vPointSize = gl_PointSize;\n        ");
-		let t = o ? "varying float vOpacity;\n" : "", n = o ? " * vOpacity" : "";
+	return l.onBeforeCompile = (e) => {
+		e.uniforms.uEdgeSoftness = c.uEdgeSoftness;
+		let t = !!(o && s);
+		if (o) {
+			let n = t ? "\n        attribute vec3 aVelocity;\n        varying vec2 vVelDir;\n        varying float vStretch;\n        varying float vSizeBoost;\n        " : "", r = t ? "\n        vec3 vView = mat3(modelViewMatrix) * aVelocity;\n        vec2 vel2d = vec2(vView.x, -vView.y);\n        float speed2d = length(vel2d);\n        float stretchNorm = smoothstep(10.0, 42.0, speed2d);\n        vVelDir = speed2d > 0.001 ? (vel2d / speed2d) : vec2(1.0, 0.0);\n        vStretch = mix(1.0, 2.15, stretchNorm);\n        vSizeBoost = mix(1.0, 1.45, stretchNorm);\n        gl_PointSize = aSize * vSizeBoost;\n        vPointSize = aSize;\n        " : "\n        gl_PointSize = aSize;\n        vPointSize = aSize;\n        ";
+			e.vertexShader = `
+        attribute float aSize;
+        attribute float aOpacity;
+        varying float vOpacity;
+        varying float vPointSize;
+        ${n}
+      ` + e.vertexShader.replace("#include <common>", "\n        #include <common>\n        ").replace("gl_PointSize = size;", `
+        ${r}
+        vOpacity = aOpacity;
+        `);
+		} else e.vertexShader = "\n        varying float vPointSize;\n      " + e.vertexShader.replace("gl_PointSize = size;", "\n        gl_PointSize = size;\n        vPointSize = gl_PointSize;\n        ");
+		let n = o ? "varying float vOpacity;\n" : "", r = o ? " * vOpacity" : "", i = t ? "\n      varying vec2 vVelDir;\n      varying float vStretch;\n      varying float vSizeBoost;\n      " : "", a = t ? "\n      float sizeFactor = smoothstep(6.0, 32.0, vPointSize);\n      float coreRadius = mix(0.28, 0.14, sizeFactor);\n\n      // Velocity-Aligned Capsule SDF (shutter-speed motion blur):\n      // Stretches fast radial burst stars into sleek capsules and relaxes to round beads as drag slows them.\n      vec2 p = (gl_PointCoord - vec2(0.5)) * 2.0 * vSizeBoost;\n      float halfLen = (vStretch - 1.0) * coreRadius * 0.95;\n      float proj = clamp(dot(p, vVelDir), -halfLen, halfLen);\n      float dist = length(p - vVelDir * proj);\n      if (dist > uEdgeSoftness) discard;\n      float softness = max(0.05, uEdgeSoftness);\n\n      float stretchT = smoothstep(1.0, 2.15, vStretch);\n      float alongNorm = halfLen > 0.001 ? clamp(dot(p, vVelDir) / halfLen, -1.0, 1.0) : 0.0;\n      float energyScale = mix(1.0, inversesqrt(vStretch), 0.55) * mix(1.0, 0.86 + 0.14 * alongNorm, stretchT);\n      " : "\n      vec2 coord = gl_PointCoord - vec2(0.5);\n      float dist = length(coord) * 2.0;\n      if (dist > uEdgeSoftness) discard;\n      float softness = max(0.05, uEdgeSoftness);\n\n      float sizeFactor = smoothstep(6.0, 32.0, vPointSize);\n      float coreRadius = mix(0.28, 0.14, sizeFactor);\n      float energyScale = 1.0;\n      ";
 		e.fragmentShader = `
       uniform float uEdgeSoftness;
       varying float vPointSize;
-      ${t}
+      ${n}
+      ${i}
     ` + e.fragmentShader.replace("#include <color_fragment>", `
       #include <color_fragment>
 
-      vec2 coord = gl_PointCoord - vec2(0.5);
-      float dist = length(coord) * 2.0;
-      if (dist > uEdgeSoftness) discard;
-      float softness = max(0.05, uEdgeSoftness);
+      ${a}
 
       // Size-Aware Solid-Bead + Pure-Color HDR Optical Profile (toneMapped: false pipeline):
       // Mirrors CometEntity's crisp 2-layer look on GPU-batched THREE.Points:
       // 1. Flat-top crisp solid colored bead (eliminates soft/milky Gaussian blur at the center)
       // 2. Pure saturated HDR color (~1.85x) so UnrealBloom radiates vivid color instead of white fog
       // 3. Tight incandescent pinpoint only at dead center (< 65% of bead radius)
-      float sizeFactor = smoothstep(6.0, 32.0, vPointSize);
-      float coreRadius = mix(0.28, 0.14, sizeFactor);
-
       float bead = 1.0 - smoothstep(coreRadius * 0.42, coreRadius, dist);
       float pinpoint = 1.0 - smoothstep(0.0, coreRadius * 0.65, dist);
 
@@ -8841,7 +8850,7 @@ function q(t = {}) {
       float haloWeight = mix(0.24, 0.14, sizeFactor);
       float halo = pow(radial, haloPower) * haloWeight;
 
-      float alpha = clamp(bead + halo, 0.0, 1.0);
+      float alpha = clamp(bead + halo, 0.0, 1.0) * energyScale;
       float vPeak = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
       float sdrHeadroom = 1.0 - smoothstep(1.1, 2.5, vPeak);
       float colorHdr = 1.0 + 0.85 * sdrHeadroom;
@@ -8850,11 +8859,11 @@ function q(t = {}) {
       vec3 vividColor = diffuseColor.rgb * colorHdr;
       vec3 finalRgb = mix(vividColor, vec3(whiteHdr), pinpoint * 0.72);
 
-      diffuseColor = vec4(finalRgb, alpha * diffuseColor.a${n});
+      diffuseColor = vec4(finalRgb, alpha * diffuseColor.a${r});
       `);
 	}, {
-		material: c,
-		uniforms: s
+		material: l,
+		uniforms: c
 	};
 }
 // src/entities/CometEntity.js
@@ -9277,11 +9286,12 @@ var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(),
 			brightnessMax: 1.45,
 			sizeCurve: .9,
 			brightnessCurve: 1.15
-		}, this.instancedShellRenderer = new Se(t), this.allocatedMaxBurstParticles = 1e5, this.maxBurstParticles = 6e3, this.graphicsQualityMultiplier = 1, this.burstParticles = [], this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles), this.globalBurstGeometry = new e.BufferGeometry(), this.globalBurstGeometry.setAttribute("position", new e.BufferAttribute(this.burstPositionsArray, 3)), this.globalBurstGeometry.setAttribute("color", new e.BufferAttribute(this.burstColorsArray, 3)), this.globalBurstGeometry.setAttribute("aSize", new e.BufferAttribute(this.burstSizesArray, 1)), this.globalBurstGeometry.setAttribute("aOpacity", new e.BufferAttribute(this.burstOpacitiesArray, 1));
+		}, this.instancedShellRenderer = new Se(t), this.allocatedMaxBurstParticles = 1e5, this.maxBurstParticles = 6e3, this.graphicsQualityMultiplier = 1, this.burstParticles = [], this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstVelocitiesArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.globalBurstGeometry = new e.BufferGeometry(), this.globalBurstGeometry.setAttribute("position", new e.BufferAttribute(this.burstPositionsArray, 3)), this.globalBurstGeometry.setAttribute("color", new e.BufferAttribute(this.burstColorsArray, 3)), this.globalBurstGeometry.setAttribute("aSize", new e.BufferAttribute(this.burstSizesArray, 1)), this.globalBurstGeometry.setAttribute("aOpacity", new e.BufferAttribute(this.burstOpacitiesArray, 1)), this.globalBurstGeometry.setAttribute("aVelocity", new e.BufferAttribute(this.burstVelocitiesArray, 3));
 		let a = q({
 			edgeSoftness: d.post?.particleEdgeSoftness ?? .75,
 			toneMapped: !1,
-			usePerParticleAttributes: !0
+			usePerParticleAttributes: !0,
+			useVelocityStretch: !0
 		});
 		this.burstUniforms = a.uniforms, this.globalBurstMaterial = a.material, this.globalBurstPoints = new e.Points(this.globalBurstGeometry, this.globalBurstMaterial), this.globalBurstPoints.frustumCulled = !1, this.globalBurstPoints.layers.enable(1), this.scene.add(this.globalBurstPoints), this.burstLinePositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 2 * 3), this.burstLineColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 2 * 3), this.burstLinesGeometry = new e.BufferGeometry(), this.burstLinesPositionsAttr = new e.BufferAttribute(this.burstLinePositionsArray, 3), this.burstLinesColorsAttr = new e.BufferAttribute(this.burstLineColorsArray, 3), this.burstLinesGeometry.setAttribute("position", this.burstLinesPositionsAttr), this.burstLinesGeometry.setAttribute("color", this.burstLinesColorsAttr), this.burstLinesGeometry.setDrawRange(0, 0), this.burstLinesMaterial = new e.LineBasicMaterial({
 			vertexColors: !0,
@@ -9289,7 +9299,7 @@ var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(),
 			depthTest: !0,
 			depthWrite: !1,
 			blending: e.AdditiveBlending
-		}), this.burstLines = new e.LineSegments(this.burstLinesGeometry, this.burstLinesMaterial), this.burstLines.frustumCulled = !1, this.burstLines.layers.enable(1), this.scene.add(this.burstLines), this.scheduledBursts = [], this.burstPositionsAttr = this.globalBurstGeometry.getAttribute("position"), this.burstColorsAttr = this.globalBurstGeometry.getAttribute("color"), this.burstSizesAttr = this.globalBurstGeometry.getAttribute("aSize"), this.burstOpacitiesAttr = this.globalBurstGeometry.getAttribute("aOpacity"), this.activeShellIdsSet = /* @__PURE__ */ new Set(), this.eventSubscriptions = [], this.setGraphicsQuality(typeof localStorage < "u" && localStorage?.getItem && localStorage.getItem("graphics_quality") || "medium"), this.eventSubscriptions.push(p.on("graphics:quality", (e) => {
+		}), this.burstLines = new e.LineSegments(this.burstLinesGeometry, this.burstLinesMaterial), this.burstLines.frustumCulled = !1, this.burstLines.layers.enable(1), this.scene.add(this.burstLines), this.scheduledBursts = [], this.burstPositionsAttr = this.globalBurstGeometry.getAttribute("position"), this.burstColorsAttr = this.globalBurstGeometry.getAttribute("color"), this.burstSizesAttr = this.globalBurstGeometry.getAttribute("aSize"), this.burstOpacitiesAttr = this.globalBurstGeometry.getAttribute("aOpacity"), this.burstVelocitiesAttr = this.globalBurstGeometry.getAttribute("aVelocity"), this.activeShellIdsSet = /* @__PURE__ */ new Set(), this.eventSubscriptions = [], this.setGraphicsQuality(typeof localStorage < "u" && localStorage?.getItem && localStorage.getItem("graphics_quality") || "medium"), this.eventSubscriptions.push(p.on("graphics:quality", (e) => {
 			this.setGraphicsQuality(e);
 		}), p.on("firework:clear", () => {
 			this.clear();
@@ -10960,7 +10970,9 @@ var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(),
 			this.burstPositionsArray[t * 3] = n.position.x, this.burstPositionsArray[t * 3 + 1] = n.position.y, this.burstPositionsArray[t * 3 + 2] = n.position.z, this.burstColorsArray[t * 3] = n.color.r, this.burstColorsArray[t * 3 + 1] = n.color.g, this.burstColorsArray[t * 3 + 2] = n.color.b, this.burstSizesArray[t] = n.renderSize, this.burstOpacitiesArray[t] = n.renderOpacity;
 			let r = t * 6, i = r + 3;
 			this.burstLinePositionsArray[r] = n.position.x, this.burstLinePositionsArray[r + 1] = n.position.y, this.burstLinePositionsArray[r + 2] = n.position.z;
-			let a = n.velocity?.x || 0, o = n.velocity?.y || 0, c = n.velocity?.z || 0, l = a * s, u = o * s, d = c * s, f = l * l + u * u + d * d;
+			let a = n.velocity?.x || 0, o = n.velocity?.y || 0, c = n.velocity?.z || 0;
+			this.burstVelocitiesArray[t * 3] = a, this.burstVelocitiesArray[t * 3 + 1] = o, this.burstVelocitiesArray[t * 3 + 2] = c;
+			let l = a * s, u = o * s, d = c * s, f = l * l + u * u + d * d;
 			if (f > 6.25) {
 				let e = 2.5 / Math.sqrt(f);
 				l *= e, u *= e, d *= e;
@@ -10969,7 +10981,7 @@ var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(),
 			let p = n.renderOpacity ?? 1;
 			p > .001 && (n.renderSize || 0) > .001 && n.color.r + n.color.g + n.color.b > .001 ? (this.burstLineColorsArray[r] = e.MathUtils.lerp(n.color.r, 1, .65) * p, this.burstLineColorsArray[r + 1] = e.MathUtils.lerp(n.color.g, 1, .65) * p, this.burstLineColorsArray[r + 2] = e.MathUtils.lerp(n.color.b, 1, .65) * p, this.burstLineColorsArray[i] = n.color.r * p * .15, this.burstLineColorsArray[i + 1] = n.color.g * p * .15, this.burstLineColorsArray[i + 2] = n.color.b * p * .15) : (this.burstLineColorsArray[r] = 0, this.burstLineColorsArray[r + 1] = 0, this.burstLineColorsArray[r + 2] = 0, this.burstLineColorsArray[i] = 0, this.burstLineColorsArray[i + 1] = 0, this.burstLineColorsArray[i + 2] = 0);
 		}
-		o > 0 ? (this.burstPositionsAttr.needsUpdate = !0, this.burstColorsAttr.needsUpdate = !0, this.burstSizesAttr.needsUpdate = !0, this.burstOpacitiesAttr.needsUpdate = !0, this.burstPositionsAttr.updateRange && (this.burstPositionsAttr.updateRange.offset = 0, this.burstPositionsAttr.updateRange.count = o * 3), this.burstColorsAttr.updateRange && (this.burstColorsAttr.updateRange.offset = 0, this.burstColorsAttr.updateRange.count = o * 3), this.burstSizesAttr.updateRange && (this.burstSizesAttr.updateRange.offset = 0, this.burstSizesAttr.updateRange.count = o), this.burstOpacitiesAttr.updateRange && (this.burstOpacitiesAttr.updateRange.offset = 0, this.burstOpacitiesAttr.updateRange.count = o), this.globalBurstGeometry.setDrawRange(0, o), this.burstLinesPositionsAttr.needsUpdate = !0, this.burstLinesColorsAttr.needsUpdate = !0, this.burstLinesPositionsAttr.updateRange && (this.burstLinesPositionsAttr.updateRange.offset = 0, this.burstLinesPositionsAttr.updateRange.count = o * 6), this.burstLinesColorsAttr.updateRange && (this.burstLinesColorsAttr.updateRange.offset = 0, this.burstLinesColorsAttr.updateRange.count = o * 6), this.burstLinesGeometry.setDrawRange(0, o * 2)) : (this.globalBurstGeometry.setDrawRange(0, 0), this.burstLinesGeometry.setDrawRange(0, 0));
+		o > 0 ? (this.burstPositionsAttr.needsUpdate = !0, this.burstColorsAttr.needsUpdate = !0, this.burstSizesAttr.needsUpdate = !0, this.burstOpacitiesAttr.needsUpdate = !0, this.burstVelocitiesAttr.needsUpdate = !0, this.burstPositionsAttr.updateRange && (this.burstPositionsAttr.updateRange.offset = 0, this.burstPositionsAttr.updateRange.count = o * 3), this.burstColorsAttr.updateRange && (this.burstColorsAttr.updateRange.offset = 0, this.burstColorsAttr.updateRange.count = o * 3), this.burstSizesAttr.updateRange && (this.burstSizesAttr.updateRange.offset = 0, this.burstSizesAttr.updateRange.count = o), this.burstOpacitiesAttr.updateRange && (this.burstOpacitiesAttr.updateRange.offset = 0, this.burstOpacitiesAttr.updateRange.count = o), this.burstVelocitiesAttr.updateRange && (this.burstVelocitiesAttr.updateRange.offset = 0, this.burstVelocitiesAttr.updateRange.count = o * 3), this.globalBurstGeometry.setDrawRange(0, o), this.burstLinesPositionsAttr.needsUpdate = !0, this.burstLinesColorsAttr.needsUpdate = !0, this.burstLinesPositionsAttr.updateRange && (this.burstLinesPositionsAttr.updateRange.offset = 0, this.burstLinesPositionsAttr.updateRange.count = o * 6), this.burstLinesColorsAttr.updateRange && (this.burstLinesColorsAttr.updateRange.offset = 0, this.burstLinesColorsAttr.updateRange.count = o * 6), this.burstLinesGeometry.setDrawRange(0, o * 2)) : (this.globalBurstGeometry.setDrawRange(0, 0), this.burstLinesGeometry.setDrawRange(0, 0));
 	}
 	clear() {
 		this.activeFireworks = [], this.instancedShellRenderer.update([]), this.burstParticles = [], this.scheduledBursts = [], this.updateBurstParticles(0);

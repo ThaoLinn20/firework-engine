@@ -129,6 +129,7 @@ export class FireworkSystem {
     this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3);
     this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles);
     this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles);
+    this.burstVelocitiesArray = new Float32Array(this.allocatedMaxBurstParticles * 3);
 
     this.globalBurstGeometry = new THREE.BufferGeometry();
     this.globalBurstGeometry.setAttribute(
@@ -159,11 +160,19 @@ export class FireworkSystem {
         1
       )
     );
+    this.globalBurstGeometry.setAttribute(
+      'aVelocity',
+      new THREE.BufferAttribute(
+        this.burstVelocitiesArray,
+        3
+      )
+    );
 
     const starHead = createStarHeadMaterial({
       edgeSoftness: renderingConfig.post?.particleEdgeSoftness ?? 0.75,
       toneMapped: false,
-      usePerParticleAttributes: true
+      usePerParticleAttributes: true,
+      useVelocityStretch: true
     });
     this.burstUniforms = starHead.uniforms;
     this.globalBurstMaterial = starHead.material;
@@ -225,6 +234,7 @@ export class FireworkSystem {
     this.burstColorsAttr = this.globalBurstGeometry.getAttribute('color');
     this.burstSizesAttr = this.globalBurstGeometry.getAttribute('aSize');
     this.burstOpacitiesAttr = this.globalBurstGeometry.getAttribute('aOpacity');
+    this.burstVelocitiesAttr = this.globalBurstGeometry.getAttribute('aVelocity');
     this.activeShellIdsSet = new Set();
 
     this.eventSubscriptions = [];
@@ -5333,6 +5343,9 @@ export class FireworkSystem {
       const vx = p.velocity?.x || 0;
       const vy = p.velocity?.y || 0;
       const vz = p.velocity?.z || 0;
+      this.burstVelocitiesArray[i * 3] = vx;
+      this.burstVelocitiesArray[i * 3 + 1] = vy;
+      this.burstVelocitiesArray[i * 3 + 2] = vz;
       let sx = vx * streakDt;
       let sy = vy * streakDt;
       let sz = vz * streakDt;
@@ -5390,6 +5403,7 @@ export class FireworkSystem {
       this.burstColorsAttr.needsUpdate = true;
       this.burstSizesAttr.needsUpdate = true;
       this.burstOpacitiesAttr.needsUpdate = true;
+      this.burstVelocitiesAttr.needsUpdate = true;
 
       if (this.burstPositionsAttr.updateRange) {
         this.burstPositionsAttr.updateRange.offset = 0;
@@ -5406,6 +5420,10 @@ export class FireworkSystem {
       if (this.burstOpacitiesAttr.updateRange) {
         this.burstOpacitiesAttr.updateRange.offset = 0;
         this.burstOpacitiesAttr.updateRange.count = count;
+      }
+      if (this.burstVelocitiesAttr.updateRange) {
+        this.burstVelocitiesAttr.updateRange.offset = 0;
+        this.burstVelocitiesAttr.updateRange.count = count * 3;
       }
 
       this.globalBurstGeometry.setDrawRange(

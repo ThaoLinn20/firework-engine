@@ -53,10 +53,15 @@ describe('Particle Edge Softness Shader Uniform and System Integration', () => {
     expect(mockShader.uniforms.uEdgeSoftness.value).toBe(0.75);
     expect(mockShader.vertexShader).toContain('varying float vPointSize;');
     expect(mockShader.vertexShader).toContain('vPointSize = aSize;');
+    expect(mockShader.vertexShader).toContain('attribute vec3 aVelocity;');
+    expect(mockShader.vertexShader).toContain('varying vec2 vVelDir;');
+    expect(mockShader.vertexShader).toContain('varying float vStretch;');
     expect(mockShader.fragmentShader).toContain('uniform float uEdgeSoftness;');
     expect(mockShader.fragmentShader).toContain('if (dist > uEdgeSoftness) discard;');
     expect(mockShader.fragmentShader).toContain('varying float vPointSize;');
     expect(mockShader.fragmentShader).toContain('smoothstep(6.0, 32.0, vPointSize)');
+    expect(mockShader.fragmentShader).toContain('clamp(dot(p, vVelDir), -halfLen, halfLen)');
+    expect(fireworkSystem.globalBurstGeometry.getAttribute('aVelocity')).toBeDefined();
   });
 
   it('should inject uEdgeSoftness uniform and shader logic during onBeforeCompile in TrailSystem', () => {
