@@ -5147,6 +5147,14 @@ export class FireworkSystem {
         baseOpacity
       );
 
+      // Birth-separation opacity ramp (0.0 -> 0.065s):
+      // Prevents overlapping HDR stars at the burst origin from stacking into a whiteout glare
+      // before they separate radially into distinct stars.
+      if (p.age >= 0 && p.age < 0.065) {
+        const sepT = THREE.MathUtils.smoothstep(p.age, 0.0, 0.065);
+        opacity *= 0.24 + 0.76 * sepT;
+      }
+
       // Color sweep
       _sharedColorOptions.strobeFreqMultiplier = strobeFreqMultiplier;
       _sharedColorOptions.isSpiralIgnited = isSpiralIgnited;

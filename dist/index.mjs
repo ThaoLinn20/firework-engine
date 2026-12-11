@@ -10889,6 +10889,10 @@ var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(),
 				}
 			}
 			let J = T.materialOpacity(he, s.age, s.maxLife, fe);
+			if (s.age >= 0 && s.age < .065) {
+				let t = e.MathUtils.smoothstep(s.age, 0, .065);
+				J *= .24 + .76 * t;
+			}
 			Ge.strobeFreqMultiplier = a, Ge.isSpiralIgnited = z, Ge.spiralFlashBonus = B, Ge.isRingIgnited = te, Ge.ringFlashBonus = ne, Ge.hasGhostFlare = oe, Ge.profile = O, T.resolveParticleColor(s, S, Ge, Ke);
 			let ge = s.brightnessVariance ?? 1;
 			s.color.setRGB(Ke.r * ge, Ke.g * ge, Ke.b * ge);
