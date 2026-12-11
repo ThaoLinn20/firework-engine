@@ -166,15 +166,15 @@ export function createStarHeadMaterial(options = {}) {
       float pinpoint = 1.0 - smoothstep(0.0, coreRadius * 0.65, dist);
 
       float radial = clamp(1.0 - dist / softness, 0.0, 1.0);
-      float haloPower = mix(2.6, 4.2, sizeFactor);
-      float haloWeight = mix(0.24, 0.14, sizeFactor);
+      float haloPower = mix(2.5, 4.0, sizeFactor);
+      float haloWeight = mix(0.30, 0.18, sizeFactor);
       float halo = pow(radial, haloPower) * haloWeight;
 
       float alpha = clamp(bead + halo, 0.0, 1.0) * energyScale;
       float vPeak = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
       float sdrHeadroom = 1.0 - smoothstep(1.1, 2.5, vPeak);
-      float colorHdr = 1.0 + 0.85 * sdrHeadroom;
-      float whiteHdr = max(1.0, vPeak) * (1.0 + 1.40 * sdrHeadroom);
+      float colorHdr = 1.0 + 1.25 * sdrHeadroom;
+      float whiteHdr = max(1.0, vPeak) * (1.0 + 1.75 * sdrHeadroom);
 
       vec3 vividColor = diffuseColor.rgb * colorHdr;
       vec3 finalRgb = mix(vividColor, vec3(whiteHdr), pinpoint * 0.72);
