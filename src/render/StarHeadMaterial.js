@@ -64,10 +64,10 @@ export function createStarHeadMaterial(options = {}) {
         vec3 vView = mat3(modelViewMatrix) * aVelocity;
         vec2 vel2d = vec2(vView.x, -vView.y);
         float speed2d = length(vel2d);
-        float stretchNorm = smoothstep(10.0, 42.0, speed2d);
+        float stretchNorm = smoothstep(18.0, 58.0, speed2d);
         vVelDir = speed2d > 0.001 ? (vel2d / speed2d) : vec2(1.0, 0.0);
-        vStretch = mix(1.0, 2.15, stretchNorm);
-        vSizeBoost = mix(1.0, 1.45, stretchNorm);
+        vStretch = mix(1.0, 1.42, stretchNorm);
+        vSizeBoost = mix(1.0, 1.18, stretchNorm);
         gl_PointSize = aSize * vSizeBoost;
         vPointSize = aSize;
         `
@@ -124,15 +124,15 @@ export function createStarHeadMaterial(options = {}) {
       // Velocity-Aligned Capsule SDF (shutter-speed motion blur):
       // Stretches fast radial burst stars into sleek capsules and relaxes to round beads as drag slows them.
       vec2 p = (gl_PointCoord - vec2(0.5)) * 2.0 * vSizeBoost;
-      float halfLen = (vStretch - 1.0) * coreRadius * 0.95;
+      float halfLen = (vStretch - 1.0) * coreRadius * 0.70;
       float proj = clamp(dot(p, vVelDir), -halfLen, halfLen);
       float dist = length(p - vVelDir * proj);
       if (dist > uEdgeSoftness) discard;
       float softness = max(0.05, uEdgeSoftness);
 
-      float stretchT = smoothstep(1.0, 2.15, vStretch);
+      float stretchT = smoothstep(1.0, 1.42, vStretch);
       float alongNorm = halfLen > 0.001 ? clamp(dot(p, vVelDir) / halfLen, -1.0, 1.0) : 0.0;
-      float energyScale = mix(1.0, inversesqrt(vStretch), 0.55) * mix(1.0, 0.86 + 0.14 * alongNorm, stretchT);
+      float energyScale = mix(1.0, inversesqrt(vStretch), 0.35) * mix(1.0, 0.92 + 0.08 * alongNorm, stretchT);
       `
       : `
       vec2 coord = gl_PointCoord - vec2(0.5);
