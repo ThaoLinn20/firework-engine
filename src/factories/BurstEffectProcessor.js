@@ -108,7 +108,13 @@ export class BurstEffectProcessor {
             ? 'dark_phase'
             : (effectName === 'sync-strobe' || effectName === 'syncStrobe')
               ? 'sync_strobe'
-              : effectName;
+              : (effectName === 'ghost_flare' || effectName === 'ghostFlare')
+                ? 'ghost-flare'
+                : (effectName === 'breathing_pulse' || effectName === 'breathingPulse')
+                  ? 'breathing-pulse'
+                  : (effectName === 'diamond_scintillation' || effectName === 'diamondScintillation')
+                    ? 'diamond-scintillation'
+                    : effectName;
 
     // Check multi-interval effectWindows first if attached to particle
     if (particle.effectWindows && particle.effectWindows[normKey]) {
@@ -317,6 +323,51 @@ export class BurstEffectProcessor {
     };
   }
 
+  static extractEffectTimings(rawEffects, matchKeys) {
+    if (!Array.isArray(rawEffects) || rawEffects.length === 0) {
+      return [];
+    }
+    const timings = [];
+    for (let i = 0; i < rawEffects.length; i++) {
+      const entry = rawEffects[i];
+      if (!entry || typeof entry !== 'object') continue;
+      const key = entry.type || entry.key;
+      if (!matchKeys.includes(key)) continue;
+      const hasTiming = entry.start !== undefined
+        || entry.end !== undefined
+        || entry.startRatio !== undefined
+        || entry.endRatio !== undefined;
+      if (!hasTiming) continue;
+      timings.push({
+        start: entry.start !== undefined ? Number(entry.start) : undefined,
+        end: entry.end !== undefined ? Number(entry.end) : undefined,
+        startRatio: entry.startRatio !== undefined ? Number(entry.startRatio) : undefined,
+        endRatio: entry.endRatio !== undefined ? Number(entry.endRatio) : undefined
+      });
+    }
+    return timings;
+  }
+
+  static isTimingWindowActive(timings, age, maxLife) {
+    if (!Array.isArray(timings) || timings.length === 0) {
+      return true;
+    }
+    const hasValidMaxLife = Number.isFinite(maxLife) && maxLife > 0;
+    for (let i = 0; i < timings.length; i++) {
+      const t = timings[i];
+      const start = (Number.isFinite(t.startRatio) && hasValidMaxLife)
+        ? t.startRatio * maxLife
+        : (Number.isFinite(t.start) ? t.start : 0);
+      const end = (Number.isFinite(t.endRatio) && hasValidMaxLife)
+        ? t.endRatio * maxLife
+        : (Number.isFinite(t.end) ? t.end : (hasValidMaxLife ? maxLife : Infinity));
+      if (age >= start && age <= end) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static initialize(effectType, count, preset = null) {
     const normalizedEffect = this.normalizeEffectType(effectType);
     const rawEffects = Array.isArray(preset?.effects) ? preset.effects : [];
@@ -337,22 +388,20 @@ export class BurstEffectProcessor {
       || normalizedEffect === 'slow-burst'
       || normalizedEffect === 'slow_burst';
 
-    const noTrailObj = rawEffects.find(
-      (e) => typeof e === 'object'
-        && e !== null
-        && ((e.type || e.key) === 'no-trail' || (e.type || e.key) === 'notrail' || (e.type || e.key) === 'noTrail')
-    );
+    const effectTimings = {
+      flow: this.extractEffectTimings(rawEffects, ['flow']),
+      strobe: this.extractEffectTimings(rawEffects, ['strobe', 'white-strobe', 'glitter-strobe']),
+      crackle: this.extractEffectTimings(rawEffects, ['crackle']),
+      slowBurst: this.extractEffectTimings(rawEffects, ['slow-burst', 'slow_burst']),
+      noTrail: this.extractEffectTimings(rawEffects, ['no-trail', 'notrail', 'noTrail'])
+    };
+
     const hasStaticNoTrail = Boolean(preset?.noTrail)
       || effectsList.includes('no-trail')
       || effectsList.includes('notrail')
       || normalizedEffect === 'notrail'
       || normalizedEffect === 'no-trail';
-    const noTrailTiming = noTrailObj ? {
-      start: noTrailObj.start !== undefined ? Number(noTrailObj.start) : undefined,
-      end: noTrailObj.end !== undefined ? Number(noTrailObj.end) : undefined,
-      startRatio: noTrailObj.startRatio !== undefined ? Number(noTrailObj.startRatio) : undefined,
-      endRatio: noTrailObj.endRatio !== undefined ? Number(noTrailObj.endRatio) : undefined
-    } : null;
+    const noTrailTiming = effectTimings.noTrail.length > 0 ? effectTimings.noTrail[0] : null;
 
     const spin = new Float32Array(count);
     const phase = new Float32Array(count);
@@ -388,6 +437,7 @@ export class BurstEffectProcessor {
       slowBurst: slowBurstEnabled,
       noTrail: hasStaticNoTrail && !noTrailTiming,
       noTrailTiming,
+      effectTimings,
       spin,
       phase,
       turbulence,
@@ -437,13 +487,40 @@ export class BurstEffectProcessor {
       }
     }
 
-    // Apply modular overrides for strobe, crackle, and flow on top of other effects
-    if (effectState?.strobe && effectType !== 'strobe' && effectType !== 'white-strobe' && effectType !== 'glitter-strobe') {
+    // Apply modular overrides for strobe, crackle, flow, and slowBurst gated by timing windows
+    const isStrobeWindowActive = this.isTimingWindowActive(
+      effectState?.effectTimings?.strobe,
+      age,
+      maxLife
+    );
+    const isCrackleWindowActive = this.isTimingWindowActive(
+      effectState?.effectTimings?.crackle,
+      age,
+      maxLife
+    );
+    const isFlowWindowActive = this.isTimingWindowActive(
+      effectState?.effectTimings?.flow,
+      age,
+      maxLife
+    );
+    const isSlowBurstWindowActive = this.isTimingWindowActive(
+      effectState?.effectTimings?.slowBurst,
+      age,
+      maxLife
+    );
+
+    if (
+      effectState?.strobe
+      && isStrobeWindowActive
+      && effectType !== 'strobe'
+      && effectType !== 'white-strobe'
+      && effectType !== 'glitter-strobe'
+    ) {
       gravityScale = 0.2;
       velocity.multiplyScalar(0.996);
     }
 
-    if (effectState?.crackle && effectType !== 'crackle') {
+    if (effectState?.crackle && isCrackleWindowActive && effectType !== 'crackle') {
       gravityScale = 0.18;
       const jitter = (effectState.turbulence[index] || 1) * 0.03;
       velocity.x += (Math.random() - 0.5) * jitter;
@@ -452,7 +529,7 @@ export class BurstEffectProcessor {
       emitSpark = false;
     }
 
-    if (effectState?.flow && effectType !== 'flow') {
+    if (effectState?.flow && isFlowWindowActive && effectType !== 'flow') {
       const spinAmount = (effectState.spin[index] || 0) * deltaTime;
       const cos = Math.cos(spinAmount);
       const sin = Math.sin(spinAmount);
@@ -468,7 +545,13 @@ export class BurstEffectProcessor {
       trailIntensity = Math.max(trailIntensity, 0.3);
     }
 
-    if (effectState?.slowBurst && effectType !== 'snow' && effectType !== 'slow-burst' && effectType !== 'slow_burst') {
+    if (
+      effectState?.slowBurst
+      && isSlowBurstWindowActive
+      && effectType !== 'snow'
+      && effectType !== 'slow-burst'
+      && effectType !== 'slow_burst'
+    ) {
       const drift = Math.sin(age * 2 + (effectState.phase[index] || 0)) * 0.04;
       velocity.x += drift * deltaTime;
       velocity.z += drift * deltaTime * 0.7;
@@ -507,6 +590,10 @@ export class BurstEffectProcessor {
 
     if (effectState?.noTrail) {
       spawnTrail = false;
+    } else if (effectState?.effectTimings?.noTrail?.length > 0) {
+      if (this.isTimingWindowActive(effectState.effectTimings.noTrail, age, maxLife)) {
+        spawnTrail = false;
+      }
     } else if (effectState?.noTrailTiming) {
       const timing = effectState.noTrailTiming;
       const start = timing.startRatio !== undefined
@@ -741,19 +828,35 @@ export class BurstEffectProcessor {
     const hasGhost = isGhostActive
       || (!hasGhostTiming && (Boolean(particle.preset?.ghost) || particle.preset?.shellType === 'ghost'));
 
+    const hasBreathingTiming = Boolean(
+      (particle.effectWindows && particle.effectWindows['breathing-pulse'])
+      || (Array.isArray(particle.effects) && particle.effects.some(
+        (e) => typeof e === 'object' && e !== null && ['breathing-pulse', 'breathing_pulse'].includes(e.type || e.key)
+      ))
+    );
     const isBreathingActive = BurstEffectProcessor.isEffectActive(particle, 'breathing-pulse')
       || BurstEffectProcessor.isEffectActive(particle, 'breathing_pulse')
-      || (Array.isArray(particle.effects) && (particle.effects.includes('breathing-pulse') || particle.effects.includes('breathing_pulse')))
-      || Boolean(particle.preset?.breathingPulse)
-      || Boolean(particle.preset?.['breathing-pulse'])
-      || Boolean(particle.preset?.breathing_pulse);
+      || (!hasBreathingTiming && (
+        (Array.isArray(particle.effects) && (particle.effects.includes('breathing-pulse') || particle.effects.includes('breathing_pulse')))
+        || Boolean(particle.preset?.breathingPulse)
+        || Boolean(particle.preset?.['breathing-pulse'])
+        || Boolean(particle.preset?.breathing_pulse)
+      ));
 
+    const hasScintillationTiming = Boolean(
+      (particle.effectWindows && particle.effectWindows['diamond-scintillation'])
+      || (Array.isArray(particle.effects) && particle.effects.some(
+        (e) => typeof e === 'object' && e !== null && ['diamond-scintillation', 'diamond_scintillation'].includes(e.type || e.key)
+      ))
+    );
     const isScintillationActive = BurstEffectProcessor.isEffectActive(particle, 'diamond-scintillation')
       || BurstEffectProcessor.isEffectActive(particle, 'diamond_scintillation')
-      || (Array.isArray(particle.effects) && (particle.effects.includes('diamond-scintillation') || particle.effects.includes('diamond_scintillation')))
-      || Boolean(particle.preset?.diamondScintillation)
-      || Boolean(particle.preset?.['diamond-scintillation'])
-      || Boolean(particle.preset?.diamond_scintillation);
+      || (!hasScintillationTiming && (
+        (Array.isArray(particle.effects) && (particle.effects.includes('diamond-scintillation') || particle.effects.includes('diamond_scintillation')))
+        || Boolean(particle.preset?.diamondScintillation)
+        || Boolean(particle.preset?.['diamond-scintillation'])
+        || Boolean(particle.preset?.diamond_scintillation)
+      ));
 
     const hasCC = particle.effectType === 'crysanthemum-cc'
       || (Array.isArray(particle.effects) && particle.effects.includes('crysanthemum-cc'))
@@ -944,7 +1047,27 @@ export class BurstEffectProcessor {
         b = Math.min(2.5, particle.baseColor.b * ringFlashBonus);
       }
     } else if (hasGhostFlare) {
-      if (lifeRatio < 0.32) {
+      const ghostFlareWindows = particle.effectWindows?.['ghost-flare'];
+      if (Array.isArray(ghostFlareWindows) && ghostFlareWindows.length > 0) {
+        const activeWin = ghostFlareWindows.find(
+          (w) => particle.age >= w.start && particle.age <= w.end
+        );
+        if (activeWin) {
+          const winDur = Math.max(0.001, activeWin.end - activeWin.start);
+          const winProgress = Math.max(0, Math.min(1, (particle.age - activeWin.start) / winDur));
+          if (winProgress <= 0.45) {
+            r = particle.baseColor.r * 0.02;
+            g = particle.baseColor.g * 0.02;
+            b = particle.baseColor.b * 0.02;
+          } else {
+            const flashProgress = (winProgress - 0.45) / 0.55;
+            const reigniteIntensity = 1.6 * (1.0 - flashProgress * 0.4);
+            r = Math.min(2.0, particle.baseColor.r * reigniteIntensity);
+            g = Math.min(2.0, particle.baseColor.g * reigniteIntensity);
+            b = Math.min(2.0, particle.baseColor.b * reigniteIntensity);
+          }
+        }
+      } else if (lifeRatio < 0.32) {
         r = particle.baseColor.r;
         g = particle.baseColor.g;
         b = particle.baseColor.b;
@@ -1107,6 +1230,9 @@ BurstEffectProcessor.registerEffect('standard', {
 
 BurstEffectProcessor.registerEffect('flow', {
   updateVelocity(velocity, index, deltaTime, age, maxLife, effectState) {
+    if (!BurstEffectProcessor.isTimingWindowActive(effectState?.effectTimings?.flow, age, maxLife)) {
+      return {};
+    }
     const spinAmount = (effectState.spin[index] || 0) * deltaTime;
     const cos = Math.cos(spinAmount);
     const sin = Math.sin(spinAmount);

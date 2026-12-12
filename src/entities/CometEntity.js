@@ -129,7 +129,13 @@ export class CometEntity {
 
     this.hasCrackle = Boolean(preset?.crackle || effects.includes('crackle') || effectType === 'crackle');
     this.hasCrossette = Boolean(preset?.crossette || effects.includes('crossette') || effectType === 'crossette');
-    this.hasFlow = Boolean(preset?.flow || effects.includes('flow') || effectType === 'flow');
+    this.flowTimings = BurstParticleFactory.getEffectTimings(rawEffects, 'flow', this.totalLifetime);
+    this.hasFlow = Boolean(
+      preset?.flow
+      || effects.includes('flow')
+      || effectType === 'flow'
+      || this.flowTimings.length > 0
+    );
     this.hasGhost = Boolean(preset?.ghost || effects.includes('ghost') || effectType === 'ghost');
     this.hasGhostFlare = Boolean(
       preset?.ghostFlare ||
@@ -714,14 +720,21 @@ export class CometEntity {
           this.mesh.position.copy(this.ballisticPosition);
         }
       } else if (this.hasFlow) {
-        const flowT = this.age * this.flowSpeed + this.flowPhase;
-        const flowOffsetX = Math.sin(flowT) * this.flowAmp;
-        const flowOffsetZ = Math.cos(flowT * 1.3) * (this.flowAmp * 0.8);
-        this.mesh.position.set(
-          this.ballisticPosition.x + flowOffsetX,
-          this.ballisticPosition.y,
-          this.ballisticPosition.z + flowOffsetZ
+        const isFlowActive = this.flowTimings.length === 0 || this.flowTimings.some(
+          (w) => this.age >= w.start && this.age <= (w.end ?? this.totalLifetime)
         );
+        if (isFlowActive) {
+          const flowT = this.age * this.flowSpeed + this.flowPhase;
+          const flowOffsetX = Math.sin(flowT) * this.flowAmp;
+          const flowOffsetZ = Math.cos(flowT * 1.3) * (this.flowAmp * 0.8);
+          this.mesh.position.set(
+            this.ballisticPosition.x + flowOffsetX,
+            this.ballisticPosition.y,
+            this.ballisticPosition.z + flowOffsetZ
+          );
+        } else {
+          this.mesh.position.copy(this.ballisticPosition);
+        }
       } else {
         this.mesh.position.copy(this.ballisticPosition);
       }

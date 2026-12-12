@@ -603,16 +603,33 @@ export class BurstParticleFactory {
       ...BurstParticleFactory.getEffectTimings(effectsArray, 'sync_strobe', maxLife),
       ...BurstParticleFactory.getEffectTimings(effectsArray, 'sync-strobe', maxLife)
     ]);
+    const ghostFlareTimings = shiftWindows([
+      ...BurstParticleFactory.getEffectTimings(effectsArray, 'ghost-flare', maxLife),
+      ...BurstParticleFactory.getEffectTimings(effectsArray, 'ghost_flare', maxLife)
+    ]);
+    const breathingTimings = shiftWindows([
+      ...BurstParticleFactory.getEffectTimings(effectsArray, 'breathing-pulse', maxLife),
+      ...BurstParticleFactory.getEffectTimings(effectsArray, 'breathing_pulse', maxLife)
+    ]);
+    const scintillationTimings = shiftWindows([
+      ...BurstParticleFactory.getEffectTimings(effectsArray, 'diamond-scintillation', maxLife),
+      ...BurstParticleFactory.getEffectTimings(effectsArray, 'diamond_scintillation', maxLife)
+    ]);
+    const flowTimings = shiftWindows(BurstParticleFactory.getEffectTimings(effectsArray, 'flow', maxLife));
 
     const effectWindows = {};
     if (strobeTimings.length > 0) effectWindows.strobe = strobeTimings;
     if (whiteStrobeTimings.length > 0) effectWindows['white-strobe'] = whiteStrobeTimings;
     if (glitterStrobeTimings.length > 0) effectWindows['glitter-strobe'] = glitterStrobeTimings;
     if (ghostTimings.length > 0) effectWindows.ghost = ghostTimings;
+    if (ghostFlareTimings.length > 0) effectWindows['ghost-flare'] = ghostFlareTimings;
     if (crackleTimings.length > 0) effectWindows.crackle = crackleTimings;
     if (noTrailTimings.length > 0) effectWindows['no-trail'] = noTrailTimings;
     if (tadpoleTimings.length > 0) effectWindows['tadpole-flurry'] = tadpoleTimings;
     if (dartTimings.length > 0) effectWindows['erratic-dart'] = dartTimings;
+    if (breathingTimings.length > 0) effectWindows['breathing-pulse'] = breathingTimings;
+    if (scintillationTimings.length > 0) effectWindows['diamond-scintillation'] = scintillationTimings;
+    if (flowTimings.length > 0) effectWindows.flow = flowTimings;
     if (darkPhaseTimings.length > 0) {
       effectWindows.dark_phase = darkPhaseTimings;
       effectWindows['dark-phase'] = darkPhaseTimings;

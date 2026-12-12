@@ -1683,6 +1683,22 @@ export class FireworkSystem {
         crackle: stageEffectKeys.includes('crackle') || Boolean(stage.crackle),
         noTrail: stageEffectKeys.includes('no-trail') || Boolean(stage.noTrail),
         crossette: stageEffectKeys.includes('crossette') || Boolean(stage.crossette),
+        flow: stageEffectKeys.includes('flow') || Boolean(stage.flow),
+        ghost: stageEffectKeys.includes('ghost') || Boolean(stage.ghost),
+        ghostFlare: stageEffectKeys.includes('ghost-flare') || Boolean(stage.ghostFlare || stage['ghost-flare']),
+        'ghost-flare': undefined,
+        breathingPulse: undefined,
+        'breathing-pulse': undefined,
+        breathing_pulse: undefined,
+        diamondScintillation: undefined,
+        'diamond-scintillation': undefined,
+        diamond_scintillation: undefined,
+        syncStrobe: undefined,
+        'sync-strobe': undefined,
+        sync_strobe: undefined,
+        darkPhase: undefined,
+        'dark-phase': undefined,
+        dark_phase: undefined,
         ...(stage.pistil !== undefined ? { pistil: Boolean(stage.pistil) } : {}),
         ...(stage.instantBurst !== undefined ? { instantBurst: Boolean(stage.instantBurst) } : {}),
         ...(stage.ringCount !== undefined ? { ringCount: Number(stage.ringCount) } : {}),
@@ -3190,6 +3206,9 @@ export class FireworkSystem {
       }
     }
 
+    const childEffectKeys = childEffects.map((e) => (
+      typeof e === 'object' && e !== null ? (e.type || e.key) : e
+    ));
     const childEffectState = {
       ...BurstEffectProcessor.initialize(
         childDynamics,
@@ -3197,12 +3216,12 @@ export class FireworkSystem {
         {
           ...cfg,
           effects: childEffects,
-          strobe: childEffects.includes('strobe')
-            || childEffects.includes('white-strobe')
-            || childEffects.includes('glitter-strobe')
+          strobe: childEffectKeys.includes('strobe')
+            || childEffectKeys.includes('white-strobe')
+            || childEffectKeys.includes('glitter-strobe')
             || Boolean(cfg.strobe),
-          crackle: childEffects.includes('crackle') || Boolean(cfg.crackle),
-          flow: childEffects.includes('flow') || childDynamics === 'flow',
+          crackle: childEffectKeys.includes('crackle') || Boolean(cfg.crackle),
+          flow: childEffectKeys.includes('flow') || childDynamics === 'flow',
           ghost: isGhostEffect,
           crossette: isCrossetteShell
         }
@@ -4614,19 +4633,51 @@ export class FireworkSystem {
         || (Array.isArray(p.preset?.effects) && p.preset.effects.includes('crysanthemum-cc'))
         || p.preset?.shellType === 'crysanthemumCC';
       const isGhostInvisible = isGhostActive || (!hasGhostTiming && hasGhost && lifeRatio < 0.40);
-      const hasGhostFlare = p.effects?.includes('ghost-flare')
-        || p.preset?.effects?.includes('ghost-flare')
-        || p.effectType === 'ghost-kamuro';
-      const isGhostFlareNoTrail = hasGhostFlare && lifeRatio <= 0.60;
+      const hasGhostFlareTiming = Boolean(
+        (p.effectWindows && p.effectWindows['ghost-flare'])
+        || (Array.isArray(p.effects) && p.effects.some(
+          (e) => typeof e === 'object' && e !== null && ['ghost-flare', 'ghost_flare'].includes(e.type || e.key)
+        ))
+      );
+      const isGhostFlareActive = BurstEffectProcessor.isEffectActive(p, 'ghost-flare');
+      const hasGhostFlare = hasGhostFlareTiming
+        ? isGhostFlareActive
+        : (
+          p.effects?.includes('ghost-flare')
+          || p.preset?.effects?.includes('ghost-flare')
+          || Boolean(p.preset?.ghostFlare || p.preset?.['ghost-flare'])
+          || p.effectType === 'ghost-kamuro'
+        );
+      let isGhostFlareNoTrail = false;
+      if (hasGhostFlare) {
+        if (hasGhostFlareTiming && Array.isArray(p.effectWindows?.['ghost-flare'])) {
+          const activeWin = p.effectWindows['ghost-flare'].find(
+            (w) => p.age >= w.start && p.age <= w.end
+          );
+          if (activeWin) {
+            const winDur = Math.max(0.001, activeWin.end - activeWin.start);
+            const winProgress = (p.age - activeWin.start) / winDur;
+            isGhostFlareNoTrail = winProgress <= 0.45;
+          }
+        } else {
+          isGhostFlareNoTrail = lifeRatio <= 0.60;
+        }
+      }
       const hasNoTrailTiming = (p.effectWindows && p.effectWindows['no-trail'])
         || (Array.isArray(p.effects) && p.effects.some((e) => typeof e === 'object' && e !== null && ['no-trail', 'notrail', 'noTrail'].includes(e.type || e.key)));
       const hasNoTrailActive = BurstEffectProcessor.isEffectActive(p, 'no-trail')
         || (!hasNoTrailTiming && Boolean(p.preset?.noTrail))
         || p.effectType === 'no-trail'
         || p.effectType === 'notrail';
+      const hasDarkPhaseTiming = Boolean(
+        (p.effectWindows && (p.effectWindows.dark_phase || p.effectWindows['dark-phase']))
+        || (Array.isArray(p.effects) && p.effects.some(
+          (e) => typeof e === 'object' && e !== null && ['dark_phase', 'dark-phase', 'darkPhase'].includes(e.type || e.key)
+        ))
+      );
       const isDarkPhaseForTrail = BurstEffectProcessor.isEffectActive(p, 'dark_phase')
         || BurstEffectProcessor.isEffectActive(p, 'dark-phase')
-        || Boolean(p.preset?.darkPhase || p.preset?.['dark-phase'] || p.preset?.dark_phase);
+        || (!hasDarkPhaseTiming && Boolean(p.preset?.darkPhase || p.preset?.['dark-phase'] || p.preset?.dark_phase));
       const allowTrail = spawnTrail
         && (!isChrysanthemumSpiral || isSpiralIgnited)
         && (!isSphereRingsWave || isRingWaveIgnited)
@@ -5236,11 +5287,17 @@ export class FireworkSystem {
 
       const isDarkPhaseActive = BurstEffectProcessor.isEffectActive(p, 'dark_phase')
         || BurstEffectProcessor.isEffectActive(p, 'dark-phase')
-        || Boolean(p.preset?.darkPhase || p.preset?.['dark-phase'] || p.preset?.dark_phase);
+        || (!hasDarkPhaseTiming && Boolean(p.preset?.darkPhase || p.preset?.['dark-phase'] || p.preset?.dark_phase));
 
+      const hasSyncStrobeTiming = Boolean(
+        (p.effectWindows && (p.effectWindows.sync_strobe || p.effectWindows['sync-strobe']))
+        || (Array.isArray(p.effects) && p.effects.some(
+          (e) => typeof e === 'object' && e !== null && ['sync_strobe', 'sync-strobe', 'syncStrobe'].includes(e.type || e.key)
+        ))
+      );
       const isSyncStrobeActive = BurstEffectProcessor.isEffectActive(p, 'sync_strobe')
         || BurstEffectProcessor.isEffectActive(p, 'sync-strobe')
-        || Boolean(p.preset?.syncStrobe || p.preset?.['sync-strobe'] || p.preset?.sync_strobe);
+        || (!hasSyncStrobeTiming && Boolean(p.preset?.syncStrobe || p.preset?.['sync-strobe'] || p.preset?.sync_strobe));
 
       let syncStrobeBlinking = false;
       if (isSyncStrobeActive) {

@@ -386,4 +386,179 @@ describe('Active Effects Timeline Custom Timing Windows', () => {
     expect(resolvedColor.g).toBe(0);
     expect(resolvedColor.b).toBe(0);
   });
+
+  it('should gate flow fish-swimming velocity strictly to its configured timing window while keeping legacy untimed flow active from t=0', () => {
+    const timedState = BurstEffectProcessor.initialize('standard', 10, {
+      effects: [
+        { type: 'flow', startRatio: 0.4, endRatio: 0.8, start: 0.8, end: 1.6 }
+      ]
+    });
+    timedState.spin[0] = 2.0;
+    timedState.phase[0] = 0.5;
+
+    // 1. Before window (age = 0.2s, maxLife = 2.0s => ratio 0.1 < 0.4): no flow spin, no flow gravity override
+    const vBefore = new THREE.Vector3(20, 0, 0);
+    const resBefore = BurstEffectProcessor.updateVelocity(vBefore, 0, 0.05, 0.2, 2.0, timedState);
+    expect(vBefore.z).toBe(0);
+    expect(resBefore.gravityScale).toBeGreaterThan(0.12);
+
+    // 2. Inside window (age = 1.0s => ratio 0.5 in [0.4, 0.8]): flow spin rotates velocity and lowers gravity
+    const vInside = new THREE.Vector3(20, 0, 0);
+    const resInside = BurstEffectProcessor.updateVelocity(vInside, 0, 0.05, 1.0, 2.0, timedState);
+    expect(Math.abs(vInside.z)).toBeGreaterThan(0.1);
+    expect(resInside.gravityScale).toBeLessThanOrEqual(0.12);
+    expect(resInside.spawnTrail).toBe(true);
+
+    // 3. After window (age = 1.8s => ratio 0.9 > 0.8): flow stops rotating velocity
+    const vAfter = new THREE.Vector3(20, 0, 0);
+    const resAfter = BurstEffectProcessor.updateVelocity(vAfter, 0, 0.05, 1.8, 2.0, timedState);
+    expect(vAfter.z).toBe(0);
+    expect(resAfter.gravityScale).toBeGreaterThan(0.12);
+
+    // 4. Legacy untimed flow (dynamicsType='flow', effects=[]): active immediately from t=0
+    const legacyState = BurstEffectProcessor.initialize('flow', 10, {
+      flow: true,
+      effects: []
+    });
+    legacyState.spin[0] = 2.0;
+    const vLegacy = new THREE.Vector3(20, 0, 0);
+    const resLegacy = BurstEffectProcessor.updateVelocity(vLegacy, 0, 0.05, 0.05, 2.0, legacyState);
+    expect(Math.abs(vLegacy.z)).toBeGreaterThan(0.1);
+    expect(resLegacy.gravityScale).toBeLessThanOrEqual(0.12);
+  });
+
+  it('should gate strobe and crackle velocity modifiers strictly to their timing windows', () => {
+    const strobeState = BurstEffectProcessor.initialize('standard', 5, {
+      effects: [
+        { type: 'strobe', startRatio: 0.5, endRatio: 0.9 }
+      ]
+    });
+
+    const vStrobeBefore = new THREE.Vector3(10, 0, 0);
+    const resStrobeBefore = BurstEffectProcessor.updateVelocity(vStrobeBefore, 0, 0.05, 0.2, 2.0, strobeState);
+    expect(resStrobeBefore.gravityScale).toBeCloseTo(0.3, 2);
+
+    const vStrobeInside = new THREE.Vector3(10, 0, 0);
+    const resStrobeInside = BurstEffectProcessor.updateVelocity(vStrobeInside, 0, 0.05, 1.2, 2.0, strobeState);
+    expect(resStrobeInside.gravityScale).toBeCloseTo(0.2, 2);
+
+    const crackleState = BurstEffectProcessor.initialize('standard', 5, {
+      effects: [
+        { type: 'crackle', startRatio: 0.6, endRatio: 1.0 }
+      ]
+    });
+
+    const vCrackleBefore = new THREE.Vector3(10, 0, 0);
+    const resCrackleBefore = BurstEffectProcessor.updateVelocity(vCrackleBefore, 0, 0.05, 0.2, 2.0, crackleState);
+    expect(resCrackleBefore.gravityScale).toBeCloseTo(0.3, 2);
+
+    const vCrackleInside = new THREE.Vector3(10, 0, 0);
+    const resCrackleInside = BurstEffectProcessor.updateVelocity(vCrackleInside, 0, 0.05, 1.5, 2.0, crackleState);
+    expect(resCrackleInside.gravityScale).toBeCloseTo(0.18, 2);
+  });
+
+  it('should enforce timing windows for ghost-flare, breathing-pulse, and diamond-scintillation', () => {
+    const particle = BurstParticleFactory.createParticle({
+      effects: [
+        { type: 'ghost-flare', start: 0.8, end: 1.8 }
+      ],
+      maxLife: 2.0,
+      color: new THREE.Color(1, 0.5, 0.2)
+    });
+
+    expect(particle.effectWindows['ghost-flare']).toBeDefined();
+    particle.age = 0.2;
+    expect(BurstEffectProcessor.isEffectActive(particle, 'ghost-flare')).toBe(false);
+
+    particle.age = 1.0; // Early inside [0.8, 1.8] -> dark phase of ghost-flare
+    expect(BurstEffectProcessor.isEffectActive(particle, 'ghost-flare')).toBe(true);
+    const darkCol = BurstEffectProcessor.resolveParticleColor(particle, 0.5, {
+      hasGhostFlare: true,
+      profile: { thermalCooling: false }
+    });
+    expect(darkCol.r).toBeLessThan(0.1);
+
+    particle.age = 1.5; // Late inside [0.8, 1.8] -> bright reignite surge
+    const flareCol = BurstEffectProcessor.resolveParticleColor(particle, 0.75, {
+      hasGhostFlare: true,
+      profile: { thermalCooling: false }
+    });
+    expect(flareCol.r).toBeGreaterThan(1.0);
+
+    // Breathing pulse with both preset boolean and timed effect object must honor the window
+    const breathParticle = BurstParticleFactory.createParticle({
+      effects: [
+        { type: 'breathing-pulse', start: 0.6, end: 1.4 }
+      ],
+      preset: { breathingPulse: true },
+      maxLife: 2.0,
+      color: new THREE.Color(0.5, 0.5, 0.5)
+    });
+    expect(breathParticle.effectWindows['breathing-pulse']).toBeDefined();
+    breathParticle.age = 0.1;
+    expect(BurstEffectProcessor.isEffectActive(breathParticle, 'breathing-pulse')).toBe(false);
+    breathParticle.age = 1.0;
+    expect(BurstEffectProcessor.isEffectActive(breathParticle, 'breathing-pulse')).toBe(true);
+  });
+
+  it('should preserve timed flow in spawnSecondBurst and prevent parent flow leakage in triggerMultiNestedBurst', () => {
+    const scene = new THREE.Scene();
+    const system = new FireworkSystem(scene);
+
+    // 1. Second Burst preserves timed flow window on child particles
+    const childParticles = [];
+    system.spawnSecondBurst(
+      {
+        position: new THREE.Vector3(0, 80, 0),
+        velocity: new THREE.Vector3(0, 0, 0),
+        heightProfile: null,
+        shellId: 'sb-timed-flow',
+        secondBurstConfig: {
+          shapeType: 'sphere',
+          dynamicsType: 'standard',
+          scale: 0.4,
+          color: '#00e5ff',
+          effects: [
+            { type: 'flow', startRatio: 0.5, endRatio: 0.9 }
+          ]
+        }
+      },
+      childParticles
+    );
+    expect(childParticles.length).toBeGreaterThan(0);
+    expect(childParticles[0].effectState.flow).toBe(true);
+    expect(childParticles[0].effectState.effectTimings.flow.length).toBe(1);
+    expect(childParticles[0].effectState.effectTimings.flow[0].startRatio).toBe(0.5);
+
+    // 2. Multi-Nested stage without flow does NOT inherit parent flow flag
+    const parentPreset = {
+      multiNested: true,
+      flow: true,
+      ghost: true,
+      effects: [{ type: 'flow', startRatio: 0.2, endRatio: 0.8 }],
+      stages: [
+        {
+          shapeType: 'ring',
+          dynamicsType: 'standard',
+          color: '#ffd700',
+          delay: 0.0,
+          scale: 0.8,
+          effects: []
+        }
+      ]
+    };
+
+    system.triggerMultiNestedBurst(
+      new THREE.Vector3(0, 100, 0),
+      new THREE.Color('#ff0000'),
+      'sphere',
+      parentPreset,
+      0
+    );
+    expect(system.burstParticles.length).toBeGreaterThan(0);
+    expect(system.burstParticles[0].effectState.flow).toBe(false);
+    expect(system.burstParticles[0].effectState.ghost).toBe(false);
+
+    system.clear();
+  });
 });
