@@ -3085,7 +3085,12 @@ export class FireworkSystem {
     const childShape = BurstShapeGenerator.resolveShape(cfg.shapeType || 'sphere');
     const childDynamics = cfg.dynamicsType || 'standard';
     const childScale = typeof cfg.scale === 'number' ? cfg.scale : 0.35;
-    const childColor = new THREE.Color(cfg.color || '#ffd700');
+    const isRandomChildColor = !cfg.color || cfg.color === 'random';
+    const childColor = new THREE.Color(
+      isRandomChildColor
+        ? FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)]
+        : cfg.color
+    );
     const childEffects = Array.isArray(cfg.effects) ? cfg.effects : [];
     const isInstantBurst = Boolean(cfg.instantBurst);
     const hasPistil = Boolean(cfg.pistil);
@@ -3158,8 +3163,12 @@ export class FireworkSystem {
       : (isContourLongBurn ? (FIREWORK_CONFIG.BURST?.longBurnMultiplier ?? 2.2) : 1.0);
 
     let childColor2 = null;
-    if (cfg.secondColor && cfg.secondColor !== cfg.color) {
+    if (cfg.secondColor && cfg.secondColor !== 'random' && cfg.secondColor !== cfg.color) {
       childColor2 = new THREE.Color(cfg.secondColor);
+    } else if (cfg.secondColor === 'random') {
+      childColor2 = new THREE.Color(
+        FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)]
+      );
     } else if (isGhostEffect || isCCEffect) {
       childColor2 = childColor.clone();
     }

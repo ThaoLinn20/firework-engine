@@ -346,5 +346,49 @@ describe('Second Burst Feature', () => {
         expect(typeof p.phase).toBe('number');
       });
     });
+
+    it('preserves random color through resolveSecondBurstConfig and spawns varied vibrant child colors', () => {
+      const resolved = resolveSecondBurstConfig({
+        secondBurst: {
+          enabled: true,
+          childShells: [
+            {
+              ratio: 0.3,
+              shapeType: 'sphere',
+              dynamicsType: 'standard',
+              color: 'random',
+              scale: 0.4,
+              effects: ['strobe']
+            }
+          ]
+        }
+      });
+
+      expect(resolved.childShells[0].color).toBe('random');
+
+      const seenHexColors = new Set();
+      for (let i = 0; i < 24; i++) {
+        const activeParticles = [];
+        fireworkSystem.spawnSecondBurst(
+          {
+            position: new THREE.Vector3(0, 80, 0),
+            velocity: new THREE.Vector3(0, 0, 0),
+            heightProfile: null,
+            shellId: `random-color-shell-${i}`,
+            secondBurstConfig: resolved.childShells[0]
+          },
+          activeParticles
+        );
+        expect(activeParticles.length).toBeGreaterThan(0);
+        const firstColor = activeParticles[0].baseColor;
+        expect(Number.isFinite(firstColor.r)).toBe(true);
+        expect(Number.isFinite(firstColor.g)).toBe(true);
+        expect(Number.isFinite(firstColor.b)).toBe(true);
+        seenHexColors.add(firstColor.getHexString());
+      }
+
+      // Across 24 random child bursts, we should observe multiple distinct colors (not stuck on fixed gold)
+      expect(seenHexColors.size).toBeGreaterThan(1);
+    });
   });
 });
