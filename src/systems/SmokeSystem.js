@@ -235,6 +235,9 @@ export class SmokeSystem {
       uActiveLightCount: {
         value: 0.0
       },
+      uVolumetricScattering: {
+        value: this.quality === 'low' ? 0.0 : 1.0
+      },
       uLightPositions: {
         value: [
           new THREE.Vector3(0, 100, 0),
@@ -291,6 +294,7 @@ export class SmokeSystem {
       shader.uniforms.uGpuSim = this.smokeUniforms.uGpuSim;
       shader.uniforms.uWind = this.smokeUniforms.uWind;
       shader.uniforms.uActiveLightCount = this.smokeUniforms.uActiveLightCount;
+      shader.uniforms.uVolumetricScattering = this.smokeUniforms.uVolumetricScattering;
       shader.uniforms.uLightPositions = this.smokeUniforms.uLightPositions;
       shader.uniforms.uLightColors = this.smokeUniforms.uLightColors;
       shader.uniforms.uLightIntensities = this.smokeUniforms.uLightIntensities;
@@ -428,6 +432,7 @@ export class SmokeSystem {
         #define MAX_LIGHTS 4
         uniform float uTime;
         uniform float uActiveLightCount;
+        uniform float uVolumetricScattering;
         uniform vec3 uLightPositions[MAX_LIGHTS];
         uniform vec3 uLightColors[MAX_LIGHTS];
         uniform float uLightIntensities[MAX_LIGHTS];
@@ -493,6 +498,7 @@ export class SmokeSystem {
         float r2 = clamp(dot(centeredP, centeredP) * 4.0, 0.0, 1.0);
         float nz = sqrt(max(0.0, 1.0 - r2));
         float edgeScattering = pow(1.0 - nz, 1.6) * 0.55;
+        vec3 viewToSmokeDir = normalize(vWorldPos - cameraPosition);
 
         int activeLights = int(clamp(uActiveLightCount, 0.0, float(MAX_LIGHTS)));
 
@@ -526,7 +532,26 @@ export class SmokeSystem {
               1.25
             );
 
-            float lightIllum = (NdotL + edgeScattering) * lightAtten * lIntensity * 2.5;
+            float scatteringTerm = edgeScattering;
+            float phaseFactor = 1.0;
+            if (uVolumetricScattering > 0.5) {
+              vec3 lightDir3D = toLight / max(distToLight, 0.001);
+              // cosTheta: +1 when explosion is behind smoke (silver-lining backlit), -1 when in front
+              float cosTheta = dot(viewToSmokeDir, lightDir3D);
+              float gFwd = 0.52;
+              float hgFwd = (1.0 - gFwd * gFwd) / pow(max(0.08, 1.0 + gFwd * gFwd - 2.0 * gFwd * cosTheta), 1.5);
+              float gBack = -0.25;
+              float hgBack = (1.0 - gBack * gBack) / pow(max(0.08, 1.0 + gBack * gBack - 2.0 * gBack * cosTheta), 1.5);
+              phaseFactor = clamp(0.60 * hgFwd + 0.40 * hgBack, 0.45, 1.65);
+
+              // Self-shadowing optical depth: dense center absorbs backlit energy while ruffled rims glow
+              float rimGlow = pow(1.0 - nz, 1.45) * clamp(hgFwd * 0.42, 0.12, 0.85);
+              float coreTransmittance = mix(1.0, 0.72 + 0.28 * (1.0 - nz), clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));
+              scatteringTerm = rimGlow;
+              NdotL *= coreTransmittance;
+            }
+
+            float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.35;
 
             // Phan tich do bao hoa mau (color saturation) cua anh sang phao hoa
             float maxChan = max(lColor.r, max(lColor.g, lColor.b));
@@ -1090,6 +1115,13 @@ export class SmokeSystem {
 
   setQuality(qualityStr) {
     this.quality = qualityStr;
+    if (this.smokeUniforms?.uVolumetricScattering) {
+      this.smokeUniforms.uVolumetricScattering.value = (
+        qualityStr === 'medium' || qualityStr === 'high'
+      )
+        ? 1.0
+        : 0.0;
+    }
     this.updateCapacities();
     if (this.quality === 'off') {
       this.clear();

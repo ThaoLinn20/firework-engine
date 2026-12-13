@@ -619,4 +619,32 @@ describe('SmokeSystem', () => {
     expect(launchRgb.b).toBeGreaterThan(0.8);
     expect(launchRgb.r).toBeLessThan(0.35);
   });
+
+  it('should toggle Henyey-Greenstein volumetric scattering uniform across smoke quality tiers', () => {
+    smokeSystem.setQuality('low');
+    expect(smokeSystem.smokeUniforms.uVolumetricScattering.value).toBe(0.0);
+
+    smokeSystem.setQuality('medium');
+    expect(smokeSystem.smokeUniforms.uVolumetricScattering.value).toBe(1.0);
+
+    smokeSystem.setQuality('high');
+    expect(smokeSystem.smokeUniforms.uVolumetricScattering.value).toBe(1.0);
+
+    smokeSystem.setQuality('off');
+    expect(smokeSystem.smokeUniforms.uVolumetricScattering.value).toBe(0.0);
+
+    // Verify shader patch compiles with Henyey-Greenstein scattering uniforms
+    const mockShader = {
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>',
+      fragmentShader: '#include <map_particle_fragment>\n#include <fog_fragment>'
+    };
+    smokeSystem.smokePoints.material.onBeforeCompile(mockShader);
+    expect(mockShader.uniforms.uVolumetricScattering).toBe(
+      smokeSystem.smokeUniforms.uVolumetricScattering
+    );
+    expect(mockShader.fragmentShader).toContain('uVolumetricScattering');
+    expect(mockShader.fragmentShader).toContain('hgFwd');
+    expect(mockShader.fragmentShader).toContain('coreTransmittance');
+  });
 });
