@@ -157,7 +157,7 @@ export class TrailSystem {
     };
 
     this.trailMaterial = new THREE.PointsMaterial({
-      size: 8,
+      size: 13,
       color: 0xffffff,
       vertexColors: true,
       transparent: true,
@@ -275,9 +275,9 @@ export class TrailSystem {
             gl_PointSize = 0.0;
           } else if (uGpuSim > 0.5) {
             // Gently widen trail ember puff as it cools and disperses behind the star
-            gl_PointSize = size * mix(0.95, 1.65, vGpuLifeRatio);
+            gl_PointSize = size * mix(1.05, 2.05, vGpuLifeRatio);
           } else {
-            gl_PointSize = size * 1.15;
+            gl_PointSize = size * 1.35;
           }
           `
         );
@@ -309,11 +309,11 @@ export class TrailSystem {
           float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));
           float edgeDamp = mix(1.0, 0.70, whiteness);
 
-          // Soft Gaussian-like pyrotechnic ember falloff (eliminates harsh razor-thin white wire lines)
+          // Soft Gaussian-like pyrotechnic ember falloff (plush glowing spark trail, no razor-thin wire)
           float normDist = clamp(dist / max(0.001, uEdgeSoftness), 0.0, 1.0);
-          float softHalo = pow(1.0 - normDist, 2.2) * 0.42 * edgeDamp;
-          float emberCore = exp(-normDist * normDist * 10.0) * 0.55;
-          vec3 emberRgb = mix(baseRgb, vec3(1.0, 0.96, 0.88), emberCore * 0.55);
+          float softHalo = pow(1.0 - normDist, 1.75) * 0.44 * edgeDamp;
+          float emberCore = exp(-normDist * normDist * 6.5) * 0.50;
+          vec3 emberRgb = mix(baseRgb, vec3(1.0, 0.96, 0.88), emberCore * 0.50);
           float finalAlpha = clamp(emberCore + softHalo, 0.0, 1.0);
 
           diffuseColor = vec4(emberRgb, finalAlpha * baseAlpha);

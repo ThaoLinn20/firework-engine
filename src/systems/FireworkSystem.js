@@ -4758,8 +4758,8 @@ export class FireworkSystem {
           const trailLifeScale = p.trailThick ? 1.25 : (p.trailThin ? 0.65 : 1.0);
           const currentLife = (trailLife || 0.8) * (0.2 + 0.8 * parentFade) * trailLifeScale;
           const trailGrav = isCometRing ? 0.0 : 0.85;
-          const trailDrag = isCometRing ? 1.2 : 1.55;
-          const velScatter = isCometRing ? 1.4 : (p.trailThick ? 5.6 : 4.6);
+          const trailDrag = isCometRing ? 1.2 : 1.15;
+          const velScatter = isCometRing ? 4.0 : (p.trailThick ? 19.0 : 15.0);
 
           // Trajectory segment interpolation
           const startPos = p.prevPosition || p.position;
@@ -5431,22 +5431,22 @@ export class FireworkSystem {
         (p.renderSize || 0) > 0.001 &&
         (p.color.r + p.color.g + p.color.b) > 0.001
       ) {
-        // Subtle velocity streak without hard 1px geometric white wire
-        const lineOp = op * 0.36;
+        // Ultra-subtle velocity streak so it never draws a 1px thread inside lush burst trails
+        const lineOp = op * 0.18;
         this.burstLineColorsArray[v0] = THREE.MathUtils.lerp(
           p.color.r,
           1.0,
-          0.25
+          0.12
         ) * lineOp;
         this.burstLineColorsArray[v0 + 1] = THREE.MathUtils.lerp(
           p.color.g,
           1.0,
-          0.25
+          0.12
         ) * lineOp;
         this.burstLineColorsArray[v0 + 2] = THREE.MathUtils.lerp(
           p.color.b,
           1.0,
-          0.25
+          0.12
         ) * lineOp;
 
         // Tail: colored hue fading softly out
