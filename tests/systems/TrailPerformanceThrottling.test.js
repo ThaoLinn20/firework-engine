@@ -161,13 +161,13 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
     expect(trailSystem.allocatedMaxTrailParticles).toBeGreaterThanOrEqual(480000);
 
     trailSystem.setGraphicsQuality('low');
-    expect(trailSystem.maxTrailParticles).toBe(Math.floor(baseMax * 0.4));
+    expect(trailSystem.maxTrailParticles).toBe(Math.round(baseMax * 0.6));
 
     trailSystem.setGraphicsQuality('medium');
     expect(trailSystem.maxTrailParticles).toBe(baseMax);
 
     trailSystem.setGraphicsQuality('high');
-    expect(trailSystem.maxTrailParticles).toBe(Math.floor(baseMax * 1.6));
+    expect(trailSystem.maxTrailParticles).toBe(baseMax);
     expect(trailSystem.maxTrailParticles).toBeLessThanOrEqual(
       trailSystem.allocatedMaxTrailParticles
     );
@@ -175,13 +175,19 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
 
   it('should keep FireworkSystem maxBurstParticles aligned with allocatedMaxBurstParticles', () => {
     expect(fireworkSystem.allocatedMaxBurstParticles).toBe(100000);
+    const baseBurstMax = FIREWORK_CONFIG.SYSTEM.maxBurstParticles;
 
     fireworkSystem.setGraphicsQuality('high');
+    expect(fireworkSystem.graphicsQualityMultiplier).toBe(1.0);
+    expect(fireworkSystem.maxBurstParticles).toBe(
+      Math.min(fireworkSystem.allocatedMaxBurstParticles, Math.round(baseBurstMax * 2.0))
+    );
     expect(fireworkSystem.maxBurstParticles).toBeLessThanOrEqual(
       fireworkSystem.allocatedMaxBurstParticles
     );
 
     fireworkSystem.setGraphicsQuality('medium');
+    expect(fireworkSystem.graphicsQualityMultiplier).toBe(1.0);
     expect(fireworkSystem.maxBurstParticles).toBeLessThanOrEqual(
       fireworkSystem.allocatedMaxBurstParticles
     );

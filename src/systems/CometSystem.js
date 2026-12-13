@@ -164,13 +164,8 @@ export class CometSystem {
 
   setGraphicsQuality(quality) {
     this.graphicsQuality = quality;
-    if (quality === 'low') {
-      this.graphicsQualityMultiplier = 0.6;
-    } else if (quality === 'medium') {
-      this.graphicsQualityMultiplier = 1.0;
-    } else if (quality === 'high') {
-      this.graphicsQualityMultiplier = 1.25;
-    }
+    // Preserve choreographed comet cluster counts across all graphics profiles
+    this.graphicsQualityMultiplier = 1.0;
   }
 
   setSmokeSystem(smokeSystem) {

@@ -273,7 +273,7 @@ export class FireworkSystem {
     this.graphicsQuality = quality;
     const baseMax = FIREWORK_CONFIG.SYSTEM.maxBurstParticles;
     if (quality === 'low') {
-      this.graphicsQualityMultiplier = 0.5;
+      this.graphicsQualityMultiplier = 0.65;
       this.maxBurstParticles = Math.min(
         this.allocatedMaxBurstParticles,
         Math.round(baseMax * 0.5)
@@ -285,10 +285,10 @@ export class FireworkSystem {
         baseMax
       );
     } else if (quality === 'high') {
-      this.graphicsQualityMultiplier = 1.5;
+      this.graphicsQualityMultiplier = 1.0;
       this.maxBurstParticles = Math.min(
         this.allocatedMaxBurstParticles,
-        Math.round(baseMax * 1.6667)
+        Math.round(baseMax * 2.0)
       );
     }
   }
@@ -3136,7 +3136,8 @@ export class FireworkSystem {
       : 0;
 
     const totalToSpawn = childParticleCount + pistilCount;
-    const maxGlobalBurst = FIREWORK_CONFIG.SYSTEM?.maxBurstParticles ?? 20000;
+    const maxGlobalBurst = this.maxBurstParticles
+      ?? (FIREWORK_CONFIG.SYSTEM?.maxBurstParticles ?? 20000);
     if (activeParticles.length + totalToSpawn > maxGlobalBurst) {
       return;
     }

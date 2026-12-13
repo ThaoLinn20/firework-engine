@@ -396,11 +396,9 @@ export class TrailSystem {
   setGraphicsQuality(quality) {
     const baseMax = FIREWORK_CONFIG.SYSTEM.maxTrailParticles;
     if (quality === 'low') {
-      this.maxTrailParticles = Math.round(baseMax * 0.4);
-    } else if (quality === 'medium') {
+      this.maxTrailParticles = Math.round(baseMax * 0.6);
+    } else {
       this.maxTrailParticles = baseMax;
-    } else if (quality === 'high') {
-      this.maxTrailParticles = Math.round(baseMax * 1.6);
     }
   }
 
