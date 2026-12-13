@@ -4755,11 +4755,19 @@ export class FireworkSystem {
           }
           _scratchBurstTrailColor.multiplyScalar(currentIntensity);
 
-          const trailLifeScale = p.trailThick ? 1.25 : (p.trailThin ? 0.65 : 1.0);
+          const isLongLingeringTrail = (
+            p.effectType === 'willow'
+            || p.effectType === 'kamuro'
+            || p.effectType === 'brocade'
+            || p.effectType === 'crysanthemum-trail'
+            || p.effectType === 'falling-comets-glitter'
+            || p.trailThick
+          );
+          const trailLifeScale = p.trailThick ? 1.20 : (p.trailThin ? 0.55 : (isLongLingeringTrail ? 1.0 : 0.62));
           const currentLife = (trailLife || 0.8) * (0.2 + 0.8 * parentFade) * trailLifeScale;
           const trailGrav = isCometRing ? 0.0 : 0.85;
-          const trailDrag = isCometRing ? 1.2 : 1.15;
-          const velScatter = isCometRing ? 4.0 : (p.trailThick ? 19.0 : 15.0);
+          const trailDrag = isCometRing ? 1.2 : 1.35;
+          const velScatter = isCometRing ? 1.6 : (p.trailThick ? 7.5 : 5.2);
 
           // Trajectory segment interpolation
           const startPos = p.prevPosition || p.position;
@@ -4789,7 +4797,7 @@ export class FireworkSystem {
               alpha
             );
 
-            // Organic velocity dispersion lets trail sparks bloom softly sideways as they cool
+            // Mild lateral dispersion separates only the surviving long-lived embers at the tail
             _scratchBurstTrailVel.copy(p.velocity).multiplyScalar(
               isCometRing ? 0.7 : 0.24
             );
@@ -4797,15 +4805,21 @@ export class FireworkSystem {
             _scratchBurstTrailVel.y += (Math.random() - 0.5) * velScatter;
             _scratchBurstTrailVel.z += (Math.random() - 0.5) * velScatter;
 
-            const organicOpacity = 0.40 + Math.random() * 0.30;
+            // Uniform opacity at birth keeps the neck cohesive; bimodal lifetime breaks up only the tail
+            const isLongSurvivor = Math.random() < (isLongLingeringTrail ? 0.45 : 0.28);
+            const sparkLifeMul = isCometRing
+              ? 1.0
+              : (isLongLingeringTrail
+                ? currentLife * (isLongSurvivor ? (0.95 + Math.random() * 0.45) : (0.55 + Math.random() * 0.25))
+                : currentLife * (isLongSurvivor ? (0.85 + Math.random() * 0.55) : (0.24 + Math.random() * 0.24)));
 
             this.trailSystem?.spawnTrailParticle?.(
               _scratchLerpPos,
               _scratchBurstTrailColor,
-              isCometRing ? 1.0 : currentLife,
+              sparkLifeMul,
               false,
               isCometRing ? currentLife : null,
-              organicOpacity,
+              0.38,
               false,
               _scratchBurstTrailVel,
               trailGrav,

@@ -230,16 +230,16 @@ export class TrailSystem {
                 vec3 c = aBaseColor.rgb;
 
                 if (mode == 0.0) {
-                  if (lifeRatio < 0.15) {
-                    float flashT = (1.0 - lifeRatio / 0.15) * 0.35;
-                    c.r += (max(c.r, 1.05) - c.r) * flashT;
-                    c.g += (max(c.g, 1.02) - c.g) * (flashT * 0.857);
-                    c.b += (max(c.b, 1.0) - c.b) * (flashT * 0.714);
-                  } else if (lifeRatio > 0.65) {
-                    float coolT = (lifeRatio - 0.65) / 0.35;
-                    c.r += (0.95 - c.r) * (coolT * 0.5);
-                    c.g += (0.38 - c.g) * (coolT * 0.6);
-                    c.b += (0.05 - c.b) * (coolT * 0.8);
+                  if (lifeRatio < 0.12) {
+                    float flashT = (1.0 - lifeRatio / 0.12) * 0.25;
+                    c.r += (max(c.r, 1.02) - c.r) * flashT;
+                    c.g += (max(c.g, 0.98) - c.g) * (flashT * 0.85);
+                    c.b += (max(c.b, 0.92) - c.b) * (flashT * 0.65);
+                  } else if (lifeRatio > 0.35) {
+                    float coolT = (lifeRatio - 0.35) / 0.65;
+                    c.r += (0.98 - c.r) * (coolT * 0.55);
+                    c.g += (0.48 - c.g) * (coolT * 0.65);
+                    c.b += (0.08 - c.b) * (coolT * 0.85);
                   }
                 } else if (mode == 1.0) {
                   float timeMs = uTime * 1000.0 + aEffectParams.y;
