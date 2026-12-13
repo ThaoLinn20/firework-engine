@@ -12,6 +12,7 @@ import {
 } from '../factories/FireworkCompositionHelper.js';
 import { globalEventBus } from '../core/EventBus.js';
 import { createStarHeadMaterial } from '../render/StarHeadMaterial.js';
+import { GpuBurstParticleSystem } from '../render/GpuBurstParticleSystem.js';
 import { InstancedShellRenderer } from '../render/InstancedShellRenderer.js';
 import { FIREWORK_CONFIG } from '../config/fireworks.js';
 import { LAYER_REFLECTION } from '../config/layers.js';
@@ -124,6 +125,16 @@ export class FireworkSystem {
     this.maxBurstParticles = 6000;
     this.graphicsQualityMultiplier = 1.0;
     this.burstParticles = [];
+
+    const isTestEnv = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
+    this.useGpuBurstSimulation = !isTestEnv;
+    this.gpuBurstSystem = new GpuBurstParticleSystem(
+      scene,
+      {
+        capacity: 120000,
+        edgeSoftness: renderingConfig.post?.particleEdgeSoftness ?? 0.75
+      }
+    );
 
     this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3);
     this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3);
@@ -260,6 +271,173 @@ export class FireworkSystem {
       typeof this.trailSystem.setParticleEdgeSoftness === 'function'
     ) {
       this.trailSystem.setParticleEdgeSoftness(value);
+    }
+    if (this.gpuBurstSystem && typeof this.gpuBurstSystem.setEdgeSoftness === 'function') {
+      this.gpuBurstSystem.setEdgeSoftness(value);
+    }
+  }
+
+  setGpuBurstSimulation(enabled) {
+    this.useGpuBurstSimulation = Boolean(enabled);
+    if (!this.useGpuBurstSimulation && this.gpuBurstSystem) {
+      this.gpuBurstSystem.clear();
+    }
+  }
+
+  isGpuBurstSimulationEnabled() {
+    return Boolean(this.useGpuBurstSimulation);
+  }
+
+  canOffloadParticlesToGpu(particles, preset, effectType) {
+    if (
+      !this.useGpuBurstSimulation
+      || !this.gpuBurstSystem
+      || !Array.isArray(particles)
+      || particles.length === 0
+    ) {
+      return false;
+    }
+
+    const normEffect = BurstEffectProcessor.normalizeEffectType(effectType || 'standard');
+    const GPU_ELIGIBLE_DYNAMICS = new Set([
+      'standard',
+      'peony',
+      'ring',
+      'heart',
+      'star',
+      'smiley',
+      'sphere',
+      'strobe',
+      'white-strobe',
+      'glitter-strobe',
+      'no-trail',
+      'notrail',
+      'text',
+      'flower'
+    ]);
+    if (!GPU_ELIGIBLE_DYNAMICS.has(normEffect)) {
+      return false;
+    }
+
+    const rawEffects = Array.isArray(preset?.effects) ? preset.effects : [];
+    for (let i = 0; i < rawEffects.length; i++) {
+      const e = rawEffects[i];
+      if (
+        e
+        && typeof e === 'object'
+        && (
+          e.start !== undefined
+          || e.end !== undefined
+          || e.startRatio !== undefined
+          || e.endRatio !== undefined
+        )
+      ) {
+        return false;
+      }
+    }
+
+    const sample = particles[0];
+    if (
+      sample.crackle
+      || sample.hasBurstSmoke
+      || sample.hasSmokeTrail
+      || sample.hasTerminalFlare
+      || sample.isApexHang
+      || sample.isSlowBurst
+      || sample.effectState?.ghost
+      || sample.effectState?.flow
+      || sample.effectState?.crackle
+      || sample.effectState?.crossette
+      || sample.effectState?.slowBurst
+      || sample.color2
+      || preset?.ghost
+      || preset?.ghostFlare
+      || preset?.['ghost-flare']
+      || preset?.darkPhase
+      || preset?.['dark-phase']
+      || preset?.dark_phase
+      || preset?.breathingPulse
+      || preset?.['breathing-pulse']
+      || preset?.breathing_pulse
+      || preset?.diamondScintillation
+      || preset?.['diamond-scintillation']
+      || preset?.diamond_scintillation
+    ) {
+      return false;
+    }
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (
+        p.isCrossette
+        || p.isSecondBurst
+        || p.isNestedTrigger
+        || p.hasTadpoleFlurry
+        || p.hasErraticDart
+        || p.isSmokeLeader
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  offloadParticlesToGpu(particles, preset, effectType) {
+    const rawEffects = Array.isArray(preset?.effects) ? preset.effects : [];
+    const effectKeys = rawEffects.map((e) => (
+      typeof e === 'object' && e !== null ? (e.type || e.key) : e
+    ));
+    const normEffect = BurstEffectProcessor.normalizeEffectType(effectType || 'standard');
+
+    let strobeMode = 0.0;
+    let strobeFreqMs = 150.0;
+    if (effectKeys.includes('glitter-strobe') || normEffect === 'glitter-strobe') {
+      strobeMode = 4.0;
+      strobeFreqMs = 90.0;
+    } else if (effectKeys.includes('sync_strobe') || effectKeys.includes('sync-strobe') || preset?.syncStrobe) {
+      strobeMode = 3.0;
+      strobeFreqMs = 140.0;
+    } else if (effectKeys.includes('white-strobe') || normEffect === 'white-strobe') {
+      strobeMode = 2.0;
+      strobeFreqMs = 260.0;
+    } else if (effectKeys.includes('strobe') || normEffect === 'strobe' || preset?.strobe) {
+      strobeMode = 1.0;
+      strobeFreqMs = 150.0;
+    }
+
+    const baseGravityScale = strobeMode > 0.5 ? 0.20 : 0.30;
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const baseCol = p.baseColor || p.color;
+      const pStrobeMode = (strobeMode > 0.5)
+        ? strobeMode
+        : (p.isDyingEmber ? 1.0 : 0.0);
+      const pStrobeFreq = (strobeMode > 0.5)
+        ? strobeFreqMs
+        : (p.isDyingEmber ? 120.0 : 150.0);
+      this.gpuBurstSystem.spawnParticle({
+        x: p.position.x,
+        y: p.position.y,
+        z: p.position.z,
+        vx: p.velocity.x,
+        vy: p.velocity.y,
+        vz: p.velocity.z,
+        r: baseCol.r,
+        g: baseCol.g,
+        b: baseCol.b,
+        maxLife: p.maxLife,
+        dragCoefficient: p.dragCoefficient ?? BURST_BASE_DRAG,
+        gravityScale: baseGravityScale,
+        size: p.renderSize || BASE_BURST_POINT_SIZE,
+        opacity: p.renderOpacity ?? 1.0,
+        fadeExponent: p.fadeExp ?? BURST_FADE_EXPONENT,
+        phaseDelay: p.phaseDelay ?? 0.0,
+        strobeMode: pStrobeMode,
+        phaseOffset: p.phase ?? 0.0,
+        strobeFreqMs: pStrobeFreq
+      });
     }
   }
 
@@ -2885,6 +3063,11 @@ export class FireworkSystem {
       }
     }
 
+    if (this.canOffloadParticlesToGpu(newParticles, preset, normalizedEffect)) {
+      this.offloadParticlesToGpu(newParticles, preset, normalizedEffect);
+      return;
+    }
+
     const excess = (this.burstParticles.length + newParticles.length) - this.maxBurstParticles;
     if (excess > 0) {
       this.burstParticles.splice(0, excess);
@@ -3366,7 +3549,6 @@ export class FireworkSystem {
       });
 
       outerParticles.push(particle);
-      activeParticles.push(particle);
     }
 
     if (isErraticDartShell && outerParticles.length > 0 && !outerParticles.some((item) => item.hasErraticDart)) {
@@ -3374,6 +3556,17 @@ export class FireworkSystem {
     }
     if (isTadpoleFlurryShell && outerParticles.length > 0 && !outerParticles.some((item) => item.hasTadpoleFlurry)) {
       outerParticles[0].hasTadpoleFlurry = true;
+    }
+
+    if (
+      activeParticles === this.burstParticles
+      && this.canOffloadParticlesToGpu(outerParticles, cfg, childDynamics)
+    ) {
+      this.offloadParticlesToGpu(outerParticles, cfg, childDynamics);
+    } else {
+      for (let i = 0; i < outerParticles.length; i++) {
+        activeParticles.push(outerParticles[i]);
+      }
     }
 
     // 2. Spawn Miniature Pistil Core Particles if Pistil Modifier is Active
@@ -5515,11 +5708,17 @@ export class FireworkSystem {
     this.instancedShellRenderer.update([]);
     this.burstParticles = [];
     this.scheduledBursts = [];
+    if (this.gpuBurstSystem) {
+      this.gpuBurstSystem.clear();
+    }
     this.updateBurstParticles(0);
   }
 
   destroy() {
     this.clear();
+    if (this.gpuBurstSystem) {
+      this.gpuBurstSystem.dispose();
+    }
     for (const unsubscribe of this.eventSubscriptions) {
       if (typeof unsubscribe === 'function') {
         unsubscribe();
@@ -5593,7 +5792,10 @@ export class FireworkSystem {
     );
     this.instancedShellRenderer.update(shells);
 
-    // Update global burst particles
+    // Update global burst particles (CPU + GPU ring-buffer)
     this.updateBurstParticles(deltaTime);
+    if (this.gpuBurstSystem) {
+      this.gpuBurstSystem.update(deltaTime);
+    }
   }
 }

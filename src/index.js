@@ -61,6 +61,7 @@ export { CometEntity } from './entities/CometEntity.js';
 
 // Renderers & Materials
 export { createStarHeadMaterial } from './render/StarHeadMaterial.js';
+export { GpuBurstParticleSystem } from './render/GpuBurstParticleSystem.js';
 
 // Systems & Renderers
 export { FireworkSystem } from './systems/FireworkSystem.js';
