@@ -4950,11 +4950,9 @@ export class FireworkSystem {
 
           const trailLifeScale = p.trailThick ? 1.25 : (p.trailThin ? 0.65 : 1.0);
           const currentLife = (trailLife || 0.8) * (0.2 + 0.8 * parentFade) * trailLifeScale;
-          _scratchBurstTrailVel.copy(p.velocity).multiplyScalar(
-            isCometRing ? 0.7 : 0.25
-          );
-          const trailGrav = isCometRing ? 0.0 : 0.8;
-          const trailDrag = isCometRing ? 1.2 : 1.6;
+          const trailGrav = isCometRing ? 0.0 : 0.85;
+          const trailDrag = isCometRing ? 1.2 : 1.55;
+          const velScatter = isCometRing ? 1.4 : (p.trailThick ? 5.6 : 4.6);
 
           // Trajectory segment interpolation
           const startPos = p.prevPosition || p.position;
@@ -4984,13 +4982,23 @@ export class FireworkSystem {
               alpha
             );
 
+            // Organic velocity dispersion lets trail sparks bloom softly sideways as they cool
+            _scratchBurstTrailVel.copy(p.velocity).multiplyScalar(
+              isCometRing ? 0.7 : 0.24
+            );
+            _scratchBurstTrailVel.x += (Math.random() - 0.5) * velScatter;
+            _scratchBurstTrailVel.y += (Math.random() - 0.5) * velScatter;
+            _scratchBurstTrailVel.z += (Math.random() - 0.5) * velScatter;
+
+            const organicOpacity = 0.40 + Math.random() * 0.30;
+
             this.trailSystem?.spawnTrailParticle?.(
               _scratchLerpPos,
               _scratchBurstTrailColor,
               isCometRing ? 1.0 : currentLife,
               false,
               isCometRing ? currentLife : null,
-              0.65,
+              organicOpacity,
               false,
               _scratchBurstTrailVel,
               trailGrav,
@@ -5616,27 +5624,28 @@ export class FireworkSystem {
         (p.renderSize || 0) > 0.001 &&
         (p.color.r + p.color.g + p.color.b) > 0.001
       ) {
-        // Head: whitened core
+        // Subtle velocity streak without hard 1px geometric white wire
+        const lineOp = op * 0.36;
         this.burstLineColorsArray[v0] = THREE.MathUtils.lerp(
           p.color.r,
           1.0,
-          0.65
-        ) * op;
+          0.25
+        ) * lineOp;
         this.burstLineColorsArray[v0 + 1] = THREE.MathUtils.lerp(
           p.color.g,
           1.0,
-          0.65
-        ) * op;
+          0.25
+        ) * lineOp;
         this.burstLineColorsArray[v0 + 2] = THREE.MathUtils.lerp(
           p.color.b,
           1.0,
-          0.65
-        ) * op;
+          0.25
+        ) * lineOp;
 
-        // Tail: colored hue fading out
-        this.burstLineColorsArray[v1] = p.color.r * op * 0.15;
-        this.burstLineColorsArray[v1 + 1] = p.color.g * op * 0.15;
-        this.burstLineColorsArray[v1 + 2] = p.color.b * op * 0.15;
+        // Tail: colored hue fading softly out
+        this.burstLineColorsArray[v1] = p.color.r * lineOp * 0.12;
+        this.burstLineColorsArray[v1 + 1] = p.color.g * lineOp * 0.12;
+        this.burstLineColorsArray[v1 + 2] = p.color.b * lineOp * 0.12;
       } else {
         this.burstLineColorsArray[v0] = 0;
         this.burstLineColorsArray[v0 + 1] = 0;

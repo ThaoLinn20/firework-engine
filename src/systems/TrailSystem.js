@@ -184,11 +184,13 @@ export class TrailSystem {
           uniform float uGpuSim;
           varying vec4 vGpuTrailColor;
           varying float vGpuIsDead;
+          varying float vGpuLifeRatio;
         ` + shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
           #include <begin_vertex>
           vGpuIsDead = 0.0;
+          vGpuLifeRatio = 0.0;
           if (uGpuSim > 0.5) {
             float birthTime = aParams.x;
             float life = aParams.y;
@@ -216,6 +218,7 @@ export class TrailSystem {
                 transformed = calculatedPos;
 
                 float lifeRatio = clamp(age / life, 0.0, 1.0);
+                vGpuLifeRatio = lifeRatio;
                 float invR = max(0.0, 1.0 - lifeRatio);
                 float mode = aEffectParams.x;
 
@@ -270,8 +273,11 @@ export class TrailSystem {
           if (uGpuSim > 0.5 && vGpuIsDead > 0.5) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             gl_PointSize = 0.0;
+          } else if (uGpuSim > 0.5) {
+            // Gently widen trail ember puff as it cools and disperses behind the star
+            gl_PointSize = size * mix(0.95, 1.65, vGpuLifeRatio);
           } else {
-            gl_PointSize = size;
+            gl_PointSize = size * 1.15;
           }
           `
         );
@@ -303,27 +309,14 @@ export class TrailSystem {
           float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));
           float edgeDamp = mix(1.0, 0.70, whiteness);
 
-          vec4 stop0 = vec4(1.0, 1.0, 1.0, 1.0);
-          vec4 stop1 = vec4(baseRgb, 0.3 * edgeDamp);
-          vec4 stop2 = vec4(baseRgb, 0.13 * edgeDamp);
-          vec4 stop3 = vec4(baseRgb, 0.0);
-          
-          float outerStart = min(0.32, uEdgeSoftness * 0.45);
-          vec4 gradientColor;
-          if (dist < 0.024) {
-              gradientColor = stop0;
-          } else if (dist < min(0.125, outerStart)) {
-              float t = (dist - 0.024) / max(0.001, min(0.125, outerStart) - 0.024);
-              gradientColor = mix(stop0, stop1, t);
-          } else if (dist < outerStart) {
-              float t = (dist - min(0.125, outerStart)) / max(0.001, outerStart - min(0.125, outerStart));
-              gradientColor = mix(stop1, stop2, t);
-          } else {
-              float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);
-              gradientColor = mix(stop2, stop3, t);
-          }
-          
-          diffuseColor = vec4(gradientColor.rgb, gradientColor.a * baseAlpha);
+          // Soft Gaussian-like pyrotechnic ember falloff (eliminates harsh razor-thin white wire lines)
+          float normDist = clamp(dist / max(0.001, uEdgeSoftness), 0.0, 1.0);
+          float softHalo = pow(1.0 - normDist, 2.2) * 0.42 * edgeDamp;
+          float emberCore = exp(-normDist * normDist * 10.0) * 0.55;
+          vec3 emberRgb = mix(baseRgb, vec3(1.0, 0.96, 0.88), emberCore * 0.55);
+          float finalAlpha = clamp(emberCore + softHalo, 0.0, 1.0);
+
+          diffuseColor = vec4(emberRgb, finalAlpha * baseAlpha);
           `
         );
       }
