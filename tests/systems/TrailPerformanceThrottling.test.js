@@ -191,6 +191,14 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
     expect(fireworkSystem.maxBurstParticles).toBeLessThanOrEqual(
       fireworkSystem.allocatedMaxBurstParticles
     );
+
+    // Invalid or corrupted quality string cleanly falls back to medium
+    fireworkSystem.setGraphicsQuality('invalid_tier');
+    expect(fireworkSystem.graphicsQuality).toBe('medium');
+    expect(fireworkSystem.graphicsQualityMultiplier).toBe(1.0);
+    expect(fireworkSystem.maxBurstParticles).toBe(
+      Math.min(fireworkSystem.allocatedMaxBurstParticles, baseBurstMax)
+    );
   });
 
   it('should adaptively throttle burst trail sub-steps under heavy barrage load', () => {

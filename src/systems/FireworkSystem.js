@@ -270,25 +270,28 @@ export class FireworkSystem {
   }
 
   setGraphicsQuality(quality) {
-    this.graphicsQuality = quality;
+    const normalized = (quality === 'low' || quality === 'medium' || quality === 'high')
+      ? quality
+      : 'medium';
+    this.graphicsQuality = normalized;
     const baseMax = FIREWORK_CONFIG.SYSTEM.maxBurstParticles;
-    if (quality === 'low') {
+    if (normalized === 'low') {
       this.graphicsQualityMultiplier = 0.65;
       this.maxBurstParticles = Math.min(
         this.allocatedMaxBurstParticles,
         Math.round(baseMax * 0.5)
       );
-    } else if (quality === 'medium') {
-      this.graphicsQualityMultiplier = 1.0;
-      this.maxBurstParticles = Math.min(
-        this.allocatedMaxBurstParticles,
-        baseMax
-      );
-    } else if (quality === 'high') {
+    } else if (normalized === 'high') {
       this.graphicsQualityMultiplier = 1.0;
       this.maxBurstParticles = Math.min(
         this.allocatedMaxBurstParticles,
         Math.round(baseMax * 2.0)
+      );
+    } else {
+      this.graphicsQualityMultiplier = 1.0;
+      this.maxBurstParticles = Math.min(
+        this.allocatedMaxBurstParticles,
+        baseMax
       );
     }
   }
