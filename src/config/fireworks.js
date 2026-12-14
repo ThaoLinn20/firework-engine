@@ -35,6 +35,12 @@ export const FIREWORK_CONFIG = {
     maxBurstParticles: 100000,
     // Giới hạn số lượng hạt đuôi (trail) tối đa hiển thị đồng thời
     maxTrailParticles: 300000,
+    // Phân bổ quỹ hạt đuôi (trail) theo mức cấu hình đồ họa (tận dụng toàn bộ 501k slot GPU đã cấp phát sẵn ở mức high)
+    qualityMaxTrailParticles: {
+      low: 180000,
+      medium: 300000,
+      high: 500000
+    },
     // Tự động nới bước nội suy vệt đuôi khi số lượng đầu hạt nổ đồng thời lớn để tránh tràn vòng đệm GPU
     trailAdaptiveThrottling: {
       enabled: true,
@@ -134,6 +140,17 @@ export const FIREWORK_CONFIG = {
     defaultTrailSpawnChance: 0.95,
     // Mau sac mac dinh cua hat trail sinh ra sau khi no (vang am titanium-gold)
     defaultTrailColor: 0xffcf5c,
+    // Cau hinh ty le thoi gian song duoi trail theo vong doi hat no (tuyen tinh den kneeRatio, nen hyperbol tiem can khi x3-x5+)
+    trailLifeScaling: {
+      baseScale: 0.5,
+      minRatio: 0.05,
+      kneeRatio: 1.5,
+      maxEffectiveRatio: 2.8,
+      jitterMin: 0.88,
+      jitterRange: 0.24,
+      thickScale: 1.25,
+      thinScale: 0.65
+    },
     // Cau hinh dieu tiet tai dong cho hat no (Dynamic Soft Throttling)
     throttling: {
       enabled: true,
@@ -678,8 +695,8 @@ export const FIREWORK_CONFIG = {
     // Tầng 3: Hạt khói siêu to quản lý trên CPU (Instanced Billboard Quads, chiếu sáng per-pixel, hấp thụ có bão hòa & đồng bộ gió)
     macroCanopy: {
       enabled: true,
-      maxClouds: 20,
-      maxBurstTrailClouds: 15,
+      maxClouds: 30,
+      maxBurstTrailClouds: 45,
       promoteMinMerges: 5,
       promoteMinScale: 44.0,
       mergeRadius: 75.0,

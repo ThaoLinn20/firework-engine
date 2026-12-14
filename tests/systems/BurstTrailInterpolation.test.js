@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as THREE from 'three';
-import { FireworkSystem } from '../../src/systems/FireworkSystem.js';
+import {
+  FireworkSystem,
+  computeBurstTrailLifeRatio
+} from '../../src/systems/FireworkSystem.js';
 import { FIREWORK_CONFIG } from '../../src/config/fireworks.js';
 import { BurstParticleFactory } from '../../src/factories/BurstParticleFactory.js';
 
@@ -121,8 +124,9 @@ describe('Burst Trail Trajectory Segment Interpolation', () => {
     expect(spawnedParticles[0].pos.x).toBeCloseTo(particle.position.x, 3);
   });
 
-  it('should scale burst trail lifetime linearly with particle maxLife relative to BURST.baseLife', () => {
+  it('should scale burst trail lifetime linearly up to kneeRatio and damp hyperbolically for extreme 3x-5x+ lifetimes', () => {
     const baseLife = FIREWORK_CONFIG.BURST.baseLife;
+    const scaling = FIREWORK_CONFIG.BURST.trailLifeScaling;
     const makeBurstStar = (maxLife) => BurstParticleFactory.createParticle({
       position: new THREE.Vector3(0, 200, 0),
       velocity: new THREE.Vector3(5, 0, 0),
@@ -135,31 +139,79 @@ describe('Burst Trail Trajectory Segment Interpolation', () => {
       }
     });
 
-    const shortStar = makeBurstStar(baseLife * 0.4);
-    const baseStar = makeBurstStar(baseLife);
-    const longStar = makeBurstStar(baseLife * 2.0);
+    const measureTrailLife = (multiplier) => {
+      spawnedParticles = [];
+      const star = makeBurstStar(baseLife * multiplier);
+      fireworkSystem.burstParticles = [star];
+      fireworkSystem.updateBurstParticles(0.016);
+      return {
+        life: spawnedParticles[0].life,
+        cachedRatio: star._burstTrailLifeRatio
+      };
+    };
 
-    fireworkSystem.burstParticles = [shortStar];
-    fireworkSystem.updateBurstParticles(0.016);
-    const shortTrailLife = spawnedParticles[0].life;
+    const shortRes = measureTrailLife(0.4);
+    const baseRes = measureTrailLife(1.0);
+    const kneeRes = measureTrailLife(scaling.kneeRatio);
+    const res3x = measureTrailLife(3.0);
+    const res4x = measureTrailLife(4.0);
+    const res5x = measureTrailLife(5.0);
+    const res8x = measureTrailLife(8.0);
 
-    spawnedParticles = [];
-    fireworkSystem.burstParticles = [baseStar];
-    fireworkSystem.updateBurstParticles(0.016);
-    const baseTrailLife = spawnedParticles[0].life;
+    // Linear region: up to kneeRatio
+    expect(shortRes.life / baseRes.life).toBeCloseTo(0.4, 1);
+    expect(kneeRes.life / baseRes.life).toBeCloseTo(scaling.kneeRatio, 1);
 
-    spawnedParticles = [];
-    fireworkSystem.burstParticles = [longStar];
-    fireworkSystem.updateBurstParticles(0.016);
-    const longTrailLife = spawnedParticles[0].life;
+    // Diminishing returns above kneeRatio: strictly compressed below linear, strictly monotonic, below asymptotic ceiling
+    const ceilingRatio = scaling.maxEffectiveRatio * scaling.baseScale;
+    expect(res3x.cachedRatio).toBeLessThan(3.0 * scaling.baseScale);
+    expect(res4x.cachedRatio).toBeLessThan(4.0 * scaling.baseScale);
+    expect(res5x.cachedRatio).toBeLessThan(5.0 * scaling.baseScale);
 
-    expect(shortTrailLife / baseTrailLife).toBeCloseTo(0.4, 1);
-    expect(longTrailLife / baseTrailLife).toBeCloseTo(2.0, 1);
+    expect(kneeRes.cachedRatio).toBeLessThan(res3x.cachedRatio);
+    expect(res3x.cachedRatio).toBeLessThan(res4x.cachedRatio);
+    expect(res4x.cachedRatio).toBeLessThan(res5x.cachedRatio);
+    expect(res5x.cachedRatio).toBeLessThan(res8x.cachedRatio);
+    expect(res8x.cachedRatio).toBeLessThan(ceilingRatio);
+
+    // Decelerating growth rate (concave curve)
+    expect(res5x.cachedRatio - res4x.cachedRatio).toBeLessThan(
+      res4x.cachedRatio - res3x.cachedRatio
+    );
+
+    // Floor protection for tiny lifetimes
+    expect(computeBurstTrailLifeRatio(baseLife * 0.01)).toBeCloseTo(scaling.minRatio, 4);
   });
 
-  it('should assign subtle per-particle trailLifeJitter within [0.88, 1.12] to avoid uniform tail lengths', () => {
+  it('should cache _burstTrailLifeRatio per particle across frames', () => {
+    const baseLife = FIREWORK_CONFIG.BURST.baseLife;
+    const star = BurstParticleFactory.createParticle({
+      position: new THREE.Vector3(0, 200, 0),
+      velocity: new THREE.Vector3(5, 0, 0),
+      color: new THREE.Color(0xffd700),
+      baseColor: new THREE.Color(0xffd700),
+      maxLife: baseLife * 4.0,
+      effectType: 'crysanthemum-trail',
+      effectState: {
+        effectType: 'crysanthemum-trail'
+      }
+    });
+
+    fireworkSystem.burstParticles = [star];
+    fireworkSystem.updateBurstParticles(0.016);
+    const firstRatio = star._burstTrailLifeRatio;
+    expect(firstRatio).toBeCloseTo(computeBurstTrailLifeRatio(baseLife * 4.0), 6);
+
+    fireworkSystem.updateBurstParticles(0.016);
+    expect(star._burstTrailLifeRatio).toBe(firstRatio);
+  });
+
+  it('should assign subtle per-particle trailLifeJitter within configured bounds to avoid uniform tail lengths', () => {
     vi.restoreAllMocks();
     const baseLife = FIREWORK_CONFIG.BURST.baseLife;
+    const scaling = FIREWORK_CONFIG.BURST.trailLifeScaling;
+    const minJitter = scaling.jitterMin;
+    const maxJitter = scaling.jitterMin + scaling.jitterRange;
     const stars = Array.from({ length: 20 }, () => BurstParticleFactory.createParticle({
       position: new THREE.Vector3(0, 200, 0),
       velocity: new THREE.Vector3(5, 0, 0),
@@ -180,8 +232,8 @@ describe('Burst Trail Trajectory Segment Interpolation', () => {
       .filter((v) => v !== undefined);
     expect(jitters.length).toBeGreaterThan(0);
     for (const j of jitters) {
-      expect(j).toBeGreaterThanOrEqual(0.88);
-      expect(j).toBeLessThanOrEqual(1.12);
+      expect(j).toBeGreaterThanOrEqual(minJitter);
+      expect(j).toBeLessThanOrEqual(maxJitter);
     }
     const uniqueCount = new Set(jitters).size;
     expect(uniqueCount).toBeGreaterThan(1);

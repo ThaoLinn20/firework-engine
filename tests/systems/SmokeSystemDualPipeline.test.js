@@ -795,33 +795,37 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(youngDrift).toBeLessThan(childDriftApprox);
   });
 
-  it('should reserve a dedicated 15-cloud Hạt khói siêu to pool for burst-smoke and smoke-trail even when general pool is full', () => {
+  it('should reserve a dedicated Hạt khói siêu to pool for burst-smoke and smoke-trail even when general pool is full', () => {
     smokeSystem.setQuality('medium');
     smokeSystem.clear();
 
-    // Fill all 20 general Hạt khói siêu to slots spaced far apart (> mergeRadius 75m)
-    for (let i = 0; i < 20; i++) {
+    const maxGeneral = FIREWORK_CONFIG.SMOKE.macroCanopy.maxClouds;
+    const maxBurstTrail = FIREWORK_CONFIG.SMOKE.macroCanopy.maxBurstTrailClouds;
+    const totalMacroCap = maxGeneral + maxBurstTrail;
+
+    // Fill all general Hạt khói siêu to slots spaced far apart (> mergeRadius 75m)
+    for (let i = 0; i < maxGeneral; i++) {
       expect(
         smokeSystem.promoteToMacroCloud(i * 200, 150, 0, 50, 0.14, 1, 1, 1, 1.0, 'general')
       ).toBe(true);
     }
-    // 21st general cloud is rejected (pool cap = 20)
+    // Next general cloud is rejected (pool cap = maxGeneral)
     expect(
-      smokeSystem.promoteToMacroCloud(5000, 150, 0, 50, 0.14, 1, 1, 1, 1.0, 'general')
+      smokeSystem.promoteToMacroCloud((maxGeneral + 5) * 200, 150, 0, 50, 0.14, 1, 1, 1, 1.0, 'general')
     ).toBe(false);
-    expect(smokeSystem.macroClouds.length).toBe(20);
+    expect(smokeSystem.macroClouds.length).toBe(maxGeneral);
 
-    // Dedicated burstTrail pool still spawns up to 15 Hạt khói siêu to without starvation
-    for (let i = 0; i < 15; i++) {
+    // Dedicated burstTrail pool still spawns up to maxBurstTrail Hạt khói siêu to without starvation
+    for (let i = 0; i < maxBurstTrail; i++) {
       expect(
         smokeSystem.promoteToMacroCloud(i * 200, 150, 500, 50, 0.14, 1, 0.8, 0.6, 1.0, 'burstTrail')
       ).toBe(true);
     }
-    expect(smokeSystem.macroClouds.length).toBe(35);
+    expect(smokeSystem.macroClouds.length).toBe(totalMacroCap);
 
-    // 16th burstTrail cloud is rejected (pool cap = 15)
+    // Next burstTrail cloud is rejected (pool cap = maxBurstTrail)
     expect(
-      smokeSystem.promoteToMacroCloud(5000, 150, 500, 50, 0.14, 1, 0.8, 0.6, 1.0, 'burstTrail')
+      smokeSystem.promoteToMacroCloud((maxBurstTrail + 5) * 200, 150, 500, 50, 0.14, 1, 0.8, 0.6, 1.0, 'burstTrail')
     ).toBe(false);
   });
 });

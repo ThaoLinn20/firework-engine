@@ -39,6 +39,31 @@ const BASE_BURST_POINT_SIZE = FIREWORK_CONFIG.SYSTEM.baseBurstPointSize;
 const DEFAULT_TRAIL_COLOR = FIREWORK_CONFIG.SYSTEM.defaultTrailColor;
 const CRACKLE_SPARK_COLOR = FIREWORK_CONFIG.SYSTEM.crackleSparkColor;
 
+/**
+ * Computes the burst trail lifetime scaling factor from a burst star's maxLife.
+ * Linear up to `kneeRatio`, then C1-continuous hyperbolic asymptotic compression
+ * toward `maxEffectiveRatio` so extreme 3x-5x+ star lifetimes do not keep trails
+ * alive excessively long or saturate the GPU trail ring-buffer.
+ */
+export function computeBurstTrailLifeRatio(maxLife, burstConfig = FIREWORK_CONFIG.BURST) {
+  const baseLife = burstConfig?.baseLife || BURST_LIFE;
+  const scaling = burstConfig?.trailLifeScaling || {};
+  const baseScale = scaling.baseScale ?? 0.5;
+  const minRatio = scaling.minRatio ?? 0.05;
+  const kneeRatio = scaling.kneeRatio ?? 1.5;
+  const maxEffectiveRatio = scaling.maxEffectiveRatio ?? 2.8;
+  const rawRatio = (maxLife || baseLife) / baseLife;
+
+  let effectiveRatio = rawRatio;
+  if (rawRatio > kneeRatio) {
+    const headroom = Math.max(0.01, maxEffectiveRatio - kneeRatio);
+    const excess = rawRatio - kneeRatio;
+    effectiveRatio = kneeRatio + headroom * (excess / (excess + headroom));
+  }
+
+  return Math.max(minRatio, effectiveRatio * baseScale);
+}
+
 // Tái sử dụng vector đệm để triệt tiêu cấp phát heap GC khi phân nhánh Crossette
 const _crossetteScratchDir = new THREE.Vector3();
 const _crossetteScratchUp = new THREE.Vector3();
@@ -4755,15 +4780,23 @@ export class FireworkSystem {
           }
           _scratchBurstTrailColor.multiplyScalar(currentIntensity);
 
-          const trailLifeScale = p.trailThick ? 1.25 : (p.trailThin ? 0.65 : 1.0);
+          const trailScalingCfg = burstTrailCfg?.trailLifeScaling || {};
+          const thickScale = trailScalingCfg.thickScale ?? 1.25;
+          const thinScale = trailScalingCfg.thinScale ?? 0.65;
+          const jitterMin = trailScalingCfg.jitterMin ?? 0.88;
+          const jitterRange = trailScalingCfg.jitterRange ?? 0.24;
+
+          const trailLifeScale = p.trailThick ? thickScale : (p.trailThin ? thinScale : 1.0);
           if (p.trailLifeJitter === undefined) {
-            p.trailLifeJitter = 0.88 + Math.random() * 0.24;
+            p.trailLifeJitter = jitterMin + Math.random() * jitterRange;
           }
-          const burstLifeRatio = Math.max(0.05, ((p.maxLife || BURST_LIFE) / BURST_LIFE) * 0.5);
+          if (p._burstTrailLifeRatio === undefined) {
+            p._burstTrailLifeRatio = computeBurstTrailLifeRatio(p.maxLife, burstTrailCfg);
+          }
           const currentLife = (trailLife || 0.8)
             * (0.2 + 0.8 * parentFade)
             * trailLifeScale
-            * burstLifeRatio
+            * p._burstTrailLifeRatio
             * p.trailLifeJitter;
           _scratchBurstTrailVel.copy(p.velocity).multiplyScalar(
             isCometRing ? 0.7 : 0.25

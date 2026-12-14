@@ -157,17 +157,18 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
 
   it('should scale trail budget across graphics quality tiers within allocated GPU capacity', () => {
     const baseMax = FIREWORK_CONFIG.SYSTEM.maxTrailParticles;
+    const tierLimits = FIREWORK_CONFIG.SYSTEM.qualityMaxTrailParticles;
     expect(baseMax).toBe(300000);
-    expect(trailSystem.allocatedMaxTrailParticles).toBeGreaterThanOrEqual(480000);
+    expect(trailSystem.allocatedMaxTrailParticles).toBeGreaterThanOrEqual(tierLimits.high);
 
     trailSystem.setGraphicsQuality('low');
-    expect(trailSystem.maxTrailParticles).toBe(Math.round(baseMax * 0.6));
+    expect(trailSystem.maxTrailParticles).toBe(tierLimits.low);
 
     trailSystem.setGraphicsQuality('medium');
-    expect(trailSystem.maxTrailParticles).toBe(baseMax);
+    expect(trailSystem.maxTrailParticles).toBe(tierLimits.medium);
 
     trailSystem.setGraphicsQuality('high');
-    expect(trailSystem.maxTrailParticles).toBe(baseMax);
+    expect(trailSystem.maxTrailParticles).toBe(tierLimits.high);
     expect(trailSystem.maxTrailParticles).toBeLessThanOrEqual(
       trailSystem.allocatedMaxTrailParticles
     );
