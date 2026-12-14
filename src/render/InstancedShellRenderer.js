@@ -1,11 +1,17 @@
 import * as THREE from 'three';
+import { createStarHeadMaterial } from './StarHeadMaterial.js';
+import { LAYER_REFLECTION } from '../config/layers.js';
+
+const _warmIncandescentCore = new THREE.Color(0xfff6e0);
+const _scratchCoreColor = new THREE.Color();
+const BASE_LAUNCH_HEAD_SIZE = 22.0;
 
 export class InstancedShellRenderer {
   constructor(scene, maxShells = 300) {
     this.scene = scene;
     this.maxShells = maxShells;
 
-    // 1. Core InstancedMesh
+    // 1. Core InstancedMesh (3D physical core)
     const coreGeometry = new THREE.SphereGeometry(
       0.6,
       8,
@@ -27,43 +33,58 @@ export class InstancedShellRenderer {
     this.coreMesh.frustumCulled = false;
     this.scene.add(this.coreMesh);
 
-    // 2. Halo Points System
-    this.maxHaloPoints = this.maxShells * 10;
-    this.haloGeometry = new THREE.BufferGeometry();
-    this.haloPositions = new Float32Array(this.maxHaloPoints * 3);
-    this.haloColors = new Float32Array(this.maxHaloPoints * 3);
+    // 2. Single-point optical star head per launching shell (centered on shell, zero satellite dots)
+    this.headPositions = new Float32Array(this.maxShells * 3);
+    this.headColors = new Float32Array(this.maxShells * 3);
+    this.headSizes = new Float32Array(this.maxShells);
+    this.headOpacities = new Float32Array(this.maxShells);
 
-    this.haloGeometry.setAttribute(
+    this.headGeometry = new THREE.BufferGeometry();
+    this.headGeometry.setAttribute(
       'position',
       new THREE.BufferAttribute(
-        this.haloPositions,
+        this.headPositions,
         3
       )
     );
-    this.haloGeometry.setAttribute(
+    this.headGeometry.setAttribute(
       'color',
       new THREE.BufferAttribute(
-        this.haloColors,
+        this.headColors,
         3
+      )
+    );
+    this.headGeometry.setAttribute(
+      'aSize',
+      new THREE.BufferAttribute(
+        this.headSizes,
+        1
+      )
+    );
+    this.headGeometry.setAttribute(
+      'aOpacity',
+      new THREE.BufferAttribute(
+        this.headOpacities,
+        1
       )
     );
 
-    const haloMaterial = new THREE.PointsMaterial({
-      size: 0.95,
-      color: 0xffffff,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false
+    const headStar = createStarHeadMaterial({
+      toneMapped: false,
+      edgeSoftness: 0.9,
+      usePerParticleAttributes: true
     });
-    this.haloPoints = new THREE.Points(
-      this.haloGeometry,
-      haloMaterial
+    this.headUniforms = headStar.uniforms;
+    this.headMaterial = headStar.material;
+    this.headPoints = new THREE.Points(
+      this.headGeometry,
+      this.headMaterial
     );
-    this.haloPoints.frustumCulled = false;
-    this.scene.add(this.haloPoints);
+    this.headPoints.frustumCulled = false;
+    this.headPoints.layers.enable(LAYER_REFLECTION);
+    this.scene.add(this.headPoints);
+
+    this.haloPoints = null;
 
     // Helper object for matrix calculations
     this.dummy = new THREE.Object3D();
@@ -94,6 +115,11 @@ export class InstancedShellRenderer {
     if (this.coreMesh.instanceColor) {
       this.coreMesh.instanceColor.needsUpdate = true;
     }
+    this.headGeometry.setDrawRange(
+      0,
+      0
+    );
+    this.headPoints.visible = false;
   }
 
   update(shells) {
@@ -102,8 +128,6 @@ export class InstancedShellRenderer {
       this.maxShells
     );
     this.coreMesh.count = count;
-
-    let haloIdx = 0;
 
     for (let i = 0; i < count; i++) {
       const shell = shells[i];
@@ -117,46 +141,31 @@ export class InstancedShellRenderer {
         this.dummy.matrix
       );
 
-      // Get color and opacity
-      const opacity = shell.coreMesh.material
+      // Hot incandescent HDR core that smoothly dims as shell approaches burst point
+      const opacity = shell.coreMesh?.material
         ? shell.coreMesh.material.opacity
         : 1.0;
-      const coreColor = shell.color.clone().multiplyScalar(opacity);
+      _scratchCoreColor
+        .copy(shell.color)
+        .lerp(_warmIncandescentCore, 0.62);
+
+      this.headPositions[i * 3] = shell.mesh.position.x;
+      this.headPositions[i * 3 + 1] = shell.mesh.position.y;
+      this.headPositions[i * 3 + 2] = shell.mesh.position.z;
+
+      this.headColors[i * 3] = _scratchCoreColor.r;
+      this.headColors[i * 3 + 1] = _scratchCoreColor.g;
+      this.headColors[i * 3 + 2] = _scratchCoreColor.b;
+
+      const scaleAvg = Math.max(0.3, shell.mesh.scale.x || 1.0);
+      this.headSizes[i] = BASE_LAUNCH_HEAD_SIZE * scaleAvg;
+      this.headOpacities[i] = opacity * 1.45;
+
+      _scratchCoreColor.multiplyScalar(opacity * 2.1);
       this.coreMesh.setColorAt(
         i,
-        coreColor
+        _scratchCoreColor
       );
-
-      // Update halo points (10 points per shell)
-      const haloOpacity = shell.haloPoints.material
-        ? shell.haloPoints.material.opacity
-        : 0.8;
-      
-      const localPos = shell.haloPoints.geometry.attributes.position.array;
-      const localColors = shell.haloPoints.geometry.attributes.color.array;
-
-      for (let j = 0; j < 10; j++) {
-        // Transform local position to world position
-        const localX = localPos[j * 3];
-        const localY = localPos[j * 3 + 1];
-        const localZ = localPos[j * 3 + 2];
-
-        // Apply scale and add position
-        const worldX = localX * shell.mesh.scale.x + shell.mesh.position.x;
-        const worldY = localY * shell.mesh.scale.y + shell.mesh.position.y;
-        const worldZ = localZ * shell.mesh.scale.z + shell.mesh.position.z;
-
-        this.haloPositions[haloIdx * 3] = worldX;
-        this.haloPositions[haloIdx * 3 + 1] = worldY;
-        this.haloPositions[haloIdx * 3 + 2] = worldZ;
-
-        // Multiply local color by opacity
-        this.haloColors[haloIdx * 3] = localColors[j * 3] * haloOpacity;
-        this.haloColors[haloIdx * 3 + 1] = localColors[j * 3 + 1] * haloOpacity;
-        this.haloColors[haloIdx * 3 + 2] = localColors[j * 3 + 2] * haloOpacity;
-
-        haloIdx++;
-      }
     }
 
     // Hide remaining instances
@@ -173,19 +182,6 @@ export class InstancedShellRenderer {
       );
     }
 
-    // Fill the rest of halo buffers with 0s/offscreen
-    const remainingHalos = this.maxHaloPoints - haloIdx;
-    if (remainingHalos > 0) {
-      this.haloPositions.fill(
-        0,
-        haloIdx * 3
-      );
-      this.haloColors.fill(
-        0,
-        haloIdx * 3
-      );
-    }
-
     // Mark buffers for update
     this.coreMesh.instanceMatrix.needsUpdate = true;
     if (this.coreMesh.instanceColor) {
@@ -193,32 +189,38 @@ export class InstancedShellRenderer {
     }
 
     if (count > 0) {
-      this.haloGeometry.getAttribute('position').needsUpdate = true;
-      this.haloGeometry.getAttribute('color').needsUpdate = true;
-      this.haloPoints.geometry.setDrawRange(
+      this.headGeometry.getAttribute('position').needsUpdate = true;
+      this.headGeometry.getAttribute('color').needsUpdate = true;
+      this.headGeometry.getAttribute('aSize').needsUpdate = true;
+      this.headGeometry.getAttribute('aOpacity').needsUpdate = true;
+      this.headGeometry.setDrawRange(
         0,
-        haloIdx
+        count
       );
-      this.haloPoints.visible = true;
+      this.headPoints.visible = true;
     } else {
-      this.haloPoints.visible = false;
+      this.headGeometry.setDrawRange(
+        0,
+        0
+      );
+      this.headPoints.visible = false;
     }
   }
 
   destroy() {
     this.scene.remove(this.coreMesh);
-    this.scene.remove(this.haloPoints);
+    this.scene.remove(this.headPoints);
     if (this.coreMesh.geometry) {
       this.coreMesh.geometry.dispose();
     }
     if (this.coreMesh.material) {
       this.coreMesh.material.dispose();
     }
-    if (this.haloGeometry) {
-      this.haloGeometry.dispose();
+    if (this.headGeometry) {
+      this.headGeometry.dispose();
     }
-    if (this.haloPoints.material) {
-      this.haloPoints.material.dispose();
+    if (this.headMaterial) {
+      this.headMaterial.dispose();
     }
   }
 }

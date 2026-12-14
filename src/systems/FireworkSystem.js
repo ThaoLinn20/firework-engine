@@ -3648,7 +3648,14 @@ export class FireworkSystem {
           false,
           customLife,
           opacity,
-          false
+          false,
+          null,
+          1.0,
+          1.0,
+          false,
+          null,
+          false,
+          true
         );
 
         // O giai doan giua hoac voi bouquet comet, tao them nhieu hat phu xoe ngang tao do day khoi bau duc
@@ -3666,7 +3673,14 @@ export class FireworkSystem {
             false,
             customLife,
             opacity * 0.95,
-            false
+            false,
+            null,
+            1.0,
+            1.0,
+            false,
+            null,
+            false,
+            true
           );
         }
 
@@ -5297,7 +5311,7 @@ export class FireworkSystem {
 
 
             // Luminance surge: brighter than initial burst explosion (jumping directly from decayed opacity to flare intensity)
-            const peakOpacity = Math.max(1.0, brightnessOpacityScale) * p.terminalFlareIntensity;
+            const peakOpacity = Math.max(1.25, brightnessOpacityScale) * p.terminalFlareIntensity;
             opacity = THREE.MathUtils.lerp(opacity, peakOpacity, flareFactor);
 
             // Optical star growth: expands beyond initial burst explosion size

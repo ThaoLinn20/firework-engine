@@ -2,9 +2,6 @@ import * as THREE from 'three';
 import { FIREWORK_CONFIG } from '../config/fireworks.js';
 
 const SHELL_CORE_SIZE = 0.6;
-const SHELL_HALO_COUNT = 10;
-const SHELL_HALO_RADIUS = 3.8;
-const SHELL_HALO_SIZE = 0.95;
 
 export class ShellEntity {
   static STATE = {
@@ -152,6 +149,16 @@ export class ShellEntity {
     this.strobePhase = Math.random() * Math.PI * 2;
     this.strobeSpeed = 38.0 + Math.random() * 16.0;
 
+    // Organic random-cadence flicker for launching shell head
+    this.headFlickerFreq1 = 15.0 + Math.random() * 15.0;
+    this.headFlickerFreq2 = 26.0 + Math.random() * 22.0;
+    this.headFlickerPhase1 = Math.random() * Math.PI * 2;
+    this.headFlickerPhase2 = Math.random() * Math.PI * 2;
+    this.headFlickerTimer = 0;
+    this.headFlickerInterval = 0.025 + Math.random() * 0.07;
+    this.headFlickerTarget = 1.0;
+    this.headFlickerValue = 1.0;
+
     this.mesh = new THREE.Group();
 
     const isDetached = Boolean(preset?.detachedTrail)
@@ -195,59 +202,7 @@ export class ShellEntity {
     this.innerCoreMesh = new THREE.Mesh(innerGeometry, innerMaterial);
     this.mesh.add(this.innerCoreMesh);
 
-    const haloCount = isDetached ? 28 : (isThin ? 18 : SHELL_HALO_COUNT);
-    const haloPositions = new Float32Array(haloCount * 3);
-    const haloColors = new Float32Array(haloCount * 3);
-
-    for (let i = 0; i < haloCount; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const elevation = (Math.random() - 0.5) * Math.PI;
-      const radius = SHELL_HALO_RADIUS * (
-        isDetached
-          ? (0.15 + Math.random() * 0.35)
-          : (isThin ? (0.28 + Math.random() * 0.55) : (0.35 + Math.random() * 0.65))
-      );
-      const offset = new THREE.Vector3(
-        Math.cos(angle) * Math.cos(elevation) * radius,
-        Math.sin(elevation) * radius * 0.75,
-        Math.sin(angle) * Math.cos(elevation) * radius
-      );
-
-      haloPositions[i * 3] = offset.x;
-      haloPositions[i * 3 + 1] = offset.y;
-      haloPositions[i * 3 + 2] = offset.z;
-
-      const haloColor = color.clone().offsetHSL(
-        (Math.random() - 0.5) * 0.04,
-        (Math.random() - 0.5) * 0.08,
-        (Math.random() - 0.5) * 0.14
-      );
-
-      const colorMultiplier = isDetached ? 7.0 : (isThin ? 3.2 : 2.2);
-      haloColors[i * 3] = haloColor.r * colorMultiplier;
-      haloColors[i * 3 + 1] = haloColor.g * colorMultiplier;
-      haloColors[i * 3 + 2] = haloColor.b * colorMultiplier;
-    }
-
-    const haloGeometry = new THREE.BufferGeometry();
-    haloGeometry.setAttribute('position', new THREE.BufferAttribute(haloPositions, 3));
-    haloGeometry.setAttribute('color', new THREE.BufferAttribute(haloColors, 3));
-
-    const haloSize = isDetached
-      ? SHELL_HALO_SIZE * 2.6
-      : (isThin ? SHELL_HALO_SIZE * 1.6 : SHELL_HALO_SIZE);
-    const haloMaterial = new THREE.PointsMaterial({
-      size: haloSize,
-      color: 0xffffff,
-      vertexColors: true,
-      transparent: true,
-      opacity: (isThin || isDetached) ? 1.0 : 0.8,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false
-    });
-    this.haloPoints = new THREE.Points(haloGeometry, haloMaterial);
-    this.mesh.add(this.haloPoints);
+    this.haloPoints = null;
 
     this.mesh.position.copy(position);
     this.state = ShellEntity.STATE.LAUNCHING;
@@ -444,11 +399,40 @@ export class ShellEntity {
     const isSparkleEndActive = Boolean(this.preset?.sparkleAtEnd && progress > 0.60);
     const shouldStrobe = (this.isStrobe && !this.preset?.sparkleAtEnd) || isSparkleEndActive;
 
+    // Bright incandescent head during ascent, smoothly dimming as it approaches the burst point
+    const apexFadeT = THREE.MathUtils.clamp((progress - 0.58) / 0.42, 0, 1);
+    const headDimFactor = THREE.MathUtils.lerp(1.0, 0.12, apexFadeT * apexFadeT);
+    const headScaleFactor = THREE.MathUtils.lerp(1.0, 0.52, apexFadeT);
+
+    // Random-cadence organic burning flicker on the leading shell head
+    this.headFlickerTimer += deltaTime;
+    if (this.headFlickerTimer >= this.headFlickerInterval) {
+      this.headFlickerTimer = 0;
+      this.headFlickerInterval = 0.024 + Math.random() * 0.072;
+      this.headFlickerTarget = 0.74 + Math.random() * 0.44;
+    }
+    const flickerBlend = Math.min(1.0, deltaTime * 28.0);
+    this.headFlickerValue = THREE.MathUtils.lerp(
+      this.headFlickerValue,
+      this.headFlickerTarget,
+      flickerBlend
+    );
+    const harmonicFlutter = 1.0
+      + 0.07 * Math.sin(this.age * this.headFlickerFreq1 + this.headFlickerPhase1)
+      + 0.05 * Math.sin(this.age * this.headFlickerFreq2 + this.headFlickerPhase2);
+    const headFlickerBrightness = THREE.MathUtils.clamp(
+      this.headFlickerValue * harmonicFlutter,
+      0.66,
+      1.24
+    );
+    const headFlickerSize = THREE.MathUtils.lerp(0.90, 1.12, (headFlickerBrightness - 0.66) / 0.58);
+    this.launchHeadBrightness = headDimFactor * headFlickerBrightness;
+
     if (shouldStrobe) {
       // High-frequency glittering strobe sparkle on the leading comet star head
       const strobeCycle = Math.sin(this.age * this.strobeSpeed + this.strobePhase);
       const isFlash = strobeCycle > 0.35;
-      const flashScale = isFlash ? (1.8 + Math.random() * 0.8) : 0.35;
+      const flashScale = (isFlash ? (1.8 + Math.random() * 0.8) : 0.35) * headScaleFactor;
 
       this.mesh.scale.setScalar(flashScale);
 
@@ -456,31 +440,21 @@ export class ShellEntity {
         if (isSparkleEndActive && isFlash) {
           this.coreMesh.material.color.setHex(0xffffff);
         }
-        this.coreMesh.material.opacity = isFlash ? 1.0 : 0.2;
+        this.coreMesh.material.opacity = (isFlash ? 1.0 : 0.2) * headDimFactor;
       }
 
       if (this.innerCoreMesh?.material) {
-        this.innerCoreMesh.material.opacity = isFlash ? 1.0 : 0.2;
-      }
-
-      if (this.haloPoints.material) {
-        this.haloPoints.material.opacity = isFlash ? 1.0 : 0.1;
-        this.haloPoints.material.size = SHELL_HALO_SIZE * (isFlash ? 2.8 : 0.4);
+        this.innerCoreMesh.material.opacity = (isFlash ? 1.0 : 0.2) * headDimFactor;
       }
     } else {
-      this.mesh.scale.setScalar(1 + Math.sin(this.age * 12) * 0.05);
+      this.mesh.scale.setScalar(headScaleFactor * headFlickerSize);
 
       if (this.coreMesh.material) {
-        this.coreMesh.material.opacity = 1.0;
+        this.coreMesh.material.opacity = headDimFactor * headFlickerBrightness;
       }
 
       if (this.innerCoreMesh?.material) {
-        this.innerCoreMesh.material.opacity = 1.0;
-      }
-
-      if (this.haloPoints.material) {
-        this.haloPoints.material.opacity = 0.95;
-        this.haloPoints.material.size = SHELL_HALO_SIZE * 1.5;
+        this.innerCoreMesh.material.opacity = headDimFactor * headFlickerBrightness;
       }
     }
 

@@ -20,7 +20,7 @@ export function createStarHeadMaterial(options = {}) {
   const {
     size = 1.0,
     opacity = 1.0,
-    toneMapped = true,
+    toneMapped = false,
     edgeSoftness = renderingConfig.post?.particleEdgeSoftness ?? 0.75,
     usePerParticleAttributes = false
   } = options;
@@ -83,34 +83,44 @@ export function createStarHeadMaterial(options = {}) {
       // Whiteness-Adaptive Optical Falloff:
       // Preserves 100% of warm colored halo for chromatic stars,
       // while cleanly suppressing the chalky grey circular fringe on pure white stars.
-      float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-      float maxC = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
-      float minC = min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b);
+      vec3 baseRgb = clamp(diffuseColor.rgb, 0.0, 1.0);
+      float lum = dot(baseRgb, vec3(0.2126, 0.7152, 0.0722));
+      float maxC = max(max(baseRgb.r, baseRgb.g), baseRgb.b);
+      float minC = min(min(baseRgb.r, baseRgb.g), baseRgb.b);
       float sat = maxC > 0.001 ? (maxC - minC) / maxC : 0.0;
       float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));
       float edgeDamp = mix(1.0, 0.70, whiteness);
 
-      vec4 stop0 = vec4(1.0, 1.0, 1.0, 1.0);
+      // HDR incandescent pinhole core: drives LensGlarePass streaks & starbursts on bright peaks
+      // (terminal-flare, dense burst centers) while keeping chromatic halos rich and unbleached.
+      float rawIntensity = diffuseColor.a${opacityFactor};
+      float coreHdr = 1.55 + max(0.0, rawIntensity - 1.0) * 1.45;
+      float coreAlpha = min(rawIntensity, 1.65);
+      float haloAlpha = min(rawIntensity, 1.35);
+
+      vec4 stop0 = vec4(vec3(coreHdr), 1.0);
       vec4 stop1 = vec4(diffuseColor.rgb, 0.34 * edgeDamp);
       vec4 stop2 = vec4(diffuseColor.rgb, 0.16 * edgeDamp);
       vec4 stop3 = vec4(diffuseColor.rgb, 0.0);
 
+      float coreRadius = 0.032;
       float outerStart = min(0.32, uEdgeSoftness * 0.45);
       vec4 gradientColor;
-      if (dist < 0.024) {
+      if (dist < coreRadius) {
           gradientColor = stop0;
-      } else if (dist < min(0.125, outerStart)) {
-          float t = (dist - 0.024) / max(0.001, min(0.125, outerStart) - 0.024);
+      } else if (dist < min(0.13, outerStart)) {
+          float t = (dist - coreRadius) / max(0.001, min(0.13, outerStart) - coreRadius);
           gradientColor = mix(stop0, stop1, t);
       } else if (dist < outerStart) {
-          float t = (dist - min(0.125, outerStart)) / max(0.001, outerStart - min(0.125, outerStart));
+          float t = (dist - min(0.13, outerStart)) / max(0.001, outerStart - min(0.13, outerStart));
           gradientColor = mix(stop1, stop2, t);
       } else {
           float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);
           gradientColor = mix(stop2, stop3, t);
       }
 
-      diffuseColor = vec4(gradientColor.rgb, gradientColor.a * diffuseColor.a${opacityFactor});
+      float radialAlphaScale = mix(coreAlpha, haloAlpha, smoothstep(coreRadius, 0.14, dist));
+      diffuseColor = vec4(gradientColor.rgb, gradientColor.a * radialAlphaScale);
       `
     );
   };
