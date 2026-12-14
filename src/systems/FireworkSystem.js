@@ -4910,6 +4910,7 @@ export class FireworkSystem {
           const smokeOptions = {
             category: isStarBurstSmoke ? 'burst' : 'aerial',
             isNucleus: false,
+            skipSpawnMerge: true,
             force: isStarBurstSmoke,
             life: starSmokeBaseLife * (0.8 + 0.4 * Math.random()),
             scale: packetScale,
@@ -4956,7 +4957,12 @@ export class FireworkSystem {
           ? this.smokeSystem.getOccupancyPressure('aerial')
           : 0;
         const pressureExcess = Math.max(0, (pressure - 0.65) / 0.35);
-        const effectiveStep = baseStep * (1.0 + pressureExcess * 1.25);
+        // Center-weighted cohesive falloff: dense & overlapping near burst center, wispy toward outer edge
+        const starLifeRatio = Math.min(1.0, Math.max(0.0, p.age / Math.max(0.1, p.maxLife)));
+        const centerWeight = Math.pow(1.0 - starLifeRatio, 1.75);
+        const effectiveStep = baseStep
+          * (1.0 + pressureExcess * 1.25)
+          * (1.0 + (1.0 - centerWeight) * 1.4);
         const scaleComp = 1.0 + pressureExcess * 0.20;
         const maxSubSteps = cfg.maxSubStepsPerFrame ?? 5;
         const lateralJitter = cfg.lateralJitter ?? 0.18;
@@ -4965,7 +4971,7 @@ export class FireworkSystem {
           p.smokePuffCount++;
           const lifeMin = cfg.lifeMin ?? 4.5;
           const lifeMax = cfg.lifeMax ?? 7.5;
-          const life = lifeMin + Math.random() * (lifeMax - lifeMin);
+          const life = (lifeMin + Math.random() * (lifeMax - lifeMin)) * (0.65 + 0.35 * centerWeight);
           _smokeTrailVel.copy(p.velocity).multiplyScalar(cfg.wakeVelocityRatio ?? 0.05);
 
           if (p.preset?.customSmokeColor && p.preset?.smokeColor) {
@@ -4974,8 +4980,11 @@ export class FireworkSystem {
             _smokeTrailColor.copy(_smokeTrailDefaultColor).lerp(p.baseColor || p.color, 0.18);
           }
 
-          const puffScale = (cfg.baseScale ?? 5.4) * scaleComp * (0.90 + Math.random() * 0.20);
-          const puffOpacity = (cfg.opacity ?? 0.24) * Math.max(0.45, parentFade);
+          const puffScale = (cfg.baseScale ?? 6.2)
+            * scaleComp
+            * (0.65 + 0.65 * centerWeight)
+            * (0.90 + Math.random() * 0.20);
+          const puffOpacity = (cfg.opacity ?? 0.24) * (0.18 + 0.82 * centerWeight);
 
           const isRibbonNucleus = (p.smokePuffCount % 3 === 1);
           const smokeOptions = {

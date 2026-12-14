@@ -425,13 +425,13 @@ export const FIREWORK_CONFIG = {
     gpuMaxLeaders: 36, // Tối đa 36 hạt dẫn đầu trên GPU
     maxPuffsPerLeader: 20, // Mỗi hạt nhả tối đa 20 puffs dọc đường bay (CPU)
     gpuMaxPuffsPerLeader: 44, // Nhả tối đa 44 puffs trên GPU để tạo dải liền mạch
-    minStepDist: 0.75, // Bước nhả khói dày hơn trên CPU
-    gpuStepDist: 0.50, // Bước nội suy mượt liền mạch trên GPU
+    minStepDist: 0.70, // Bước nhả khói dày hơn trên CPU
+    gpuStepDist: 0.42, // Bước nội suy mượt liền mạch quanh tâm trên GPU
     maxSubStepsPerFrame: 5, // Giới hạn nội suy tối đa mỗi frame chống spike
     lateralJitter: 0.18, // Độ lệch vi mô tự nhiên dọc dải khói
     lifeMin: 4.5,
     lifeMax: 7.5,
-    baseScale: 5.4, // Kích cỡ dải khói dày dặn rõ nét sau đầu hạt pháo
+    baseScale: 6.2, // Kích cỡ dải khói dày dặn kết nối ở tâm, mảnh dần ra rìa
     growth: 1.65,
     drag: 1.15,
     opacity: 0.24, // Độ mờ mềm để các puff gối đầu hòa thành dải mịn
@@ -617,10 +617,10 @@ export const FIREWORK_CONFIG = {
     burstOpacity: 0.16,
     // Cấu hình các cụm gói khói nhỏ bị đầu hạt pháo kéo bung ra ngoài khi bật burst-smoke
     burstStarSmoke: {
-      lifeRatioLimit: 0.24,
-      wakeVelocityRatio: 0.34,
-      scaleMin: 5.8,
-      scaleMax: 9.6,
+      lifeRatioLimit: 0.14,
+      wakeVelocityRatio: 0.12,
+      scaleMin: 6.2,
+      scaleMax: 10.2,
       growth: 2.2,
       drag: 2.2,
       opacity: 0.15,
@@ -652,14 +652,15 @@ export const FIREWORK_CONFIG = {
     coalescenceEnabled: true,
     coalescenceNucleusRatio: 0.25,
     coalescenceExpansionBoost: 3.5,
-    // Cấu hình cộng dồn không gian O(1) trên GPU (Spawn-Time Spatial Hash Coalescence)
+    // Cấu hình cộng dồn không gian O(1) trên GPU (Spawn-Time + Periodic Mid-Air Spatial Hash Coalescence)
     spatialCoalescence: {
       enabled: true,
       launchCellSize: 10.0,
       aerialCellSize: 18.0,
       trailCellSize: 8.5,
       mergeWindowSec: 7.5,
-      maxMerges: 14,
+      mergeWindowRatio: 0.78,
+      maxMerges: 36,
       volumeWeight: 1.35,
       opacityWeight: 0.48,
       maxMergedScale: 72.0,
@@ -667,7 +668,51 @@ export const FIREWORK_CONFIG = {
       lifeExtendFactor: 0.28,
       maxLifeMultiplier: 2.2,
       satelliteLifeRatio: 0.24,
-      satelliteMaxLife: 6.5
+      satelliteMaxLife: 6.5,
+      midAirEnabled: true,
+      midAirIntervalSec: 0.50,
+      midAirMinAgeSec: 1.4,
+      midAirCellScale: 1.35,
+      midAirDissolveSec: 1.15
+    },
+    // Tầng 3: Hạt khói siêu to quản lý trên CPU (Instanced Billboard Quads, chiếu sáng per-pixel, hấp thụ có bão hòa & đồng bộ gió)
+    macroCanopy: {
+      enabled: true,
+      maxClouds: 20,
+      maxBurstTrailClouds: 15,
+      promoteMinMerges: 5,
+      promoteMinScale: 44.0,
+      mergeRadius: 75.0,
+      baseScaleMin: 48.0,
+      baseScaleMax: 62.0,
+      maxScale: 225.0,
+      baseOpacity: 0.11,
+      maxOpacity: 0.24,
+      lifeMin: 18.0,
+      lifeMax: 26.0,
+      maxLife: 32.0,
+      fadeInSec: 2.0,
+      windFactorMin: 0.32,
+      windFactorMax: 0.50,
+      buoyancy: 0.10,
+      absorbRadiusFactor: 0.52,
+      minAbsorbRadius: 42.0,
+      maxAbsorbs: 30,
+      maxAbsorbLifeRatio: 0.65,
+      absorbLifeBonusSec: 0.85,
+      absorbOpacityStep: 0.14,
+      absorbScaleWeight: 2.4,
+      absorbLinearGrowthFactor: 0.14,
+      windDisperseFactor: 0.12
+    },
+    // Cơ chế bảo toàn >= 80% khói hiện có + 100% Macro Cloud và thác xử lý khói sinh sau (Overflow Cascade)
+    overflowCascade: {
+      enabled: true,
+      retentionFloor: 0.80,
+      stage1MergeRadiusScale: 1.5,
+      stage1ScaleBoost: 1.32,
+      stage1ReclaimProgress: 0.90,
+      macroAbsorptionRadiusScale: 1.5
     },
     // Số lượng nguồn sáng động chiếu rọi lên khói tối đa và theo phân cấp đồ họa
     maxLights: 4,

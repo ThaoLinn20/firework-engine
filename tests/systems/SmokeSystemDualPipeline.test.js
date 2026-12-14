@@ -525,4 +525,303 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.high).toBe(4);
     expect(FIREWORK_CONFIG.SMOKE.qualityMaxLights.unlimited).toBe(4);
   });
+
+  it('should periodically consolidate mature neighboring GPU smoke clouds in mid-air without instant popping', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    // Spawn two separate aerial nuclei slightly apart (just outside spawn-time merge cell)
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(0, 120, 0),
+      new THREE.Vector3(0, 0, 0),
+      {
+        category: 'aerial',
+        isNucleus: true,
+        scale: 12.0,
+        opacity: 0.14,
+        life: 14.0,
+        drag: 1.0,
+        buoyancy: 0.0,
+        disableCoalescence: true
+      }
+    );
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(4, 120, 0),
+      new THREE.Vector3(0, 0, 0),
+      {
+        category: 'aerial',
+        isNucleus: true,
+        scale: 12.0,
+        opacity: 0.14,
+        life: 14.0,
+        drag: 1.0,
+        buoyancy: 0.0,
+        disableCoalescence: true
+      }
+    );
+
+    const initialPos1X = smokeSystem.positionsArray[1 * 3];
+    const initialBirth1 = smokeSystem.lifeDataArray[1 * 4];
+    const initialLife1 = smokeSystem.lifeDataArray[1 * 4 + 1];
+    const initialScale0 = smokeSystem.sizesArray[0];
+    expect(smokeSystem.gpuParticleCount).toBe(2);
+
+    // Advance past midAirMinAgeSec (1.4s) + midAirIntervalSec (0.5s)
+    smokeSystem.update(1.0);
+    expect(smokeSystem.midAirMergeCount).toBe(0); // Still young (< 1.4s)
+
+    smokeSystem.update(1.0); // Now age = 2.0s >= 1.4s and timer >= 0.5s -> non-destructive transfer to Hạt khói siêu to
+    expect(smokeSystem.midAirMergeCount).toBeGreaterThanOrEqual(1);
+    expect(smokeSystem.macroClouds.length).toBeGreaterThanOrEqual(1);
+
+    // Strictly Immutable GPU Puffs (0% popping): GPU buffers of child puffs are NOT mutated
+    expect(smokeSystem.slotContributed[0]).toBe(1);
+    expect(smokeSystem.slotContributed[1]).toBe(1);
+    expect(smokeSystem.positionsArray[1 * 3]).toBe(initialPos1X);
+    expect(smokeSystem.lifeDataArray[1 * 4]).toBe(initialBirth1);
+    expect(smokeSystem.lifeDataArray[1 * 4 + 1]).toBe(initialLife1);
+    expect(smokeSystem.sizesArray[0]).toBe(initialScale0);
+  });
+
+  it('should preserve 75% satellite ratio and satellite lifetime parameters unchanged', () => {
+    expect(FIREWORK_CONFIG.SMOKE.coalescenceNucleusRatio).toBe(0.25);
+    expect(FIREWORK_CONFIG.SMOKE.spatialCoalescence.satelliteLifeRatio).toBe(0.24);
+    expect(FIREWORK_CONFIG.SMOKE.spatialCoalescence.satelliteMaxLife).toBe(6.5);
+  });
+
+  it('should promote heavily merged aerial smoke into CPU-managed Tier-3 Macro Canopy billboards with smooth fade-in', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    const origin = new THREE.Vector3(10, 150, 10);
+    // Spawn 1 aerial nucleus + 5 nearby puffs so slotMergeCount hits promoteMinMerges (5)
+    smokeSystem.spawnPuff(origin, new THREE.Vector3(0, 0, 0), {
+      category: 'aerial',
+      isNucleus: true,
+      scale: 18.0,
+      opacity: 0.16,
+      life: 14.0
+    });
+    for (let i = 0; i < 6; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(10 + (i % 2), 150, 10),
+        new THREE.Vector3(0, 0, 0),
+        {
+          category: 'aerial',
+          isNucleus: false,
+          scale: 16.0,
+          opacity: 0.14,
+          life: 10.0
+        }
+      );
+    }
+
+    expect(smokeSystem.macroClouds.length).toBe(1);
+    expect(smokeSystem.macroPromotionCount).toBeGreaterThanOrEqual(1);
+    expect(smokeSystem.macroCanopyMaterial.uniforms.uLightPositions).toBe(
+      smokeSystem.smokeUniforms.uLightPositions
+    );
+
+    // Smooth fade-in: opacity at 0.2s is lower than at 1.5s
+    smokeSystem.update(0.2);
+    const earlyOpacity = smokeSystem.macroDataArray[1];
+    expect(smokeSystem.macroCanopyGeometry.instanceCount).toBe(1);
+    expect(smokeSystem.macroCanopyMesh.visible).toBe(true);
+
+    smokeSystem.update(1.3);
+    const fullOpacity = smokeSystem.macroDataArray[1];
+    expect(fullOpacity).toBeGreaterThan(earlyOpacity);
+
+    // Additional promotion within mergeRadius feeds existing cloud instead of duplicating
+    const scaleBeforeFeed = smokeSystem.macroClouds[0].targetScale;
+    smokeSystem.promoteToMacroCloud(25, 150, 10, 45.0, 0.20, 1.0, 0.5, 0.2);
+    expect(smokeSystem.macroClouds.length).toBe(1);
+    expect(smokeSystem.macroClouds[0].targetScale).toBeGreaterThanOrEqual(scaleBeforeFeed);
+
+    // Clear resets macro canopy cleanly
+    smokeSystem.clear();
+    expect(smokeSystem.macroClouds.length).toBe(0);
+    expect(smokeSystem.macroCanopyGeometry.instanceCount).toBe(0);
+    expect(smokeSystem.macroCanopyMesh.visible).toBe(false);
+  });
+
+  it('should execute 2-stage Overflow Cascade at >= 80% occupancy and route full-pool overflow to Macro Canopy at 0 GPU slot cost', () => {
+    smokeSystem.setQuality('low'); // aerial capacity = 450
+    smokeSystem.clear();
+
+    // Fill 82% of aerial capacity (369 / 450)
+    for (let i = 0; i < 369; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(i * 3, 140, 0),
+        new THREE.Vector3(0, 0, 0),
+        { category: 'aerial', scale: 10.0, life: 20.0, disableCoalescence: true }
+      );
+    }
+    expect(smokeSystem.getOccupancyPressure('aerial')).toBeGreaterThanOrEqual(0.80);
+
+    // Stage 1: Representative puff compression boosts scale by stage1ScaleBoost (1.32x)
+    const idxBefore = smokeSystem.gpuParticleCount;
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(5000, 140, 0),
+      new THREE.Vector3(0, 0, 0),
+      { category: 'aerial', scale: 10.0, life: 20.0, disableCoalescence: true }
+    );
+    const expectedBoost = FIREWORK_CONFIG.SMOKE.overflowCascade.stage1ScaleBoost;
+    expect(smokeSystem.sizesArray[idxBefore]).toBeCloseTo(10.0 * expectedBoost, 2);
+
+    // Saturate aerial capacity to 100% (450 / 450)
+    for (let i = smokeSystem.liveAerialGpuCount; i < 450; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(6000 + i * 3, 140, 0),
+        new THREE.Vector3(0, 0, 0),
+        { category: 'aerial', scale: 10.0, life: 20.0, disableCoalescence: true }
+      );
+    }
+    expect(smokeSystem.liveAerialGpuCount).toBe(450);
+
+    // Stage 2: Overflow aerial smoke routes into Macro Canopy at 0 GPU slot cost
+    const absorbBefore = smokeSystem.overflowMacroAbsorbCount;
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(0, 160, 0),
+      new THREE.Vector3(0, 0, 0),
+      { category: 'aerial', scale: 14.0, opacity: 0.18, life: 20.0 }
+    );
+    expect(smokeSystem.liveAerialGpuCount).toBe(450);
+    expect(smokeSystem.overflowMacroAbsorbCount).toBeGreaterThan(absorbBefore);
+    expect(smokeSystem.macroClouds.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('should continuously absorb nearby mature aerial child puffs into Hạt khói siêu to until saturation lock and respect wind dispersion', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    // Create 1 Hạt khói siêu to at (0, 150, 0)
+    smokeSystem.promoteToMacroCloud(0, 150, 0, 45.0, 0.16, 0.9, 0.9, 0.9);
+    expect(smokeSystem.macroClouds.length).toBe(1);
+    const superCloud = smokeSystem.macroClouds[0];
+    const initScale = superCloud.targetScale;
+    const initOpacity = superCloud.targetOpacity;
+    const initLife = superCloud.life;
+    expect(superCloud.isSaturated).toBe(false);
+
+    // Spawn a nearby child puff inside absorbRadius (~cloud.scale * 0.52)
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(20, 150, 0),
+      new THREE.Vector3(0, 0, 0),
+      {
+        category: 'aerial',
+        isNucleus: true,
+        scale: 18.0,
+        opacity: 0.18,
+        life: 14.0,
+        drag: 1.0,
+        buoyancy: 0.0,
+        disableCoalescence: true
+      }
+    );
+
+    // Advance past midAirMinAgeSec (1.4s) so periodic consolidation absorbs the child into Hạt khói siêu to
+    smokeSystem.update(1.0);
+    smokeSystem.update(1.0);
+
+    expect(superCloud.absorbedCount).toBe(1);
+    expect(superCloud.targetScale).toBeGreaterThan(initScale);
+    expect(superCloud.targetOpacity).toBeGreaterThan(initOpacity);
+    expect(superCloud.life).toBeGreaterThan(initLife);
+    expect(smokeSystem.slotDissolving[0]).toBe(1);
+
+    // Saturation Lock: hitting maxAbsorbs stops further absorption
+    superCloud.absorbedCount = FIREWORK_CONFIG.SMOKE.macroCanopy.maxAbsorbs;
+    expect(smokeSystem.isMacroCloudSaturated(superCloud)).toBe(true);
+    expect(superCloud.isSaturated).toBe(true);
+
+    // Spawn another child nearby; saturated Hạt khói siêu to must NOT absorb it
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(15, 150, 0),
+      new THREE.Vector3(0, 0, 0),
+      {
+        category: 'aerial',
+        isNucleus: true,
+        scale: 16.0,
+        opacity: 0.16,
+        life: 14.0,
+        drag: 1.0,
+        buoyancy: 0.0,
+        disableCoalescence: true
+      }
+    );
+    const countBefore = superCloud.absorbedCount;
+    smokeSystem.update(1.0);
+    smokeSystem.update(1.0);
+    expect(superCloud.absorbedCount).toBe(countBefore);
+
+    // Wind dispersion: strong wind lowers opacity/life factors and increases natural decayRate
+    smokeSystem.currentWind.set(0, 0, 0);
+    const calmWind = smokeSystem.getMacroWindDispersion();
+    smokeSystem.currentWind.set(16, 0, 0);
+    const strongWind = smokeSystem.getMacroWindDispersion();
+    expect(strongWind.opacityFactor).toBeLessThan(calmWind.opacityFactor);
+    expect(strongWind.lifeFactor).toBeLessThan(calmWind.lifeFactor);
+    expect(strongWind.decayRate).toBeGreaterThan(calmWind.decayRate);
+  });
+
+  it('should apply size-dependent wind inertia so larger Hạt khói siêu to drifts slower than smaller clouds and upwind child smoke catches up', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+    smokeSystem.currentWind.set(20, 0, 0); // Strong horizontal wind along +X
+
+    // Create two Hạt khói siêu to with identical seed: one young (55m) and one large (200m)
+    smokeSystem.promoteToMacroCloud(0, 150, 0, 50.0, 0.14, 1, 1, 1);
+    smokeSystem.promoteToMacroCloud(300, 150, 0, 50.0, 0.14, 1, 1, 1);
+    const youngCloud = smokeSystem.macroClouds[0];
+    const largeCloud = smokeSystem.macroClouds[1];
+    youngCloud.seed = 0.5;
+    largeCloud.seed = 0.5;
+    youngCloud.scale = 55.0;
+    youngCloud.targetScale = 55.0;
+    largeCloud.scale = 200.0;
+    largeCloud.targetScale = 200.0;
+
+    const youngStartX = youngCloud.x;
+    const largeStartX = largeCloud.x;
+    smokeSystem.updateMacroCanopy(1.0);
+    const youngDrift = Math.abs(youngCloud.x - youngStartX);
+    const largeDrift = Math.abs(largeCloud.x - largeStartX);
+
+    // Larger Hạt khói siêu to carries more inertia -> drifts slower than younger one
+    expect(largeDrift).toBeLessThan(youngDrift);
+    // Both drift noticeably slower than child smoke (~0.72x wind)
+    const childDriftApprox = Math.abs(smokeSystem.currentWind.x * 0.72);
+    expect(youngDrift).toBeLessThan(childDriftApprox);
+  });
+
+  it('should reserve a dedicated 15-cloud Hạt khói siêu to pool for burst-smoke and smoke-trail even when general pool is full', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    // Fill all 20 general Hạt khói siêu to slots spaced far apart (> mergeRadius 75m)
+    for (let i = 0; i < 20; i++) {
+      expect(
+        smokeSystem.promoteToMacroCloud(i * 200, 150, 0, 50, 0.14, 1, 1, 1, 1.0, 'general')
+      ).toBe(true);
+    }
+    // 21st general cloud is rejected (pool cap = 20)
+    expect(
+      smokeSystem.promoteToMacroCloud(5000, 150, 0, 50, 0.14, 1, 1, 1, 1.0, 'general')
+    ).toBe(false);
+    expect(smokeSystem.macroClouds.length).toBe(20);
+
+    // Dedicated burstTrail pool still spawns up to 15 Hạt khói siêu to without starvation
+    for (let i = 0; i < 15; i++) {
+      expect(
+        smokeSystem.promoteToMacroCloud(i * 200, 150, 500, 50, 0.14, 1, 0.8, 0.6, 1.0, 'burstTrail')
+      ).toBe(true);
+    }
+    expect(smokeSystem.macroClouds.length).toBe(35);
+
+    // 16th burstTrail cloud is rejected (pool cap = 15)
+    expect(
+      smokeSystem.promoteToMacroCloud(5000, 150, 500, 50, 0.14, 1, 0.8, 0.6, 1.0, 'burstTrail')
+    ).toBe(false);
+  });
 });

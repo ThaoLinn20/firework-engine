@@ -302,13 +302,13 @@ var t = {
 		gpuMaxLeaders: 36,
 		maxPuffsPerLeader: 20,
 		gpuMaxPuffsPerLeader: 44,
-		minStepDist: .75,
-		gpuStepDist: .5,
+		minStepDist: .7,
+		gpuStepDist: .42,
 		maxSubStepsPerFrame: 5,
 		lateralJitter: .18,
 		lifeMin: 4.5,
 		lifeMax: 7.5,
-		baseScale: 5.4,
+		baseScale: 6.2,
 		growth: 1.65,
 		drag: 1.15,
 		opacity: .24,
@@ -431,10 +431,10 @@ var t = {
 		trailOpacity: .24,
 		burstOpacity: .16,
 		burstStarSmoke: {
-			lifeRatioLimit: .24,
-			wakeVelocityRatio: .34,
-			scaleMin: 5.8,
-			scaleMax: 9.6,
+			lifeRatioLimit: .14,
+			wakeVelocityRatio: .12,
+			scaleMin: 6.2,
+			scaleMax: 10.2,
 			growth: 2.2,
 			drag: 2.2,
 			opacity: .15,
@@ -468,7 +468,8 @@ var t = {
 			aerialCellSize: 18,
 			trailCellSize: 8.5,
 			mergeWindowSec: 7.5,
-			maxMerges: 14,
+			mergeWindowRatio: .78,
+			maxMerges: 36,
 			volumeWeight: 1.35,
 			opacityWeight: .48,
 			maxMergedScale: 72,
@@ -476,7 +477,49 @@ var t = {
 			lifeExtendFactor: .28,
 			maxLifeMultiplier: 2.2,
 			satelliteLifeRatio: .24,
-			satelliteMaxLife: 6.5
+			satelliteMaxLife: 6.5,
+			midAirEnabled: !0,
+			midAirIntervalSec: .5,
+			midAirMinAgeSec: 1.4,
+			midAirCellScale: 1.35,
+			midAirDissolveSec: 1.15
+		},
+		macroCanopy: {
+			enabled: !0,
+			maxClouds: 20,
+			maxBurstTrailClouds: 15,
+			promoteMinMerges: 5,
+			promoteMinScale: 44,
+			mergeRadius: 75,
+			baseScaleMin: 48,
+			baseScaleMax: 62,
+			maxScale: 225,
+			baseOpacity: .11,
+			maxOpacity: .24,
+			lifeMin: 18,
+			lifeMax: 26,
+			maxLife: 32,
+			fadeInSec: 2,
+			windFactorMin: .32,
+			windFactorMax: .5,
+			buoyancy: .1,
+			absorbRadiusFactor: .52,
+			minAbsorbRadius: 42,
+			maxAbsorbs: 30,
+			maxAbsorbLifeRatio: .65,
+			absorbLifeBonusSec: .85,
+			absorbOpacityStep: .14,
+			absorbScaleWeight: 2.4,
+			absorbLinearGrowthFactor: .14,
+			windDisperseFactor: .12
+		},
+		overflowCascade: {
+			enabled: !0,
+			retentionFloor: .8,
+			stage1MergeRadiusScale: 1.5,
+			stage1ScaleBoost: 1.32,
+			stage1ReclaimProgress: .9,
+			macroAbsorptionRadiusScale: 1.5
 		},
 		maxLights: 4,
 		qualityMaxLights: {
@@ -5788,17 +5831,17 @@ var D = n.BURST.baseDrag ?? 2.2, O = n.SYSTEM.baseBurstPointSize ?? 18, k = clas
 		return r;
 	}
 	static createParticle(r = {}) {
-		let { position: i = new e.Vector3(), velocity: a = new e.Vector3(), color: o = new e.Color(16777215), baseColor: s = null, color2: c = null, age: l = 0, maxLife: u = 1, effectType: d = "standard", effects: f = [], crackle: p = !1, crackleTriggered: m = !1, phase: h = 0, preset: g = {}, heightProfile: _ = null, effectState: v = null, ghostDot: y = 0, spiralIndex: b = 0, isSpiralArm: x = !1, particleIndex: S = 0, totalParticleCount: C = 1, shellId: w = null, isDyingEmber: T = !1, isNestedTrigger: E = !1, hasBurstSmoke: k = !1, burstSmokeLimit: A = .33, isCrossette: j = !1, crossetteSplitTime: M = 0, crossetteSplitDone: N = !0, isSecondBurst: P = !1, secondBurstDone: F = !0, secondBurstConfig: I = null, secondBurstTime: L = 0, isChromaticWave: ee = !1, radialDistanceRatio: R = 0, renderSize: z = O, renderOpacity: B = 1, dynamicsProfile: te = null, dragCoefficient: ne = D, hasTadpoleFlurry: V = !1, tadpoleColor: H = r.tadpoleColor ?? r.preset?.tadpoleColor ?? null, tadpoleFlurryColor: re = r.tadpoleFlurryColor ?? r.preset?.tadpoleFlurryColor ?? null, tadpoleArrowTimer: ie = 0, tadpoleDeflectionScale: U = 1, tadpoleSizeScale: ae = 1, tadpoleDensityScale: oe = 1, hasFlurried: W = !1, hasErraticDart: se = !1, erraticDartTriggerRatio: ce = .72, erraticDartTriggered: G = !1, erraticDartTrailTimer: le = 0, erraticDartFlash: ue = 1, erraticDartWigglePhase: de = 0, erraticDartWiggleFreq: K = 22, erraticDartWiggleAmp: fe = 26, isSecondBurstChild: pe = !1, isLongBurn: me = !1, isApexHang: he = !1, isSlowBurst: ge = !1, hasNoTrail: q = !1, hasCascadeWave: _e = !1, phaseDelay: ve = 0, frictionHeat: ye = 0, ringIndex: be = null, sizeVariance: xe = null, brightnessVariance: J = null, hasTerminalFlare: Se = !1, terminalFlareTriggerRatio: Ce = null, terminalFlareDuration: we = null, terminalFlareIntensity: Te = null, terminalFlareSizeMultiplier: Ee = null } = r, De = n.BURST?.starSizeVariance ?? .06, Oe = n.BURST?.starBrightnessVariance ?? .1, ke = xe === null ? 1 + (Math.random() + Math.random() - 1) * De : xe, Ae = J === null ? 1 + (Math.random() + Math.random() - 1) * Oe : J, je = s ? s.clone() : o.clone(), Me = a.length(), Ne = Me > 1e-4 ? a.clone().normalize() : new e.Vector3(0, 1, 0), Y = Number(ve) || 0, X = Array.isArray(f) && f.length > 0 ? f : Array.isArray(g?.effects) ? g.effects : [], Pe = t.getEffectTiming(X, "crackle", u), Fe = r.crackle === void 0 ? Pe !== null : !!r.crackle, Ie = Pe ? Pe.start : Fe ? u * .65 : void 0, Le = Pe && Pe.end !== null ? Pe.end : Fe ? u : void 0, Re = Ie === void 0 ? void 0 : Ie + Y, ze = Le === void 0 ? void 0 : Le + Y, Be = t.getEffectTiming(X, "tadpole-flurry", u) || t.getEffectTiming(X, "tadpole_flurry", u), Ve = r.hasTadpoleFlurry === void 0 ? Be !== null : !!r.hasTadpoleFlurry, He = Be ? Be.start : Ve ? u * .18 : void 0, Ue = Be && Be.end !== null ? Be.end : Ve ? u * .85 : void 0, We = He === void 0 ? void 0 : He + Y, Ge = Ue === void 0 ? void 0 : Ue + Y, Ke = t.getEffectTiming(X, "erratic-dart", u) || t.getEffectTiming(X, "erratic_dart", u), qe = r.hasErraticDart === void 0 ? Ke !== null : !!r.hasErraticDart, Je = Ke && Ke.start > 0 ? Ke.start : qe ? u * ce : void 0, Ye = Ke && Ke.end !== null ? Ke.end : qe ? u : void 0, Xe = Je === void 0 ? void 0 : Je + Y, Ze = Ye === void 0 ? void 0 : Ye + Y, Qe = t.getEffectTiming(X, "crossette", u), $e = r.isCrossette === void 0 ? Qe !== null : !!r.isCrossette, et = (Qe && Qe.start > 0 ? Qe.start : M > 0 ? M : u * .5) + Y, tt = t.getEffectTiming(X, "burst-smoke", u), nt = r.hasBurstSmoke === void 0 ? tt !== null : !!r.hasBurstSmoke, rt = tt ? tt.start : nt ? 0 : void 0, it = tt && tt.end !== null ? tt.end : nt ? u * (A ?? .33) : void 0, at = rt === void 0 ? void 0 : rt + Y, ot = it === void 0 ? void 0 : it + Y, st = t.getEffectTiming(X, "smoke_trail", u) || t.getEffectTiming(X, "smoke-trail", u), ct = !!(r.hasSmokeTrail || r.smokeTrail || r.smoke_trail || r["smoke-trail"] || st !== null || Array.isArray(g?.effects) && (g.effects.includes("smoke_trail") || g.effects.includes("smoke-trail") || g.effects.some((e) => typeof e == "object" && ["smoke_trail", "smoke-trail"].includes(e?.type || e?.key)))), lt = st ? st.start : r.smokeTrailStartTime === void 0 ? g?.smokeTrailStartTime === void 0 ? 0 : Number(g.smokeTrailStartTime) : Number(r.smokeTrailStartTime), ut = st && st.end !== null ? Math.max(.1, st.end - lt) : r.smokeTrailDuration === void 0 ? g?.smokeTrailDuration === void 0 ? n.BURST_SMOKE_TRAIL?.duration ?? 1.5 : Number(g.smokeTrailDuration) : Number(r.smokeTrailDuration), dt = lt + Y, ft = lt + ut + Y, pt = !!r.smokeSystem?.useGpuSimulation, mt = pt ? n.BURST_SMOKE_TRAIL?.gpuMaxLeaders ?? 40 : n.BURST_SMOKE_TRAIL?.maxLeaders ?? 20, ht = pt ? n.BURST_SMOKE_TRAIL?.gpuMaxPuffsPerLeader ?? 16 : n.BURST_SMOKE_TRAIL?.maxPuffsPerLeader ?? 8, gt = Math.max(1, Math.floor((C || 200) / mt)), _t = (ct || nt) && (r.isSmokeLeader === void 0 ? S % gt === 0 : !!r.isSmokeLeader), vt = t.getEffectTiming(X, "strobe", u) || t.getEffectTiming(X, "white-strobe", u) || t.getEffectTiming(X, "glitter-strobe", u), yt = vt ? vt.start : void 0, bt = vt && vt.end !== null ? vt.end : vt ? u : void 0, xt = yt === void 0 ? void 0 : yt + Y, St = bt === void 0 ? void 0 : bt + Y, Ct = t.getEffectTiming(X, "ghost", u), wt = Ct ? Ct.start : void 0, Tt = Ct && Ct.end !== null ? Ct.end : Ct ? u : void 0, Et = wt === void 0 ? void 0 : wt + Y, Dt = Tt === void 0 ? void 0 : Tt + Y, Ot = t.getEffectTiming(X, "no-trail", u) || t.getEffectTiming(X, "notrail", u) || t.getEffectTiming(X, "noTrail", u), kt = r.hasNoTrail === void 0 ? g?.noTrail || Ot !== null : !!r.hasNoTrail, At = Ot ? Ot.start : kt ? 0 : void 0, jt = Ot && Ot.end !== null ? Ot.end : kt ? u : void 0, Mt = At === void 0 ? void 0 : At + Y, Nt = jt === void 0 ? void 0 : jt + Y, Pt = t.getEffectTiming(X, "dark_phase", u) || t.getEffectTiming(X, "dark-phase", u), Ft = Pt ? Pt.start : void 0, It = Pt && Pt.end !== null ? Pt.end : Pt ? u : void 0, Lt = Ft === void 0 ? void 0 : Ft + Y, Rt = It === void 0 ? void 0 : It + Y, zt = t.getEffectTiming(X, "sync_strobe", u) || t.getEffectTiming(X, "sync-strobe", u), Bt = zt ? zt.start : void 0, Vt = zt && zt.end !== null ? zt.end : zt ? u : void 0, Ht = Bt === void 0 ? void 0 : Bt + Y, Ut = Vt === void 0 ? void 0 : Vt + Y, Wt = (e) => Y === 0 || !Array.isArray(e) ? e : e.map((e) => ({
+		let { position: i = new e.Vector3(), velocity: a = new e.Vector3(), color: o = new e.Color(16777215), baseColor: s = null, color2: c = null, age: l = 0, maxLife: u = 1, effectType: d = "standard", effects: f = [], crackle: p = !1, crackleTriggered: m = !1, phase: h = 0, preset: g = {}, heightProfile: _ = null, effectState: v = null, ghostDot: y = 0, spiralIndex: b = 0, isSpiralArm: x = !1, particleIndex: S = 0, totalParticleCount: C = 1, shellId: w = null, isDyingEmber: T = !1, isNestedTrigger: E = !1, hasBurstSmoke: k = !1, burstSmokeLimit: A = .33, isCrossette: j = !1, crossetteSplitTime: M = 0, crossetteSplitDone: N = !0, isSecondBurst: P = !1, secondBurstDone: F = !0, secondBurstConfig: I = null, secondBurstTime: L = 0, isChromaticWave: ee = !1, radialDistanceRatio: R = 0, renderSize: z = O, renderOpacity: te = 1, dynamicsProfile: B = null, dragCoefficient: ne = D, hasTadpoleFlurry: V = !1, tadpoleColor: H = r.tadpoleColor ?? r.preset?.tadpoleColor ?? null, tadpoleFlurryColor: re = r.tadpoleFlurryColor ?? r.preset?.tadpoleFlurryColor ?? null, tadpoleArrowTimer: ie = 0, tadpoleDeflectionScale: U = 1, tadpoleSizeScale: ae = 1, tadpoleDensityScale: oe = 1, hasFlurried: W = !1, hasErraticDart: se = !1, erraticDartTriggerRatio: ce = .72, erraticDartTriggered: G = !1, erraticDartTrailTimer: K = 0, erraticDartFlash: le = 1, erraticDartWigglePhase: ue = 0, erraticDartWiggleFreq: q = 22, erraticDartWiggleAmp: de = 26, isSecondBurstChild: fe = !1, isLongBurn: pe = !1, isApexHang: me = !1, isSlowBurst: he = !1, hasNoTrail: J = !1, hasCascadeWave: ge = !1, phaseDelay: _e = 0, frictionHeat: ve = 0, ringIndex: ye = null, sizeVariance: be = null, brightnessVariance: Y = null, hasTerminalFlare: xe = !1, terminalFlareTriggerRatio: Se = null, terminalFlareDuration: Ce = null, terminalFlareIntensity: we = null, terminalFlareSizeMultiplier: Te = null } = r, Ee = n.BURST?.starSizeVariance ?? .06, De = n.BURST?.starBrightnessVariance ?? .1, Oe = be === null ? 1 + (Math.random() + Math.random() - 1) * Ee : be, ke = Y === null ? 1 + (Math.random() + Math.random() - 1) * De : Y, Ae = s ? s.clone() : o.clone(), je = a.length(), Me = je > 1e-4 ? a.clone().normalize() : new e.Vector3(0, 1, 0), X = Number(_e) || 0, Z = Array.isArray(f) && f.length > 0 ? f : Array.isArray(g?.effects) ? g.effects : [], Ne = t.getEffectTiming(Z, "crackle", u), Pe = r.crackle === void 0 ? Ne !== null : !!r.crackle, Fe = Ne ? Ne.start : Pe ? u * .65 : void 0, Ie = Ne && Ne.end !== null ? Ne.end : Pe ? u : void 0, Le = Fe === void 0 ? void 0 : Fe + X, Re = Ie === void 0 ? void 0 : Ie + X, ze = t.getEffectTiming(Z, "tadpole-flurry", u) || t.getEffectTiming(Z, "tadpole_flurry", u), Be = r.hasTadpoleFlurry === void 0 ? ze !== null : !!r.hasTadpoleFlurry, Ve = ze ? ze.start : Be ? u * .18 : void 0, He = ze && ze.end !== null ? ze.end : Be ? u * .85 : void 0, Ue = Ve === void 0 ? void 0 : Ve + X, We = He === void 0 ? void 0 : He + X, Ge = t.getEffectTiming(Z, "erratic-dart", u) || t.getEffectTiming(Z, "erratic_dart", u), Ke = r.hasErraticDart === void 0 ? Ge !== null : !!r.hasErraticDart, qe = Ge && Ge.start > 0 ? Ge.start : Ke ? u * ce : void 0, Je = Ge && Ge.end !== null ? Ge.end : Ke ? u : void 0, Ye = qe === void 0 ? void 0 : qe + X, Xe = Je === void 0 ? void 0 : Je + X, Ze = t.getEffectTiming(Z, "crossette", u), Qe = r.isCrossette === void 0 ? Ze !== null : !!r.isCrossette, $e = (Ze && Ze.start > 0 ? Ze.start : M > 0 ? M : u * .5) + X, et = t.getEffectTiming(Z, "burst-smoke", u), tt = r.hasBurstSmoke === void 0 ? et !== null : !!r.hasBurstSmoke, nt = et ? et.start : tt ? 0 : void 0, rt = et && et.end !== null ? et.end : tt ? u * (A ?? .33) : void 0, it = nt === void 0 ? void 0 : nt + X, at = rt === void 0 ? void 0 : rt + X, ot = t.getEffectTiming(Z, "smoke_trail", u) || t.getEffectTiming(Z, "smoke-trail", u), st = !!(r.hasSmokeTrail || r.smokeTrail || r.smoke_trail || r["smoke-trail"] || ot !== null || Array.isArray(g?.effects) && (g.effects.includes("smoke_trail") || g.effects.includes("smoke-trail") || g.effects.some((e) => typeof e == "object" && ["smoke_trail", "smoke-trail"].includes(e?.type || e?.key)))), ct = ot ? ot.start : r.smokeTrailStartTime === void 0 ? g?.smokeTrailStartTime === void 0 ? 0 : Number(g.smokeTrailStartTime) : Number(r.smokeTrailStartTime), lt = ot && ot.end !== null ? Math.max(.1, ot.end - ct) : r.smokeTrailDuration === void 0 ? g?.smokeTrailDuration === void 0 ? n.BURST_SMOKE_TRAIL?.duration ?? 1.5 : Number(g.smokeTrailDuration) : Number(r.smokeTrailDuration), ut = ct + X, dt = ct + lt + X, ft = !!r.smokeSystem?.useGpuSimulation, pt = ft ? n.BURST_SMOKE_TRAIL?.gpuMaxLeaders ?? 40 : n.BURST_SMOKE_TRAIL?.maxLeaders ?? 20, mt = ft ? n.BURST_SMOKE_TRAIL?.gpuMaxPuffsPerLeader ?? 16 : n.BURST_SMOKE_TRAIL?.maxPuffsPerLeader ?? 8, ht = Math.max(1, Math.floor((C || 200) / pt)), gt = (st || tt) && (r.isSmokeLeader === void 0 ? S % ht === 0 : !!r.isSmokeLeader), _t = t.getEffectTiming(Z, "strobe", u) || t.getEffectTiming(Z, "white-strobe", u) || t.getEffectTiming(Z, "glitter-strobe", u), vt = _t ? _t.start : void 0, yt = _t && _t.end !== null ? _t.end : _t ? u : void 0, bt = vt === void 0 ? void 0 : vt + X, xt = yt === void 0 ? void 0 : yt + X, St = t.getEffectTiming(Z, "ghost", u), Ct = St ? St.start : void 0, wt = St && St.end !== null ? St.end : St ? u : void 0, Tt = Ct === void 0 ? void 0 : Ct + X, Et = wt === void 0 ? void 0 : wt + X, Dt = t.getEffectTiming(Z, "no-trail", u) || t.getEffectTiming(Z, "notrail", u) || t.getEffectTiming(Z, "noTrail", u), Ot = r.hasNoTrail === void 0 ? g?.noTrail || Dt !== null : !!r.hasNoTrail, kt = Dt ? Dt.start : Ot ? 0 : void 0, At = Dt && Dt.end !== null ? Dt.end : Ot ? u : void 0, jt = kt === void 0 ? void 0 : kt + X, Mt = At === void 0 ? void 0 : At + X, Nt = t.getEffectTiming(Z, "dark_phase", u) || t.getEffectTiming(Z, "dark-phase", u), Pt = Nt ? Nt.start : void 0, Ft = Nt && Nt.end !== null ? Nt.end : Nt ? u : void 0, It = Pt === void 0 ? void 0 : Pt + X, Lt = Ft === void 0 ? void 0 : Ft + X, Rt = t.getEffectTiming(Z, "sync_strobe", u) || t.getEffectTiming(Z, "sync-strobe", u), zt = Rt ? Rt.start : void 0, Bt = Rt && Rt.end !== null ? Rt.end : Rt ? u : void 0, Vt = zt === void 0 ? void 0 : zt + X, Ht = Bt === void 0 ? void 0 : Bt + X, Ut = (e) => X === 0 || !Array.isArray(e) ? e : e.map((e) => ({
 			...e,
-			start: e.start + Y,
-			end: e.end !== null && e.end !== void 0 ? e.end + Y : null
-		})), Gt = Wt(t.getEffectTimings(X, "strobe", u)), Kt = Wt(t.getEffectTimings(X, "white-strobe", u)), qt = Wt(t.getEffectTimings(X, "glitter-strobe", u)), Jt = Wt(t.getEffectTimings(X, "ghost", u)), Yt = Wt(t.getEffectTimings(X, "crackle", u)), Xt = Wt([
-			...t.getEffectTimings(X, "no-trail", u),
-			...t.getEffectTimings(X, "notrail", u),
-			...t.getEffectTimings(X, "noTrail", u)
-		]), Zt = Wt([...t.getEffectTimings(X, "tadpole-flurry", u), ...t.getEffectTimings(X, "tadpole_flurry", u)]), Qt = Wt([...t.getEffectTimings(X, "erratic-dart", u), ...t.getEffectTimings(X, "erratic_dart", u)]), $t = Wt([...t.getEffectTimings(X, "dark_phase", u), ...t.getEffectTimings(X, "dark-phase", u)]), en = Wt([...t.getEffectTimings(X, "sync_strobe", u), ...t.getEffectTimings(X, "sync-strobe", u)]), tn = Wt([...t.getEffectTimings(X, "ghost-flare", u), ...t.getEffectTimings(X, "ghost_flare", u)]), nn = Wt([...t.getEffectTimings(X, "breathing-pulse", u), ...t.getEffectTimings(X, "breathing_pulse", u)]), Z = Wt([...t.getEffectTimings(X, "diamond-scintillation", u), ...t.getEffectTimings(X, "diamond_scintillation", u)]), rn = Wt(t.getEffectTimings(X, "flow", u)), Q = {};
-		Gt.length > 0 && (Q.strobe = Gt), Kt.length > 0 && (Q["white-strobe"] = Kt), qt.length > 0 && (Q["glitter-strobe"] = qt), Jt.length > 0 && (Q.ghost = Jt), tn.length > 0 && (Q["ghost-flare"] = tn), Yt.length > 0 && (Q.crackle = Yt), Xt.length > 0 && (Q["no-trail"] = Xt), Zt.length > 0 && (Q["tadpole-flurry"] = Zt), Qt.length > 0 && (Q["erratic-dart"] = Qt), nn.length > 0 && (Q["breathing-pulse"] = nn), Z.length > 0 && (Q["diamond-scintillation"] = Z), rn.length > 0 && (Q.flow = rn), $t.length > 0 && (Q.dark_phase = $t, Q["dark-phase"] = $t), en.length > 0 && (Q.sync_strobe = en, Q["sync-strobe"] = en);
-		let an = !!(_e || Y > 0), on = t.getEffectTiming(X, "terminal-flare", u) || t.getEffectTiming(X, "terminal_flare", u) || t.getEffectTiming(X, "burnout-flash", u) || t.getEffectTiming(X, "burnout_flash", u), sn = r.hasTerminalFlare === void 0 ? !!(g?.terminalFlare || g?.["terminal-flare"] || g?.terminal_flare) || on !== null : !!r.hasTerminalFlare, cn = r.terminalFlareTriggerRatio !== null && r.terminalFlareTriggerRatio !== void 0 ? Number(r.terminalFlareTriggerRatio) : g?.terminalFlareTriggerRatio === void 0 ? n.TERMINAL_FLARE?.defaultTriggerRatio ?? .85 : Number(g.terminalFlareTriggerRatio), ln = r.terminalFlareDuration !== null && r.terminalFlareDuration !== void 0 ? Number(r.terminalFlareDuration) : g?.terminalFlareDuration === void 0 ? n.TERMINAL_FLARE?.defaultDuration ?? .15 : Number(g.terminalFlareDuration), $ = r.terminalFlareIntensity !== null && r.terminalFlareIntensity !== void 0 ? Number(r.terminalFlareIntensity) : g?.terminalFlareIntensity === void 0 ? n.TERMINAL_FLARE?.defaultIntensity ?? 2.2 : Number(g.terminalFlareIntensity), un = r.terminalFlareSizeMultiplier !== null && r.terminalFlareSizeMultiplier !== void 0 ? Number(r.terminalFlareSizeMultiplier) : g?.terminalFlareSizeMultiplier === void 0 ? n.TERMINAL_FLARE?.defaultSizeMultiplier ?? 1.15 : Number(g.terminalFlareSizeMultiplier), dn = r.terminalFlareColor !== null && r.terminalFlareColor !== void 0 ? r.terminalFlareColor : g?.terminalFlareColor === void 0 ? n.TERMINAL_FLARE?.defaultColor ?? "random" : g.terminalFlareColor, fn = null;
+			start: e.start + X,
+			end: e.end !== null && e.end !== void 0 ? e.end + X : null
+		})), Wt = Ut(t.getEffectTimings(Z, "strobe", u)), Gt = Ut(t.getEffectTimings(Z, "white-strobe", u)), Kt = Ut(t.getEffectTimings(Z, "glitter-strobe", u)), qt = Ut(t.getEffectTimings(Z, "ghost", u)), Jt = Ut(t.getEffectTimings(Z, "crackle", u)), Yt = Ut([
+			...t.getEffectTimings(Z, "no-trail", u),
+			...t.getEffectTimings(Z, "notrail", u),
+			...t.getEffectTimings(Z, "noTrail", u)
+		]), Xt = Ut([...t.getEffectTimings(Z, "tadpole-flurry", u), ...t.getEffectTimings(Z, "tadpole_flurry", u)]), Zt = Ut([...t.getEffectTimings(Z, "erratic-dart", u), ...t.getEffectTimings(Z, "erratic_dart", u)]), Qt = Ut([...t.getEffectTimings(Z, "dark_phase", u), ...t.getEffectTimings(Z, "dark-phase", u)]), $t = Ut([...t.getEffectTimings(Z, "sync_strobe", u), ...t.getEffectTimings(Z, "sync-strobe", u)]), en = Ut([...t.getEffectTimings(Z, "ghost-flare", u), ...t.getEffectTimings(Z, "ghost_flare", u)]), tn = Ut([...t.getEffectTimings(Z, "breathing-pulse", u), ...t.getEffectTimings(Z, "breathing_pulse", u)]), nn = Ut([...t.getEffectTimings(Z, "diamond-scintillation", u), ...t.getEffectTimings(Z, "diamond_scintillation", u)]), rn = Ut(t.getEffectTimings(Z, "flow", u)), Q = {};
+		Wt.length > 0 && (Q.strobe = Wt), Gt.length > 0 && (Q["white-strobe"] = Gt), Kt.length > 0 && (Q["glitter-strobe"] = Kt), qt.length > 0 && (Q.ghost = qt), en.length > 0 && (Q["ghost-flare"] = en), Jt.length > 0 && (Q.crackle = Jt), Yt.length > 0 && (Q["no-trail"] = Yt), Xt.length > 0 && (Q["tadpole-flurry"] = Xt), Zt.length > 0 && (Q["erratic-dart"] = Zt), tn.length > 0 && (Q["breathing-pulse"] = tn), nn.length > 0 && (Q["diamond-scintillation"] = nn), rn.length > 0 && (Q.flow = rn), Qt.length > 0 && (Q.dark_phase = Qt, Q["dark-phase"] = Qt), $t.length > 0 && (Q.sync_strobe = $t, Q["sync-strobe"] = $t);
+		let an = !!(ge || X > 0), on = t.getEffectTiming(Z, "terminal-flare", u) || t.getEffectTiming(Z, "terminal_flare", u) || t.getEffectTiming(Z, "burnout-flash", u) || t.getEffectTiming(Z, "burnout_flash", u), sn = r.hasTerminalFlare === void 0 ? !!(g?.terminalFlare || g?.["terminal-flare"] || g?.terminal_flare) || on !== null : !!r.hasTerminalFlare, cn = r.terminalFlareTriggerRatio !== null && r.terminalFlareTriggerRatio !== void 0 ? Number(r.terminalFlareTriggerRatio) : g?.terminalFlareTriggerRatio === void 0 ? n.TERMINAL_FLARE?.defaultTriggerRatio ?? .85 : Number(g.terminalFlareTriggerRatio), ln = r.terminalFlareDuration !== null && r.terminalFlareDuration !== void 0 ? Number(r.terminalFlareDuration) : g?.terminalFlareDuration === void 0 ? n.TERMINAL_FLARE?.defaultDuration ?? .15 : Number(g.terminalFlareDuration), $ = r.terminalFlareIntensity !== null && r.terminalFlareIntensity !== void 0 ? Number(r.terminalFlareIntensity) : g?.terminalFlareIntensity === void 0 ? n.TERMINAL_FLARE?.defaultIntensity ?? 2.2 : Number(g.terminalFlareIntensity), un = r.terminalFlareSizeMultiplier !== null && r.terminalFlareSizeMultiplier !== void 0 ? Number(r.terminalFlareSizeMultiplier) : g?.terminalFlareSizeMultiplier === void 0 ? n.TERMINAL_FLARE?.defaultSizeMultiplier ?? 1.15 : Number(g.terminalFlareSizeMultiplier), dn = r.terminalFlareColor !== null && r.terminalFlareColor !== void 0 ? r.terminalFlareColor : g?.terminalFlareColor === void 0 ? n.TERMINAL_FLARE?.defaultColor ?? "random" : g.terminalFlareColor, fn = null;
 		if (sn) {
 			let t = n.TERMINAL_FLARE?.palette || [
 				"#ffffff",
@@ -5817,24 +5860,24 @@ var D = n.BURST.baseDrag ?? 2.2, O = n.SYSTEM.baseBurstPointSize ?? 18, k = clas
 			}
 			else fn = new e.Color(t[Math.floor(Math.random() * t.length)]);
 		}
-		let pn = r.dissolveThreshold === void 0 ? an ? n.CASCADE_WAVE?.dissolveStart ?? .92 : me ? te?.longBurnDissolveStart ?? n.BURST?.longBurnDissolveStart ?? .72 : te?.dissolveStart ?? n.BURST?.dissolveStart ?? .85 : r.dissolveThreshold, mn = r.attenuationStart === void 0 ? an ? n.CASCADE_WAVE?.attenuationStart ?? .75 : te?.attenuationStart ?? n.BURST?.attenuationStart ?? .35 : r.attenuationStart, hn = r.fadeExp === void 0 ? an ? 1.5 : te?.dissolveExponent ?? n.SYSTEM?.burstFadeExponent ?? 2.8 : r.fadeExp, gn = r.minDissolveFloor === void 0 ? an ? 0 : .08 : r.minDissolveFloor;
+		let pn = r.dissolveThreshold === void 0 ? an ? n.CASCADE_WAVE?.dissolveStart ?? .92 : pe ? B?.longBurnDissolveStart ?? n.BURST?.longBurnDissolveStart ?? .72 : B?.dissolveStart ?? n.BURST?.dissolveStart ?? .85 : r.dissolveThreshold, mn = r.attenuationStart === void 0 ? an ? n.CASCADE_WAVE?.attenuationStart ?? .75 : B?.attenuationStart ?? n.BURST?.attenuationStart ?? .35 : r.attenuationStart, hn = r.fadeExp === void 0 ? an ? 1.5 : B?.dissolveExponent ?? n.SYSTEM?.burstFadeExponent ?? 2.8 : r.fadeExp, gn = r.minDissolveFloor === void 0 ? an ? 0 : .08 : r.minDissolveFloor;
 		return {
 			position: i.clone(),
 			prevPosition: i.clone(),
 			velocity: a.clone(),
-			initialSpeed: Me,
-			ejectionDir: Ne,
+			initialSpeed: je,
+			ejectionDir: Me,
 			color: o.clone(),
-			baseColor: je,
+			baseColor: Ae,
 			color2: c ? c.clone() : null,
-			sizeVariance: ke,
-			brightnessVariance: Ae,
+			sizeVariance: Oe,
+			brightnessVariance: ke,
 			age: l,
 			maxLife: u,
 			effectType: d,
-			crackle: !!Fe,
-			crackleStart: Re,
-			crackleEnd: ze,
+			crackle: !!Pe,
+			crackleStart: Le,
+			crackleEnd: Re,
 			crackleTriggered: !!m,
 			phase: h,
 			preset: g,
@@ -5847,17 +5890,17 @@ var D = n.BURST.baseDrag ?? 2.2, O = n.SYSTEM.baseBurstPointSize ?? 18, k = clas
 			totalParticleCount: C,
 			shellId: w ?? Math.floor(Math.random() * 1e8),
 			isDyingEmber: !!T,
-			isLongBurn: !!me,
-			isApexHang: !!he,
-			isSlowBurst: !!ge,
+			isLongBurn: !!pe,
+			isApexHang: !!me,
+			isSlowBurst: !!he,
 			isNestedTrigger: !!E,
 			effects: Array.isArray(f) ? [...f] : [],
-			hasBurstSmoke: !!nt,
-			burstSmokeStart: at,
-			burstSmokeEnd: ot,
+			hasBurstSmoke: !!tt,
+			burstSmokeStart: it,
+			burstSmokeEnd: at,
 			burstSmokeLimit: A,
-			isCrossette: !!$e,
-			crossetteSplitTime: et,
+			isCrossette: !!Qe,
+			crossetteSplitTime: $e,
 			crossetteSplitDone: !!N,
 			isSecondBurst: !!P,
 			secondBurstDone: !!F,
@@ -5866,45 +5909,45 @@ var D = n.BURST.baseDrag ?? 2.2, O = n.SYSTEM.baseBurstPointSize ?? 18, k = clas
 			isChromaticWave: !!ee,
 			radialDistanceRatio: R,
 			renderSize: z,
-			renderOpacity: B,
-			dynamicsProfile: te,
+			renderOpacity: te,
+			dynamicsProfile: B,
 			dragCoefficient: ne,
-			hasTadpoleFlurry: !!Ve,
+			hasTadpoleFlurry: !!Be,
 			tadpoleColor: H,
 			tadpoleFlurryColor: re || H,
-			tadpoleStart: We,
-			tadpoleEnd: Ge,
+			tadpoleStart: Ue,
+			tadpoleEnd: We,
 			tadpoleArrowTimer: ie,
 			tadpoleDeflectionScale: Number(U) || 1,
 			tadpoleSizeScale: Number(ae) || 1,
 			tadpoleDensityScale: Number(oe) || 1,
 			hasFlurried: !!W,
-			hasErraticDart: !!qe,
-			erraticDartTriggerTime: Xe,
-			erraticDartEnd: Ze,
+			hasErraticDart: !!Ke,
+			erraticDartTriggerTime: Ye,
+			erraticDartEnd: Xe,
 			erraticDartTriggerRatio: ce,
 			erraticDartTriggered: !!G,
-			erraticDartTrailTimer: le,
-			erraticDartFlash: ue,
-			erraticDartWigglePhase: de,
-			erraticDartWiggleFreq: K,
-			erraticDartWiggleAmp: fe,
-			isSecondBurstChild: !!pe,
-			strobeStart: xt,
-			strobeEnd: St,
-			syncStrobeStart: Ht,
-			syncStrobeEnd: Ut,
-			darkPhaseStart: Lt,
-			darkPhaseEnd: Rt,
-			ghostStart: Et,
-			ghostEnd: Dt,
-			hasNoTrail: !!kt,
-			noTrailStart: Mt,
-			noTrailEnd: Nt,
+			erraticDartTrailTimer: K,
+			erraticDartFlash: le,
+			erraticDartWigglePhase: ue,
+			erraticDartWiggleFreq: q,
+			erraticDartWiggleAmp: de,
+			isSecondBurstChild: !!fe,
+			strobeStart: bt,
+			strobeEnd: xt,
+			syncStrobeStart: Vt,
+			syncStrobeEnd: Ht,
+			darkPhaseStart: It,
+			darkPhaseEnd: Lt,
+			ghostStart: Tt,
+			ghostEnd: Et,
+			hasNoTrail: !!Ot,
+			noTrailStart: jt,
+			noTrailEnd: Mt,
 			effectWindows: Q,
-			ringIndex: be === null ? null : Number(be),
-			frictionHeat: Number(ye) || 0,
-			phaseDelay: Y,
+			ringIndex: ye === null ? null : Number(ye),
+			frictionHeat: Number(ve) || 0,
+			phaseDelay: X,
 			hasCascadeWave: an,
 			dissolveThreshold: pn,
 			attenuationStart: mn,
@@ -5917,14 +5960,14 @@ var D = n.BURST.baseDrag ?? 2.2, O = n.SYSTEM.baseBurstPointSize ?? 18, k = clas
 			terminalFlareSizeMultiplier: un,
 			terminalFlareColor: dn,
 			terminalFlareTargetColor: fn,
-			hasSmokeTrail: !!ct,
-			isSmokeLeader: !!_t,
-			smokeTrailStart: dt,
-			smokeTrailEnd: ft,
-			smokeTrailDuration: ut,
+			hasSmokeTrail: !!st,
+			isSmokeLeader: !!gt,
+			smokeTrailStart: ut,
+			smokeTrailEnd: dt,
+			smokeTrailDuration: lt,
 			smokeDistanceAcc: 0,
 			smokePuffCount: 0,
-			maxSmokePuffs: ht,
+			maxSmokePuffs: mt,
 			lastSmokePos: null,
 			lastVelocity: a ? a.clone() : new e.Vector3()
 		};
@@ -6945,24 +6988,24 @@ var R = [
 	scale: .35,
 	effects: ["strobe"],
 	burstSound: "standard"
-}, B = {
+}, te = {
 	enabled: !1,
 	childShells: [{ ...z }]
-}, te = /* @__PURE__ */ "terminalFlare.terminal-flare.terminalFlareTriggerRatio.terminalFlareDuration.terminalFlareIntensity.terminalFlareSizeMultiplier.terminalFlareColor.tadpoleColor.tadpoleFlurryColor.cascadeWave.cascade-wave.cascade_wave.cascadeMode.cascadeDuration.cascadeRings.cascadeAngle.cascadeDirection.ringCount.cascadeWaveMode.cascadeWaveDuration.cascadeWaveDirection.cascadeWaveAngle.burstSmoke.burst-smoke.customSmokeColor.smokeColor.smokeTrail.smoke-trail.smokeTrailStartTime.smokeTrailDuration.trailColor.strobeColor.strobeFrequency.strobePhase".split(".");
+}, B = /* @__PURE__ */ "terminalFlare.terminal-flare.terminalFlareTriggerRatio.terminalFlareDuration.terminalFlareIntensity.terminalFlareSizeMultiplier.terminalFlareColor.tadpoleColor.tadpoleFlurryColor.cascadeWave.cascade-wave.cascade_wave.cascadeMode.cascadeDuration.cascadeRings.cascadeAngle.cascadeDirection.ringCount.cascadeWaveMode.cascadeWaveDuration.cascadeWaveDirection.cascadeWaveAngle.burstSmoke.burst-smoke.customSmokeColor.smokeColor.smokeTrail.smoke-trail.smokeTrailStartTime.smokeTrailDuration.trailColor.strobeColor.strobeFrequency.strobePhase".split(".");
 function ne(e) {
 	if (!e || typeof e != "object") return {};
 	let t = {};
-	for (let n of te) e[n] !== void 0 && (t[n] = e[n]);
+	for (let n of B) e[n] !== void 0 && (t[n] = e[n]);
 	return t;
 }
 function V(e) {
 	if (!e) return {
-		...B,
+		...te,
 		enabled: !1
 	};
-	let t = e.secondBurst || (e.secondBurstEnabled ? B : null);
+	let t = e.secondBurst || (e.secondBurstEnabled ? te : null);
 	if (!t) return {
-		...B,
+		...te,
 		enabled: !1
 	};
 	let n = e.secondBurstEnabled === void 0 ? !!t.enabled : !!e.secondBurstEnabled, r = typeof t.ratio == "number" ? Math.max(.01, Math.min(1, t.ratio)) : .2, i = typeof t.triggerTiming == "number" ? Math.max(.15, Math.min(.9, t.triggerTiming)) : .5, a = [
@@ -8905,7 +8948,7 @@ function G(t = {}) {
 	};
 }
 // src/entities/CometEntity.js
-var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion(), fe = new e.Vector3(0, 1, 0), pe = new e.Vector3(1, 0, 0), me = new e.Vector3(), he = new e.Vector3(), ge = new e.Vector3(), q = new e.Vector3(), _e = new e.Vector3(), ve = new e.Color(), ye = new e.Color(15922680), be = class t {
+var K = 1.2, le = new e.Vector3(), ue = new e.Vector3(), q = new e.Quaternion(), de = new e.Vector3(0, 1, 0), fe = new e.Vector3(1, 0, 0), pe = new e.Vector3(), me = new e.Vector3(), he = new e.Vector3(), J = new e.Vector3(), ge = new e.Vector3(), _e = new e.Color(), ve = new e.Color(15922680), ye = class t {
 	static STATE = {
 		INIT: "init",
 		LAUNCHING: "launching",
@@ -8998,7 +9041,7 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 				let e = (n.COMET_LAUNCH_TRAIL || {}).headBrightness ?? 3.2;
 				this.coreColor = s.clone().offsetHSL(0, .04, .12).multiplyScalar(e);
 			} else i ? this.coreColor = s.clone().offsetHSL(0, .05, .3).multiplyScalar(9) : o ? this.coreColor.multiplyScalar(.4) : this.coreColor = s.clone().offsetHSL(0, .04, .15).multiplyScalar(4.5);
-			let c = r ? n.COMET_LAUNCH_TRAIL?.headScale ?? .34 : 1, l = (t || i ? le * 1.6 : le) * w * c * this.shellSize, u = new e.SphereGeometry(l, 8, 8), d = new e.MeshBasicMaterial({
+			let c = r ? n.COMET_LAUNCH_TRAIL?.headScale ?? .34 : 1, l = (t || i ? K * 1.6 : K) * w * c * this.shellSize, u = new e.SphereGeometry(l, 8, 8), d = new e.MeshBasicMaterial({
 				color: this.coreColor,
 				transparent: !0,
 				opacity: o ? .85 : 1,
@@ -9044,7 +9087,7 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 		return this.hasNoTrail || this.isGhostDarkPhase || this.isGhostInvisible ? !1 : this.lastTrailSpawnPos.distanceToSquared(this.mesh.position) >= e && (this.lastTrailSpawnPos.copy(this.mesh.position), !0);
 	}
 	updateRotation() {
-		ue.subVectors(this.mesh.position, this.prevPosition), ue.lengthSq() > 1e-4 ? (ue.normalize(), K.setFromUnitVectors(fe, ue), this.mesh.setRotationFromQuaternion(K)) : this.velocity.lengthSq() > 0 && (de.copy(this.velocity).normalize(), K.setFromUnitVectors(fe, de), this.mesh.setRotationFromQuaternion(K));
+		le.subVectors(this.mesh.position, this.prevPosition), le.lengthSq() > 1e-4 ? (le.normalize(), q.setFromUnitVectors(de, le), this.mesh.setRotationFromQuaternion(q)) : this.velocity.lengthSq() > 0 && (ue.copy(this.velocity).normalize(), q.setFromUnitVectors(de, ue), this.mesh.setRotationFromQuaternion(q));
 	}
 	calculateFlashEnvelope(e, t, n) {
 		if (e <= 0) return 0;
@@ -9065,7 +9108,7 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 		if (i) {
 			this.trajectorySmokeCount++;
 			let t = n.COMET_TRAJECTORY_SMOKE || {}, i = (t.lifeMin ?? 6) + Math.random() * ((t.lifeMax ?? 9) - (t.lifeMin ?? 6));
-			_e.copy(this.velocity).multiplyScalar(t.wakeVelocityRatio ?? .04), ve.copy(ye).lerp(this.color, .2);
+			ge.copy(this.velocity).multiplyScalar(t.wakeVelocityRatio ?? .04), _e.copy(ve).lerp(this.color, .2);
 			let a = {
 				category: "aerial",
 				isNucleus: !0,
@@ -9078,11 +9121,11 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 				drag: t.drag ?? .95,
 				buoyancy: t.buoyancy ?? .15,
 				opacity: t.opacity ?? .28,
-				color: ve
+				color: _e
 			};
-			return e ? e.spawnPuff(r, _e, a) : p.emit("smoke:puff", {
+			return e ? e.spawnPuff(r, ge, a) : p.emit("smoke:puff", {
 				position: r.clone(),
-				velocity: _e.clone(),
+				velocity: ge.clone(),
 				options: a
 			}), !0;
 		}
@@ -9098,9 +9141,9 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 				this.tadpolePhase = (this.tadpolePhase || 0) + i * r, this.tadpoleSwayAngle === void 0 && (this.tadpoleSwayAngle = Math.random() * Math.PI * 2);
 				let a = Math.sin(this.tadpolePhase) * n, o = Math.sin(this.tadpolePhase * .6) * (n * .25);
 				if (this.velocity.lengthSq() > .04) {
-					me.copy(this.velocity).normalize();
-					let e = Math.abs(me.y) > .88 ? pe : fe;
-					he.crossVectors(me, e).normalize(), ge.crossVectors(he, me).normalize(), q.set(0, 0, 0).addScaledVector(he, a * Math.cos(this.tadpoleSwayAngle) - o * Math.sin(this.tadpoleSwayAngle)).addScaledVector(ge, a * Math.sin(this.tadpoleSwayAngle) + o * Math.cos(this.tadpoleSwayAngle)), this.mesh.position.copy(this.ballisticPosition).add(q);
+					pe.copy(this.velocity).normalize();
+					let e = Math.abs(pe.y) > .88 ? fe : de;
+					me.crossVectors(pe, e).normalize(), he.crossVectors(me, pe).normalize(), J.set(0, 0, 0).addScaledVector(me, a * Math.cos(this.tadpoleSwayAngle) - o * Math.sin(this.tadpoleSwayAngle)).addScaledVector(he, a * Math.sin(this.tadpoleSwayAngle) + o * Math.cos(this.tadpoleSwayAngle)), this.mesh.position.copy(this.ballisticPosition).add(J);
 				} else this.mesh.position.copy(this.ballisticPosition);
 			} else if (this.spiral) {
 				let e = Math.max(.1, this.initialVy / 30), t = Math.min(1, this.age / e), n = Math.sin(t * Math.PI * .95), r = (this.spiral.radius ?? 11.5) * (.25 + .75 * n), i = (this.spiral.frequency ?? 4.6) * Math.PI * 2, a = (this.spiral.phase ?? 0) + (this.spiral.direction ?? 1) * i * (this.age / e), o = r * Math.cos(a), s = r * Math.sin(a);
@@ -9115,9 +9158,9 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 					}
 				}
 				if (this.velocity.lengthSq() > .04) {
-					me.copy(this.velocity).normalize();
-					let e = Math.abs(me.y) > .88 ? pe : fe;
-					he.crossVectors(me, e).normalize(), ge.crossVectors(he, me).normalize(), q.set(0, 0, 0).addScaledVector(he, r).addScaledVector(ge, i), this.mesh.position.copy(this.ballisticPosition).add(q);
+					pe.copy(this.velocity).normalize();
+					let e = Math.abs(pe.y) > .88 ? fe : de;
+					me.crossVectors(pe, e).normalize(), he.crossVectors(me, pe).normalize(), J.set(0, 0, 0).addScaledVector(me, r).addScaledVector(he, i), this.mesh.position.copy(this.ballisticPosition).add(J);
 				} else this.mesh.position.set(this.ballisticPosition.x + r, this.ballisticPosition.y, this.ballisticPosition.z + i);
 			} else if (this.isLaunchTrailComet) {
 				let e = (n.COMET_LAUNCH_TRAIL || {}).apexDriftStart ?? .62, t = Math.max(.1, this.timeToApex || this.initialVy / 30 || 1.5), r = Math.min(1, Math.max(0, this.age / t));
@@ -9238,7 +9281,7 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 			(e.isMesh || e.isPoints) && (e.geometry && e.geometry.dispose(), e.material && (Array.isArray(e.material) ? e.material.forEach((e) => e.dispose()) : e.material.dispose()));
 		});
 	}
-}, xe = new e.Color(16774880), J = new e.Color(), Se = 22, Ce = class {
+}, be = new e.Color(16774880), Y = new e.Color(), xe = 22, Se = class {
 	constructor(t, n = 300) {
 		this.scene = t, this.maxShells = n;
 		let r = new e.SphereGeometry(.6, 8, 8), i = new e.MeshBasicMaterial({
@@ -9267,9 +9310,9 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 			let t = e[n];
 			this.dummy.position.copy(t.mesh.position), this.dummy.scale.copy(t.mesh.scale), this.dummy.updateMatrix(), this.coreMesh.setMatrixAt(n, this.dummy.matrix);
 			let r = t.coreMesh?.material ? t.coreMesh.material.opacity : 1;
-			J.copy(t.color).lerp(xe, .62), this.headPositions[n * 3] = t.mesh.position.x, this.headPositions[n * 3 + 1] = t.mesh.position.y, this.headPositions[n * 3 + 2] = t.mesh.position.z, this.headColors[n * 3] = J.r, this.headColors[n * 3 + 1] = J.g, this.headColors[n * 3 + 2] = J.b;
+			Y.copy(t.color).lerp(be, .62), this.headPositions[n * 3] = t.mesh.position.x, this.headPositions[n * 3 + 1] = t.mesh.position.y, this.headPositions[n * 3 + 2] = t.mesh.position.z, this.headColors[n * 3] = Y.r, this.headColors[n * 3 + 1] = Y.g, this.headColors[n * 3 + 2] = Y.b;
 			let i = Math.max(.3, t.mesh.scale.x || 1);
-			this.headSizes[n] = Se * i, this.headOpacities[n] = r * 1.45, J.multiplyScalar(r * 2.1), this.coreMesh.setColorAt(n, J);
+			this.headSizes[n] = xe * i, this.headOpacities[n] = r * 1.45, Y.multiplyScalar(r * 2.1), this.coreMesh.setColorAt(n, Y);
 		}
 		for (let e = t; e < this.maxShells; e++) this.dummy.position.set(0, -1e3, 0), this.dummy.updateMatrix(), this.coreMesh.setMatrixAt(e, this.dummy.matrix);
 		this.coreMesh.instanceMatrix.needsUpdate = !0, this.coreMesh.instanceColor && (this.coreMesh.instanceColor.needsUpdate = !0), t > 0 ? (this.headGeometry.getAttribute("position").needsUpdate = !0, this.headGeometry.getAttribute("color").needsUpdate = !0, this.headGeometry.getAttribute("aSize").needsUpdate = !0, this.headGeometry.getAttribute("aOpacity").needsUpdate = !0, this.headGeometry.setDrawRange(0, t), this.headPoints.visible = !0) : (this.headGeometry.setDrawRange(0, 0), this.headPoints.visible = !1);
@@ -9277,16 +9320,16 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), K = new e.Quaternion()
 	destroy() {
 		this.scene.remove(this.coreMesh), this.scene.remove(this.headPoints), this.coreMesh.geometry && this.coreMesh.geometry.dispose(), this.coreMesh.material && this.coreMesh.material.dispose(), this.headGeometry && this.headGeometry.dispose(), this.headMaterial && this.headMaterial.dispose();
 	}
-}, we = n.GRAVITY, Te = n.BURST.baseParticles, Ee = n.BURST.minParticles, De = n.BURST.maxParticles, Oe = n.BURST.baseSpeed, ke = n.BURST.baseLife, Ae = n.BURST.dissolveStart, je = n.BURST.baseDrag ?? 2.2, Me = n.BURST.dragJitter ?? .5, Ne = n.BURST.speedJitter ?? .15, Y = n.BURST.lifeJitter ?? .2, X = n.SYSTEM.colors, Pe = n.SYSTEM.burstFadeExponent;
+}, Ce = n.GRAVITY, we = n.BURST.baseParticles, Te = n.BURST.minParticles, Ee = n.BURST.maxParticles, De = n.BURST.baseSpeed, Oe = n.BURST.baseLife, ke = n.BURST.dissolveStart, Ae = n.BURST.baseDrag ?? 2.2, je = n.BURST.dragJitter ?? .5, Me = n.BURST.speedJitter ?? .15, X = n.BURST.lifeJitter ?? .2, Z = n.SYSTEM.colors, Ne = n.SYSTEM.burstFadeExponent;
 n.SYSTEM.crackleCloudSpeed;
-var Fe = n.SYSTEM.baseBurstPointSize;
+var Pe = n.SYSTEM.baseBurstPointSize;
 n.SYSTEM.defaultTrailColor;
-var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(), ze = new e.Vector3(), Be = new e.Vector3(), Ve = [
+var Fe = n.SYSTEM.crackleSparkColor, Ie = new e.Vector3(), Le = new e.Vector3(), Re = new e.Vector3(), ze = new e.Vector3(), Be = [
 	new e.Vector3(),
 	new e.Vector3(),
 	new e.Vector3(),
 	new e.Vector3()
-], He = new e.Vector3(0, 0, 1), Ue = new e.Vector3(0, 1, 0), We = new e.Vector3(0, 1, 0), Ge = new e.Quaternion(), Ke = {
+], Ve = new e.Vector3(0, 0, 1), He = new e.Vector3(0, 1, 0), Ue = new e.Vector3(0, 1, 0), We = new e.Quaternion(), Ge = {
 	strobeFreqMultiplier: 1,
 	isSpiralIgnited: !0,
 	spiralFlashBonus: 1,
@@ -9294,11 +9337,11 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 	ringFlashBonus: 1,
 	hasGhostFlare: !1,
 	profile: null
-}, qe = {
+}, Ke = {
 	r: 0,
 	g: 0,
 	b: 0
-}, Je = new e.Vector3(), Ye = new e.Vector3(), Xe = new e.Vector3(), Ze = new e.Color(), Qe = new e.Color(14542318), $e = new e.Vector3(), et = new e.Vector3(), tt = new e.Color(), nt = new e.Color(15922680), rt = new e.Color(), it = new e.Color(n.BURST?.defaultTrailColor ?? 16764764), at = new e.Vector3(), ot = new e.Color(16777215), st = class {
+}, qe = new e.Vector3(), Je = new e.Vector3(), Ye = new e.Vector3(), Xe = new e.Color(), Ze = new e.Color(14542318), Qe = new e.Vector3(), $e = new e.Vector3(), et = new e.Color(), tt = new e.Color(15922680), nt = new e.Color(), rt = new e.Color(n.BURST?.defaultTrailColor ?? 16764764), it = new e.Vector3(), at = new e.Color(16777215), ot = class {
 	constructor(t, n, r = null, i = null) {
 		this.scene = t, this.trailSystem = n, this.smokeSystem = r, this.activeFireworks = [], this.shellPresetFactory = i || new ie(), this.launchZone = u, this.launchPosition = this.launchZone.center.clone(), this.autoLaunchEnabled = !1, this.autoLaunchTimer = 0, this.autoLaunchInterval = 3, this.shellSequence = 0, this.lastSecondBurstAudioTime = 0, this.diagnostics = {
 			launched: 0,
@@ -9317,7 +9360,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			brightnessMax: 1.45,
 			sizeCurve: .9,
 			brightnessCurve: 1.15
-		}, this.instancedShellRenderer = new Ce(t), this.allocatedMaxBurstParticles = 1e5, this.maxBurstParticles = 6e3, this.graphicsQualityMultiplier = 1, this.burstParticles = [], this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles), this.globalBurstGeometry = new e.BufferGeometry(), this.globalBurstGeometry.setAttribute("position", new e.BufferAttribute(this.burstPositionsArray, 3)), this.globalBurstGeometry.setAttribute("color", new e.BufferAttribute(this.burstColorsArray, 3)), this.globalBurstGeometry.setAttribute("aSize", new e.BufferAttribute(this.burstSizesArray, 1)), this.globalBurstGeometry.setAttribute("aOpacity", new e.BufferAttribute(this.burstOpacitiesArray, 1));
+		}, this.instancedShellRenderer = new Se(t), this.allocatedMaxBurstParticles = 1e5, this.maxBurstParticles = 6e3, this.graphicsQualityMultiplier = 1, this.burstParticles = [], this.burstPositionsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstColorsArray = new Float32Array(this.allocatedMaxBurstParticles * 3), this.burstSizesArray = new Float32Array(this.allocatedMaxBurstParticles), this.burstOpacitiesArray = new Float32Array(this.allocatedMaxBurstParticles), this.globalBurstGeometry = new e.BufferGeometry(), this.globalBurstGeometry.setAttribute("position", new e.BufferAttribute(this.burstPositionsArray, 3)), this.globalBurstGeometry.setAttribute("color", new e.BufferAttribute(this.burstColorsArray, 3)), this.globalBurstGeometry.setAttribute("aSize", new e.BufferAttribute(this.burstSizesArray, 1)), this.globalBurstGeometry.setAttribute("aOpacity", new e.BufferAttribute(this.burstOpacitiesArray, 1));
 		let a = G({
 			edgeSoftness: d.post?.particleEdgeSoftness ?? .75,
 			usePerParticleAttributes: !0
@@ -9378,7 +9421,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 		g.hasCustomColor = D;
 		let O = m?.smokeColor ?? g.smokeColor, k = !!((m?.customSmokeColor ?? g.customSmokeColor) && O);
 		g.customSmokeColor = k, k ? g.smokeColor = O : delete g.smokeColor;
-		let A = k ? new e.Color(O).getHex() : void 0, j = f || (g.color ? g.color : X[Math.floor(Math.random() * X.length)]), M = new e.Color(j), N = Array.isArray(g.effects) && g.effects.includes("no-burst") || !!g["no-burst"], P = !!g.instantBurst || N, F = C && C.lengthSq() > .001 ? C.clone().normalize() : new e.Vector3(0, 1, 0);
+		let A = k ? new e.Color(O).getHex() : void 0, j = f || (g.color ? g.color : Z[Math.floor(Math.random() * Z.length)]), M = new e.Color(j), N = Array.isArray(g.effects) && g.effects.includes("no-burst") || !!g["no-burst"], P = !!g.instantBurst || N, F = C && C.lengthSq() > .001 ? C.clone().normalize() : new e.Vector3(0, 1, 0);
 		if (P) {
 			this.emitFireworkEvent("firework:launch", {
 				shellId: _,
@@ -9436,7 +9479,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				},
 				intensity: i,
 				duration: 1.25 + i * 1.1,
-				particleLife: ke * (o ? 2 : 1) * s,
+				particleLife: Oe * (o ? 2 : 1) * s,
 				isStrobe: a
 			});
 			return;
@@ -9571,7 +9614,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				i = e.clusterCountMin + Math.floor(Math.random() * (e.clusterCountMax - e.clusterCountMin + 1));
 			}
 			for (let o = 0; o < i; o++) {
-				let l = c === "bouquetcomet" || c === "bouquetcometsphere" ? r.getHex() : X[Math.floor(Math.random() * X.length)], u = new e.Color(l), p, m, h;
+				let l = c === "bouquetcomet" || c === "bouquetcometsphere" ? r.getHex() : Z[Math.floor(Math.random() * Z.length)], u = new e.Color(l), p, m, h;
 				if (c === "bouquetcometsphere") {
 					let e = (o + .5) / i, t = Math.acos(1 - 2 * e), n = Math.PI * (1 + Math.sqrt(5)) * o, r = 55 + Math.random() * 5;
 					p = Math.cos(n) * Math.sin(t) * r, m = Math.cos(t) * r, h = Math.sin(n) * Math.sin(t) * r;
@@ -9599,7 +9642,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 		} else if (c === "bouquetv2" || c === "bouquetv2multicolor") {
 			let o = n.BOUQUET.v2, c = o.clusterCountMin + Math.floor(Math.random() * (o.clusterCountMax - o.clusterCountMin + 1)), l = i?.colorMode ?? "parent";
 			for (let n = 0; n < c; n++) {
-				let i = l === "random" ? X[Math.floor(Math.random() * X.length)] : r.getHex(), c = new e.Color(i), u, p, m;
+				let i = l === "random" ? Z[Math.floor(Math.random() * Z.length)] : r.getHex(), c = new e.Color(i), u, p, m;
 				if (d) {
 					let t = 40 + Math.random() * 35, n = .05 + Math.random() * .72, r = Math.random() * Math.PI * 2, i = new e.Vector3(Math.sin(n) * Math.cos(r), Math.cos(n), Math.sin(n) * Math.sin(r));
 					i.applyQuaternion(f), u = i.x * t, p = i.y * t, m = i.z * t;
@@ -9861,7 +9904,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				_ = 1 - (1 - n) * i;
 			}
 		}
-		let v = i[e] ?? 1, b = a[t] ?? 1, x = Math.max(.6, Math.min(6, r?.shellSize ?? 1)), S = e === "horsetail" || r?.shapeType === "horsetail" || r?.dynamicsType === "horsetail" || r?.shellType === "horsetail_waterfall" ? 16 : f || m ? Math.round(Ee * .6) : Ee, C = Math.round(S * this.graphicsQualityMultiplier), w = Math.round(De * Math.max(1, s) * this.graphicsQualityMultiplier), T = Te * v * b * p * h * s * c * u * x * _ * this.graphicsQualityMultiplier, E = o && s < 1 ? Math.max(1, Math.round(C * s)) : Math.max(16, Math.round(C * Math.max(.65, _)));
+		let v = i[e] ?? 1, b = a[t] ?? 1, x = Math.max(.6, Math.min(6, r?.shellSize ?? 1)), S = e === "horsetail" || r?.shapeType === "horsetail" || r?.dynamicsType === "horsetail" || r?.shellType === "horsetail_waterfall" ? 16 : f || m ? Math.round(Te * .6) : Te, C = Math.round(S * this.graphicsQualityMultiplier), w = Math.round(Ee * Math.max(1, s) * this.graphicsQualityMultiplier), T = we * v * b * p * h * s * c * u * x * _ * this.graphicsQualityMultiplier, E = o && s < 1 ? Math.max(1, Math.round(C * s)) : Math.max(16, Math.round(C * Math.max(.65, _)));
 		return Math.max(E, Math.min(w, Math.round(T)));
 	}
 	createBurst(t, r, i = "sphere", a = null, o = null) {
@@ -9920,36 +9963,36 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			let t = Math.floor((e + .5) * (m / 8));
 			R.add(t);
 		}
-		let z = ke * .82, { isCrossetteShell: B, isTadpoleFlurryShell: te, isErraticDartShell: ne, hasBurstSmoke: H, hasSmokeTrail: re, isLongBurn: ie, isApexHang: U, isSlowBurst: ae, hasNoTrail: oe, hasCascadeWave: W, hasTerminalFlare: se } = k.resolveActiveEffectFlags({
+		let z = Oe * .82, { isCrossetteShell: te, isTadpoleFlurryShell: B, isErraticDartShell: ne, hasBurstSmoke: H, hasSmokeTrail: re, isLongBurn: ie, isApexHang: U, isSlowBurst: ae, hasNoTrail: oe, hasCascadeWave: W, hasTerminalFlare: se } = k.resolveActiveEffectFlags({
 			preset: a,
 			effects: l,
 			dynamicsType: p
-		}), ce = a?.cascadeDuration !== void 0 && !isNaN(Number(a.cascadeDuration)) ? Math.max(.05, Number(a.cascadeDuration)) : n.CASCADE_WAVE?.defaultDuration ?? .6, G = a?.cascadeMode || a?.cascadeDirection || (n.CASCADE_WAVE?.defaultMode ?? "radial-outward"), le = We.set(0, 1, 0), ue = Ge.identity(), de = !1, K = null;
+		}), ce = a?.cascadeDuration !== void 0 && !isNaN(Number(a.cascadeDuration)) ? Math.max(.05, Number(a.cascadeDuration)) : n.CASCADE_WAVE?.defaultDuration ?? .6, G = a?.cascadeMode || a?.cascadeDirection || (n.CASCADE_WAVE?.defaultMode ?? "radial-outward"), K = Ue.set(0, 1, 0), le = We.identity(), ue = !1, q = null;
 		if (W) {
 			if (G === "random" || G === "random-direction" || G === "random_direction" || G === "parallel-rings" || G === "parallel_rings" || G === "parallel-rings-top-down" || G === "parallel_rings_top_down") {
 				let e = Math.random() * Math.PI * 2, t = (Math.random() - .5) * .4, n = Math.sqrt(Math.max(0, 1 - t * t));
-				le.set(-Math.sin(e) * n, Math.cos(e) * n, t).normalize();
-			} else if (G === "bottom-up" || G === "parallel-rings-bottom-up" || G === "parallel_rings_bottom_up") le.set(0, -1, 0);
-			else if (G === "left-to-right" || G === "horizontal-left-right" || G === "horizontal_left_right") le.set(-1, 0, 0);
-			else if (G === "right-to-left" || G === "horizontal-right-left" || G === "horizontal_right_left") le.set(1, 0, 0);
-			else if (G === "diagonal-down" || G === "diagonal_down") le.set(-1, 1, 0).normalize();
-			else if (G === "diagonal-up" || G === "diagonal_up") le.set(-1, -1, 0).normalize();
+				K.set(-Math.sin(e) * n, Math.cos(e) * n, t).normalize();
+			} else if (G === "bottom-up" || G === "parallel-rings-bottom-up" || G === "parallel_rings_bottom_up") K.set(0, -1, 0);
+			else if (G === "left-to-right" || G === "horizontal-left-right" || G === "horizontal_left_right") K.set(-1, 0, 0);
+			else if (G === "right-to-left" || G === "horizontal-right-left" || G === "horizontal_right_left") K.set(1, 0, 0);
+			else if (G === "diagonal-down" || G === "diagonal_down") K.set(-1, 1, 0).normalize();
+			else if (G === "diagonal-up" || G === "diagonal_up") K.set(-1, -1, 0).normalize();
 			else if (G === "custom-angle" || G === "custom_angle" || a?.cascadeAngle !== void 0 && !isNaN(Number(a.cascadeAngle))) {
 				let e = (Number(a?.cascadeAngle) || 0) * Math.PI / 180;
-				le.set(-Math.sin(e), Math.cos(e), 0).normalize();
+				K.set(-Math.sin(e), Math.cos(e), 0).normalize();
 			} else if (G === "random-shuffle" || G === "random_shuffle" || G === "random-rings") {
-				de = !0;
+				ue = !0;
 				let e = a?.cascadeRings ?? a?.ringCount ?? n.CASCADE_WAVE?.defaultRings ?? 8, t = Math.max(3, Math.min(24, Math.round(Number(e) || 8))), r = Array.from({ length: t }, (e, t) => t);
 				for (let e = r.length - 1; e > 0; e--) {
 					let t = Math.floor(Math.random() * (e + 1)), n = r[e];
 					r[e] = r[t], r[t] = n;
 				}
-				K = r;
+				q = r;
 			}
-			Math.abs(le.y - 1) > 1e-4 && (Math.abs(le.y + 1) < 1e-4 ? ue.setFromAxisAngle(He, Math.PI) : ue.setFromUnitVectors(Ue, le));
+			Math.abs(K.y - 1) > 1e-4 && (Math.abs(K.y + 1) < 1e-4 ? le.setFromAxisAngle(Ve, Math.PI) : le.setFromUnitVectors(He, K));
 		}
-		let fe = a?.starLifeMultiplier !== void 0 && !isNaN(Number(a.starLifeMultiplier)) ? Math.max(.01, Number(a.starLifeMultiplier)) : ie ? n.BURST?.longBurnMultiplier ?? 2.2 : 1, pe = ie || fe >= 1.5, me = /* @__PURE__ */ new Map();
-		if (B && m > 0) {
+		let de = a?.starLifeMultiplier !== void 0 && !isNaN(Number(a.starLifeMultiplier)) ? Math.max(.01, Number(a.starLifeMultiplier)) : ie ? n.BURST?.longBurnMultiplier ?? 2.2 : 1, fe = ie || de >= 1.5, pe = /* @__PURE__ */ new Map();
+		if (te && m > 0) {
 			let t = [];
 			for (let e = 0; e < m; e++) M && e < P || t.push(e);
 			let r = t.length >= 6 ? t : Array.from({ length: m }, (e, t) => t), i = n.CROSSETTE?.minSplitParticles ?? 6, a = n.CROSSETTE?.maxSplitParticles ?? 8, o = Math.min(r.length, i + Math.floor(Math.random() * (a - i + 1)));
@@ -9964,11 +10007,11 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			}
 			for (let t = 0; t < s.length; t++) {
 				let n = s[t], r = .35 + (s.length > 1 ? t / (s.length - 1) : .5) * .3 + (Math.random() - .5) * .04;
-				me.set(n, e.MathUtils.clamp(r, .32, .68));
+				pe.set(n, e.MathUtils.clamp(r, .32, .68));
 			}
 		}
-		let he = !!((a?.secondBurst?.enabled || a?.secondBurstEnabled) && m > 0), ge = /* @__PURE__ */ new Map();
-		if (he) {
+		let me = !!((a?.secondBurst?.enabled || a?.secondBurstEnabled) && m > 0), he = /* @__PURE__ */ new Map();
+		if (me) {
 			let t = V(a).childShells, n = [];
 			for (let e = 0; e < m; e++) M && e < P || n.push(e);
 			let r = n.length >= 8 ? [...n] : Array.from({ length: m }, (e, t) => t);
@@ -9989,14 +10032,14 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 						let t = o.length > 1 ? n / (o.length - 1) : .5;
 						i = e.MathUtils.clamp(s - .15 + t * .3 + (Math.random() - .5) * .02, .15, .85);
 					} else i = c === "random" ? e.MathUtils.clamp(s + (Math.random() - .5) * .3, .15, .85) : e.MathUtils.clamp(s + (Math.random() - .5) * .04, .15, .85);
-					ge.set(r, {
+					he.set(r, {
 						childShell: t,
 						timingRatio: i
 					});
 				}
 			});
 		}
-		let q = [];
+		let J = [];
 		for (let r = 0; r < m; r++) {
 			let i = M && r < P, s = i ? "sphere" : c, u = i ? r : r - P, f = i ? P : F, g = u / f * Math.PI * 2, y = p === "crysanthemum-spiral-v2", A = y ? Math.floor(m * .38) : 0, j = y && r < A, N, V = null, ie = null;
 			if (j) {
@@ -10005,145 +10048,145 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			} else {
 				V = w.direction(s, g, u, f, i ? a : I), ie = V.clone();
 				let e = W && (G === "parallel-rings" || G === "parallel_rings" || G === "parallel-rings-top-down" || G === "parallel_rings_top_down" || G === "parallel-rings-bottom-up" || G === "parallel_rings_bottom_up" || G === "parallel-rings-equator-out" || G === "parallel_rings_equator_out" || G === "left-to-right" || G === "right-to-left" || G === "diagonal-down" || G === "diagonal-up" || G === "custom-angle" || G === "custom_angle" || G === "random" || G === "random-direction" || G === "random_direction" || G === "random-shuffle" || G === "random_shuffle" || G === "random-rings");
-				N = w.hasCustomShapeTransform(a) ? V.clone() : s === "willow-arch" || s === "willow-up" ? V.applyQuaternion(_) : s === "sphere_rings" || s === "sphere-rings" || e ? V.applyQuaternion(ue).applyQuaternion(_) : s === "heart" || s === "text_word" ? V.clone() : V.applyQuaternion(h);
+				N = w.hasCustomShapeTransform(a) ? V.clone() : s === "willow-arch" || s === "willow-up" ? V.applyQuaternion(_) : s === "sphere_rings" || s === "sphere-rings" || e ? V.applyQuaternion(le).applyQuaternion(_) : s === "heart" || s === "text_word" ? V.clone() : V.applyQuaternion(h);
 			}
-			let _e = w.hasCustomShapeTransform(a), ve = !i && I?.shapeRenderMode === "outline" && (s === "ring" || s === "heart" || s === "star") || s === "half-flash" || s === "split-flash" || s === "galaxy" || s === "egg" || s === "sphere_rings" || s === "text_word";
-			ve || N.normalize(), _e && w.applyShapeTransform(N, a);
-			let ye = .9 + Math.random() * .2, be = .5 + Math.random() * .8, xe = .34 + Math.random() * .18, J = T.getDynamicsProfile(p, s, i ? a : I), Se = J?.baseSpeed ?? Oe, Ce;
-			if (i) Ce = Se * xe;
-			else if (s === "text_word") Ce = Se * (.98 + (Math.random() - .5) * .04);
+			let ge = w.hasCustomShapeTransform(a), _e = !i && I?.shapeRenderMode === "outline" && (s === "ring" || s === "heart" || s === "star") || s === "half-flash" || s === "split-flash" || s === "galaxy" || s === "egg" || s === "sphere_rings" || s === "text_word";
+			_e || N.normalize(), ge && w.applyShapeTransform(N, a);
+			let ve = .9 + Math.random() * .2, ye = .5 + Math.random() * .8, be = .34 + Math.random() * .18, Y = T.getDynamicsProfile(p, s, i ? a : I), xe = Y?.baseSpeed ?? De, Se;
+			if (i) Se = xe * be;
+			else if (s === "text_word") Se = xe * (.98 + (Math.random() - .5) * .04);
 			else if (s === "ring" || s === "heart" || s === "star") {
 				let e = .12;
-				(a?.shellType === "ring" || a?.shellType === "ringV2" || a?.shellType === "ring_v2") && (e = .015), Ce = Se * (1 + (Math.random() - .5) * e);
-			} else if (s === "galaxy") Ce = Se * (1.15 + Math.random() * .2);
-			else if (s === "egg") Ce = Se * (.96 + Math.random() * .08);
-			else if (s === "sphere_rings") Ce = Se * (.98 + (Math.random() - .5) * .04);
+				(a?.shellType === "ring" || a?.shellType === "ringV2" || a?.shellType === "ring_v2") && (e = .015), Se = xe * (1 + (Math.random() - .5) * e);
+			} else if (s === "galaxy") Se = xe * (1.15 + Math.random() * .2);
+			else if (s === "egg") Se = xe * (.96 + Math.random() * .08);
+			else if (s === "sphere_rings") Se = xe * (.98 + (Math.random() - .5) * .04);
 			else if (s === "horsetail" || s === "waterfall") {
 				let e = Math.max(f, 1);
-				Ce = Se * (.9 + (u + .5) / e * .2 + (Math.random() - .5) * .05);
-			} else Ce = s === "sphere" || s === "half-flash" || s === "split-flash" ? Se * (s === "half-flash" || s === "split-flash" ? .97 + Math.random() * .06 : ye) : Se * be;
-			let we = Math.max(.6, Math.min(6, a?.shellSize ?? 1)), Te = !W && (a?.shellType === "strobeDyingEmbers" && Math.random() < .5 || Math.random() < .05), Ee = J?.speedJitter ?? Ne, De = s === "text_word" || s === "sphere_rings" || s === "sphere-rings" ? 1 : 1 + (Math.random() - .5) * (Ee * 2), Ae = U ? n.BURST?.apexSpeedMultiplier ?? 3 : 1, Pe = ae ? (n.DYNAMICS_PROFILES?.floating?.baseSpeed ?? 36) / (n.BURST?.baseSpeed ?? 74) : 1, Fe = Ce * (ve ? 1.15 : 1) * we * De * (Te ? .85 : 1) * Ae * Pe, Ie = N.clone().normalize(), Le = N.multiplyScalar(Fe), Re = x;
+				Se = xe * (.9 + (u + .5) / e * .2 + (Math.random() - .5) * .05);
+			} else Se = s === "sphere" || s === "half-flash" || s === "split-flash" ? xe * (s === "half-flash" || s === "split-flash" ? .97 + Math.random() * .06 : ve) : xe * ye;
+			let Ce = Math.max(.6, Math.min(6, a?.shellSize ?? 1)), we = !W && (a?.shellType === "strobeDyingEmbers" && Math.random() < .5 || Math.random() < .05), Te = Y?.speedJitter ?? Me, Ee = s === "text_word" || s === "sphere_rings" || s === "sphere-rings" ? 1 : 1 + (Math.random() - .5) * (Te * 2), ke = U ? n.BURST?.apexSpeedMultiplier ?? 3 : 1, Ne = ae ? (n.DYNAMICS_PROFILES?.floating?.baseSpeed ?? 36) / (n.BURST?.baseSpeed ?? 74) : 1, Pe = Se * (_e ? 1.15 : 1) * Ce * Ee * (we ? .85 : 1) * ke * Ne, Fe = N.clone().normalize(), Ie = N.multiplyScalar(Pe), Le = x;
 			if (i) {
-				let t = new e.Color(X[Math.random() * X.length | 0]);
-				Re = (a?.pistilColor ? new e.Color(a.pistilColor) : t).lerp(S, .08 + Math.random() * .12);
-			} else if (p === "ghost") Re = Ie.x * C.ghostAxis.x + Ie.y * C.ghostAxis.y + Ie.z * C.ghostAxis.z < 0 ? x : O;
-			else if (p === "crysanthemum-cc") Re = x;
+				let t = new e.Color(Z[Math.random() * Z.length | 0]);
+				Le = (a?.pistilColor ? new e.Color(a.pistilColor) : t).lerp(S, .08 + Math.random() * .12);
+			} else if (p === "ghost") Le = Fe.x * C.ghostAxis.x + Fe.y * C.ghostAxis.y + Fe.z * C.ghostAxis.z < 0 ? x : O;
+			else if (p === "crysanthemum-cc") Le = x;
 			else if (s === "sphere_rings" && V?.ringIndex !== void 0) {
 				if (a?.ringColors && Array.isArray(a.ringColors) && a.ringColors.length > 0) {
 					let t = a.ringColors[V.ringIndex % a.ringColors.length];
-					Re = new e.Color(t);
-				} else Re = a?.colorPerRing && O ? V.ringIndex % 2 == 0 ? x : O : x;
+					Le = new e.Color(t);
+				} else Le = a?.colorPerRing && O ? V.ringIndex % 2 == 0 ? x : O : x;
 			}
-			let ze = Re.clone().multiplyScalar(b), Be = 0;
+			let Re = Le.clone().multiplyScalar(b), ze = 0;
 			if (p === "ghost") {
-				let e = Le.length(), t = e > 0 ? Le.x / e : 0, n = e > 0 ? Le.y / e : 0, r = e > 0 ? Le.z / e : 0;
-				Be = t * C.ghostAxis.x + n * C.ghostAxis.y + r * C.ghostAxis.z;
+				let e = Ie.length(), t = e > 0 ? Ie.x / e : 0, n = e > 0 ? Ie.y / e : 0, r = e > 0 ? Ie.z / e : 0;
+				ze = t * C.ghostAxis.x + n * C.ghostAxis.y + r * C.ghostAxis.z;
 			}
-			let Ve = 0;
+			let Be = 0;
 			if (p === "crysanthemum-spiral") {
-				let e = Le.length(), t = e > 0 ? Le.x / e : 0, n = e > 0 ? Le.y / e : 0, r = e > 0 ? Le.z / e : 0, i = (n + 1) * .5, a = (Math.atan2(r, t) + Math.PI) / (Math.PI * 2), o = (1 - i) * 3.5 + a;
-				Ve = Math.max(0, Math.min(1, o / 4.5));
-			} else p === "crysanthemum-spiral-v2" && (Ve = j ? r / Math.max(1, A - 1) : 1);
-			let He = ee && R.has(r), Ue, We = Le, Ge = 0;
+				let e = Ie.length(), t = e > 0 ? Ie.x / e : 0, n = e > 0 ? Ie.y / e : 0, r = e > 0 ? Ie.z / e : 0, i = (n + 1) * .5, a = (Math.atan2(r, t) + Math.PI) / (Math.PI * 2), o = (1 - i) * 3.5 + a;
+				Be = Math.max(0, Math.min(1, o / 4.5));
+			} else p === "crysanthemum-spiral-v2" && (Be = j ? r / Math.max(1, A - 1) : 1);
+			let Ve = ee && R.has(r), He, Ue = Ie, We = 0;
 			if (W && m > 1) {
 				if (G === "parallel-rings-equator-out" || G === "parallel_rings_equator_out") {
 					let e = a?.cascadeRings ?? a?.ringCount ?? n.CASCADE_WAVE?.defaultRings ?? 8, t = Math.max(3, Math.min(24, Math.round(Number(e) || 8)));
 					if (V?.ringIndex !== void 0 && V?.ringIndex !== null) {
 						let e = ((V?.ringCount ?? t) - 1) / 2;
-						Ge = Math.abs(V.ringIndex - e) / Math.max(.5, e);
+						We = Math.abs(V.ringIndex - e) / Math.max(.5, e);
 					} else {
-						let e = Math.abs(N.dot(le));
-						Ge = Math.min(t - 1, Math.floor(e * t)) / Math.max(1, t - 1);
+						let e = Math.abs(N.dot(K));
+						We = Math.min(t - 1, Math.floor(e * t)) / Math.max(1, t - 1);
 					}
-				} else if (de && K) {
+				} else if (ue && q) {
 					let e = a?.cascadeRings ?? a?.ringCount ?? n.CASCADE_WAVE?.defaultRings ?? 8, t = Math.max(3, Math.min(24, Math.round(Number(e) || 8)));
-					if (V?.ringIndex !== void 0 && V?.ringIndex !== null) Ge = K[V.ringIndex % K.length] / Math.max(1, K.length - 1);
+					if (V?.ringIndex !== void 0 && V?.ringIndex !== null) We = q[V.ringIndex % q.length] / Math.max(1, q.length - 1);
 					else {
-						let e = N.dot(le), n = Math.max(0, Math.min(1, (1 - e) * .5)), r = Math.min(t - 1, Math.floor(n * t));
-						Ge = K[r % K.length] / Math.max(1, K.length - 1);
+						let e = N.dot(K), n = Math.max(0, Math.min(1, (1 - e) * .5)), r = Math.min(t - 1, Math.floor(n * t));
+						We = q[r % q.length] / Math.max(1, q.length - 1);
 					}
 				} else if (G === "random" || G === "random-direction" || G === "random_direction" || G === "custom-angle" || G === "custom_angle" || G === "left-to-right" || G === "right-to-left" || G === "diagonal-down" || G === "diagonal-up" || G === "parallel-rings" || G === "parallel_rings" || G === "parallel-rings-top-down" || G === "parallel_rings_top_down" || G === "parallel-rings-bottom-up" || G === "parallel_rings_bottom_up" || G === "top-down" || G === "top_down" || G === "bottom-up" || G === "bottom_up") {
 					let e = a?.cascadeRings ?? a?.ringCount ?? n.CASCADE_WAVE?.defaultRings ?? 8, t = Math.max(3, Math.min(24, Math.round(Number(e) || 8)));
 					if (V?.ringIndex !== void 0 && V?.ringIndex !== null) {
 						let e = V?.ringCount ?? t;
-						Ge = V.ringIndex / Math.max(1, e - 1);
+						We = V.ringIndex / Math.max(1, e - 1);
 					} else {
-						let e = N.dot(le), n = Math.max(0, Math.min(1, (1 - e) * .5));
-						Ge = Math.min(t - 1, Math.floor(n * t)) / Math.max(1, t - 1);
+						let e = N.dot(K), n = Math.max(0, Math.min(1, (1 - e) * .5));
+						We = Math.min(t - 1, Math.floor(n * t)) / Math.max(1, t - 1);
 					}
 				} else if (G === "clockwise" || G === "clockwise_sweep") {
 					let e = ie || N;
-					Ge = (Math.atan2(e.z, e.x) + Math.PI) / (Math.PI * 2);
+					We = (Math.atan2(e.z, e.x) + Math.PI) / (Math.PI * 2);
 				} else if (G === "counter-clockwise" || G === "counter_clockwise_sweep") {
 					let e = ie || N;
-					Ge = 1 - (Math.atan2(e.z, e.x) + Math.PI) / (Math.PI * 2);
-				} else if (G === "sequential" || G === "index") Ge = r / Math.max(1, m - 1);
+					We = 1 - (Math.atan2(e.z, e.x) + Math.PI) / (Math.PI * 2);
+				} else if (G === "sequential" || G === "index") We = r / Math.max(1, m - 1);
 				else if (G === "radial-inward" || G === "radial_inward") {
-					let e = Ce / (Se * 1.5 || 1);
-					Ge = Math.max(0, Math.min(1, 1 - e));
-				} else Ge = M ? i ? r / Math.max(1, P - 1) * .35 : .35 + (r - P) / Math.max(1, m - P - 1) * .65 : r / Math.max(1, m - 1), Ge = Math.max(0, Math.min(1, Ge));
+					let e = Se / (xe * 1.5 || 1);
+					We = Math.max(0, Math.min(1, 1 - e));
+				} else We = M ? i ? r / Math.max(1, P - 1) * .35 : .35 + (r - P) / Math.max(1, m - P - 1) * .65 : r / Math.max(1, m - 1), We = Math.max(0, Math.min(1, We));
 			}
-			let Ke = W ? Ge * ce : 0;
-			if (He) {
-				Ue = z;
-				let e = Se * 1 * we;
-				We = N.clone().normalize().multiplyScalar(e);
+			let Ge = W ? We * ce : 0;
+			if (Ve) {
+				He = z;
+				let e = xe * 1 * Ce;
+				Ue = N.clone().normalize().multiplyScalar(e);
 			} else {
-				let e = W ? n.CASCADE_WAVE?.lifeJitter ?? .02 : J?.lifeJitter ?? Y;
-				Ue = ke * (1 + (Math.random() - .5) * (e * 2)) * (pe ? fe : Te ? 2 * fe : (U ? 1.35 : 1) * fe) + Ke;
+				let e = W ? n.CASCADE_WAVE?.lifeJitter ?? .02 : Y?.lifeJitter ?? X;
+				He = Oe * (1 + (Math.random() - .5) * (e * 2)) * (fe ? de : we ? 2 * de : (U ? 1.35 : 1) * de) + Ge;
 			}
-			let qe = a?.drag === void 0 ? J?.baseDrag ?? je : a.drag, Je = J?.dragJitter ?? Me, Ye = s === "text_word" ? 1 : 1 + (Math.random() - .5) * (Je * 2), Xe = Math.max(.1, qe * Ye), Ze = te && !Te && Math.random() < (n.COMET_TADPOLE?.burstActivationRatio ?? .35), Qe = n.COMET_TADPOLE?.variance || {}, $e = Math.random() < (Qe.wildDeflectionChance ?? .3) ? 1.8 + Math.random() * ((Qe.deflectionMax ?? 3.2) - 1.8) : (Qe.deflectionMin ?? .25) + Math.random() * .75, et = (Qe.sizeMin ?? .55) + Math.random() * ((Qe.sizeMax ?? 1.65) - (Qe.sizeMin ?? .55)), tt = (Qe.densityMin ?? .5) + Math.random() * ((Qe.densityMax ?? 1.8) - (Qe.densityMin ?? .5)), nt = ne && !Te && Math.random() < (n.ERRATIC_DART?.activationRatio ?? .4), rt = Ze && a?.tadpoleColor ? new e.Color(a.tadpoleColor).multiplyScalar(b) : ze, it = k.createParticle({
+			let Ke = a?.drag === void 0 ? Y?.baseDrag ?? Ae : a.drag, qe = Y?.dragJitter ?? je, Je = s === "text_word" ? 1 : 1 + (Math.random() - .5) * (qe * 2), Ye = Math.max(.1, Ke * Je), Xe = B && !we && Math.random() < (n.COMET_TADPOLE?.burstActivationRatio ?? .35), Ze = n.COMET_TADPOLE?.variance || {}, Qe = Math.random() < (Ze.wildDeflectionChance ?? .3) ? 1.8 + Math.random() * ((Ze.deflectionMax ?? 3.2) - 1.8) : (Ze.deflectionMin ?? .25) + Math.random() * .75, $e = (Ze.sizeMin ?? .55) + Math.random() * ((Ze.sizeMax ?? 1.65) - (Ze.sizeMin ?? .55)), et = (Ze.densityMin ?? .5) + Math.random() * ((Ze.densityMax ?? 1.8) - (Ze.densityMin ?? .5)), tt = ne && !we && Math.random() < (n.ERRATIC_DART?.activationRatio ?? .4), nt = Xe && a?.tadpoleColor ? new e.Color(a.tadpoleColor).multiplyScalar(b) : Re, rt = k.createParticle({
 				position: t,
-				velocity: We,
-				color: rt,
-				baseColor: rt,
+				velocity: Ue,
+				color: nt,
+				baseColor: nt,
 				color2: L,
 				age: 0,
-				maxLife: Ue,
-				isLongBurn: pe,
+				maxLife: He,
+				isLongBurn: fe,
 				isApexHang: U,
 				isSlowBurst: ae,
 				effectType: E ? "ghost" : D ? "crysanthemum-cc" : p,
-				crackle: !a?.isNestedChild && !Te && (d || p === "crackle"),
+				crackle: !a?.isNestedChild && !we && (d || p === "crackle"),
 				crackleTriggered: !1,
 				phase: s === "sphere_rings" && V?.ringIndex !== void 0 && V?.ringIndex !== null ? V.ringIndex * .75 : C.phase ? C.phase[r] : 0,
 				preset: a,
 				heightProfile: v,
 				effectState: C,
-				ghostDot: Be,
-				spiralIndex: Ve,
+				ghostDot: ze,
+				spiralIndex: Be,
 				isSpiralArm: !!j,
 				ringIndex: V?.ringIndex ?? null,
 				particleIndex: r,
 				totalParticleCount: m,
 				shellId: o ?? Math.floor(Math.random() * 1e8),
-				isDyingEmber: Te,
-				isNestedTrigger: He,
+				isDyingEmber: we,
+				isNestedTrigger: Ve,
 				effects: l,
 				hasNoTrail: oe,
-				dragCoefficient: Xe,
-				dynamicsProfile: J,
+				dragCoefficient: Ye,
+				dynamicsProfile: Y,
 				hasBurstSmoke: H,
 				hasSmokeTrail: re,
 				smokeTrailStartTime: a?.smokeTrailStartTime,
 				smokeTrailDuration: a?.smokeTrailDuration,
 				burstSmokeLimit: .28 + Math.random() * .1,
-				isCrossette: B && !Te && me.has(r),
-				crossetteSplitTime: Ue * (me.get(r) ?? .5),
+				isCrossette: te && !we && pe.has(r),
+				crossetteSplitTime: He * (pe.get(r) ?? .5),
 				crossetteSplitDone: !1,
-				isSecondBurst: he && !Te && ge.has(r),
-				secondBurstConfig: ge.get(r)?.childShell || null,
-				secondBurstTime: Ue * (ge.get(r)?.timingRatio ?? .5),
+				isSecondBurst: me && !we && he.has(r),
+				secondBurstConfig: he.get(r)?.childShell || null,
+				secondBurstTime: He * (he.get(r)?.timingRatio ?? .5),
 				secondBurstDone: !1,
-				hasTadpoleFlurry: Ze,
+				hasTadpoleFlurry: Xe,
 				tadpoleColor: a?.tadpoleColor || null,
 				tadpoleFlurryColor: a?.tadpoleFlurryColor || a?.tadpoleColor || null,
 				tadpoleArrowTimer: Math.random() * .065,
-				tadpoleDeflectionScale: $e,
-				tadpoleSizeScale: et,
-				tadpoleDensityScale: tt,
+				tadpoleDeflectionScale: Qe,
+				tadpoleSizeScale: $e,
+				tadpoleDensityScale: et,
 				hasFlurried: !1,
-				hasErraticDart: nt,
+				hasErraticDart: tt,
 				erraticDartTriggerRatio: (n.ERRATIC_DART?.triggerRatioMin ?? .7) + Math.random() * ((n.ERRATIC_DART?.triggerRatioMax ?? .76) - (n.ERRATIC_DART?.triggerRatioMin ?? .7)),
 				erraticDartTriggered: !1,
 				erraticDartTrailTimer: Math.random() * (n.ERRATIC_DART?.trailInterval ?? .032),
@@ -10151,7 +10194,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				erraticDartWigglePhase: Math.random() * Math.PI * 2,
 				erraticDartWiggleFreq: (n.ERRATIC_DART?.wobbleFreq ?? 22) * (.85 + Math.random() * .3),
 				erraticDartWiggleAmp: (n.ERRATIC_DART?.wobbleAmp ?? 26) * (.85 + Math.random() * .3),
-				phaseDelay: Ke,
+				phaseDelay: Ge,
 				hasCascadeWave: W,
 				hasTerminalFlare: se,
 				terminalFlareTriggerRatio: a?.terminalFlareTriggerRatio,
@@ -10160,19 +10203,19 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				terminalFlareSizeMultiplier: a?.terminalFlareSizeMultiplier,
 				terminalFlareColor: a?.terminalFlareColor
 			});
-			q.push(it);
+			J.push(rt);
 		}
-		if (te && q.length > 0 && !q.some((e) => e.hasTadpoleFlurry)) {
-			let t = q.find((e) => !e.isDyingEmber) || q[0];
+		if (B && J.length > 0 && !J.some((e) => e.hasTadpoleFlurry)) {
+			let t = J.find((e) => !e.isDyingEmber) || J[0];
 			t && (t.hasTadpoleFlurry = !0, a?.tadpoleColor && (t.color = new e.Color(a.tadpoleColor).multiplyScalar(b), t.baseColor = t.color.clone()));
 		}
-		if (ne && q.length > 0 && !q.some((e) => e.hasErraticDart)) {
-			let e = q.find((e) => !e.isDyingEmber) || q[0];
+		if (ne && J.length > 0 && !J.some((e) => e.hasErraticDart)) {
+			let e = J.find((e) => !e.isDyingEmber) || J[0];
 			e && (e.hasErraticDart = !0);
 		}
-		let _e = this.burstParticles.length + q.length - this.maxBurstParticles;
-		_e > 0 && this.burstParticles.splice(0, _e);
-		for (let e = 0; e < q.length; e++) this.burstParticles.push(q[e]);
+		let ge = this.burstParticles.length + J.length - this.maxBurstParticles;
+		ge > 0 && this.burstParticles.splice(0, ge);
+		for (let e = 0; e < J.length; e++) this.burstParticles.push(J[e]);
 	}
 	createRandomBurstRotation() {
 		return k.createRandomBurstRotation();
@@ -10200,7 +10243,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				}
 				f = e;
 			}
-			Math.abs(l.y - 1) > 1e-4 && (Math.abs(l.y + 1) < 1e-4 ? u.setFromAxisAngle(He, Math.PI) : u.setFromUnitVectors(Ue, l));
+			Math.abs(l.y - 1) > 1e-4 && (Math.abs(l.y + 1) < 1e-4 ? u.setFromAxisAngle(Ve, Math.PI) : u.setFromUnitVectors(He, l));
 		}
 		return {
 			hasCascadeWave: !!t,
@@ -10249,14 +10292,14 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 	}
 	spawnSecondBurst(t, r) {
 		if (!t || !t.secondBurstConfig) return;
-		let i = t.secondBurstConfig, a = w.resolveShape(i.shapeType || "sphere"), o = i.dynamicsType || "standard", s = typeof i.scale == "number" ? i.scale : .35, c = !i.color || i.color === "random", l = new e.Color(c ? X[Math.floor(Math.random() * X.length)] : i.color), u = Array.isArray(i.effects) ? i.effects : [], d = !!i.instantBurst, f = !!i.pistil, p = n.SECOND_BURST || {}, m = p.minParticlesPerChild ?? 8, h = p.maxParticlesPerChild ?? 16, g = Number(i.particleCountMultiplier), _ = i.particleCountMultiplier !== void 0 && Number.isFinite(g) && g > 0 ? g : 1, v = Math.max(1, Math.round(e.MathUtils.lerp(m, h, (s - .15) / .65) * this.graphicsQualityMultiplier * _)), y = f ? Math.max(4, Math.min(18, Math.round(v * .4))) : 0, b = v + y, x = this.maxBurstParticles ?? n.SYSTEM?.maxBurstParticles ?? 2e4;
+		let i = t.secondBurstConfig, a = w.resolveShape(i.shapeType || "sphere"), o = i.dynamicsType || "standard", s = typeof i.scale == "number" ? i.scale : .35, c = !i.color || i.color === "random", l = new e.Color(c ? Z[Math.floor(Math.random() * Z.length)] : i.color), u = Array.isArray(i.effects) ? i.effects : [], d = !!i.instantBurst, f = !!i.pistil, p = n.SECOND_BURST || {}, m = p.minParticlesPerChild ?? 8, h = p.maxParticlesPerChild ?? 16, g = Number(i.particleCountMultiplier), _ = i.particleCountMultiplier !== void 0 && Number.isFinite(g) && g > 0 ? g : 1, v = Math.max(1, Math.round(e.MathUtils.lerp(m, h, (s - .15) / .65) * this.graphicsQualityMultiplier * _)), y = f ? Math.max(4, Math.min(18, Math.round(v * .4))) : 0, b = v + y, x = this.maxBurstParticles ?? n.SYSTEM?.maxBurstParticles ?? 2e4;
 		if (r.length + b > x) return;
-		let S = d ? 1.25 : 1, C = (p.baseSpeed ?? 38) * (.8 + s * .5) * S, E = (p.defaultLife ?? .9) * (.85 + Math.random() * (p.lifeJitter ?? .3)), D = t.velocity.clone().multiplyScalar(.2), O = t.position.clone(), A = this.createRandomBurstRotation(), { isCrossetteShell: j, isTadpoleFlurryShell: M, isErraticDartShell: N, hasBurstSmoke: P, hasSmokeTrail: F, hasCascadeWave: I, isGhostEffect: L, isCCEffect: ee, isLongBurn: R, isApexHang: z, isSlowBurst: B, hasNoTrail: te } = k.resolveActiveEffectFlags({
+		let S = d ? 1.25 : 1, C = (p.baseSpeed ?? 38) * (.8 + s * .5) * S, E = (p.defaultLife ?? .9) * (.85 + Math.random() * (p.lifeJitter ?? .3)), D = t.velocity.clone().multiplyScalar(.2), O = t.position.clone(), A = this.createRandomBurstRotation(), { isCrossetteShell: j, isTadpoleFlurryShell: M, isErraticDartShell: N, hasBurstSmoke: P, hasSmokeTrail: F, hasCascadeWave: I, isGhostEffect: L, isCCEffect: ee, isLongBurn: R, isApexHang: z, isSlowBurst: te, hasNoTrail: B } = k.resolveActiveEffectFlags({
 			preset: i,
 			effects: u,
 			dynamicsType: o
 		}), V = this.buildCascadeWaveContext(I, i), H = i?.starLifeMultiplier !== void 0 && !isNaN(Number(i.starLifeMultiplier)) ? Math.max(.01, Number(i.starLifeMultiplier)) : R ? n.BURST?.longBurnMultiplier ?? 2.2 : 1, re = null;
-		i.secondColor && i.secondColor !== "random" && i.secondColor !== i.color ? re = new e.Color(i.secondColor) : i.secondColor === "random" ? re = new e.Color(X[Math.floor(Math.random() * X.length)]) : (L || ee) && (re = l.clone());
+		i.secondColor && i.secondColor !== "random" && i.secondColor !== i.color ? re = new e.Color(i.secondColor) : i.secondColor === "random" ? re = new e.Color(Z[Math.floor(Math.random() * Z.length)]) : (L || ee) && (re = l.clone());
 		let ie = /* @__PURE__ */ new Map();
 		if (j && v >= 4) {
 			let t = Math.max(2, Math.min(4, Math.floor(v * .3))), n = Array.from({ length: v }, (e, t) => t);
@@ -10289,17 +10332,17 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				index: c,
 				totalCount: v,
 				speedNorm: .5
-			}), _ = (d ? .95 : .85) + Math.random() * .3, y = z ? n.BURST?.apexSpeedMultiplier ?? 3 : 1, b = B ? (n.DYNAMICS_PROFILES?.floating?.baseSpeed ?? 36) / (n.BURST?.baseSpeed ?? 74) : 1, x = h.multiplyScalar(C * _ * y * b).add(D), S = N && Math.random() < (n.ERRATIC_DART?.activationRatio ?? .4), T = M && Math.random() < (n.COMET_TADPOLE?.burstActivationRatio ?? .35), U = n.COMET_TADPOLE?.variance || {}, se = Math.random() < (U.wildDeflectionChance ?? .3) ? 1.8 + Math.random() * ((U.deflectionMax ?? 3.2) - 1.8) : (U.deflectionMin ?? .25) + Math.random() * .75, ce = (U.sizeMin ?? .55) + Math.random() * ((U.sizeMax ?? 1.65) - (U.sizeMin ?? .55)), G = (U.densityMin ?? .5) + Math.random() * ((U.densityMax ?? 1.8) - (U.densityMin ?? .5)), le = T && i?.tadpoleColor ? new e.Color(i.tadpoleColor).multiplyScalar(brightnessIntensity) : l, ue = R ? E * (n.BURST?.longBurnMultiplier ?? 2.2) : E * H * (z ? 1.35 : 1), de = k.createParticle({
+			}), _ = (d ? .95 : .85) + Math.random() * .3, y = z ? n.BURST?.apexSpeedMultiplier ?? 3 : 1, b = te ? (n.DYNAMICS_PROFILES?.floating?.baseSpeed ?? 36) / (n.BURST?.baseSpeed ?? 74) : 1, x = h.multiplyScalar(C * _ * y * b).add(D), S = N && Math.random() < (n.ERRATIC_DART?.activationRatio ?? .4), T = M && Math.random() < (n.COMET_TADPOLE?.burstActivationRatio ?? .35), U = n.COMET_TADPOLE?.variance || {}, se = Math.random() < (U.wildDeflectionChance ?? .3) ? 1.8 + Math.random() * ((U.deflectionMax ?? 3.2) - 1.8) : (U.deflectionMin ?? .25) + Math.random() * .75, ce = (U.sizeMin ?? .55) + Math.random() * ((U.sizeMax ?? 1.65) - (U.sizeMin ?? .55)), G = (U.densityMin ?? .5) + Math.random() * ((U.densityMax ?? 1.8) - (U.densityMin ?? .5)), K = T && i?.tadpoleColor ? new e.Color(i.tadpoleColor).multiplyScalar(brightnessIntensity) : l, le = R ? E * (n.BURST?.longBurnMultiplier ?? 2.2) : E * H * (z ? 1.35 : 1), ue = k.createParticle({
 				position: O,
 				velocity: x,
-				color: le,
-				baseColor: le,
+				color: K,
+				baseColor: K,
 				color2: re,
 				age: 0,
-				maxLife: ue + g,
+				maxLife: le + g,
 				isLongBurn: R || H >= 1.5,
 				isApexHang: z,
-				isSlowBurst: B,
+				isSlowBurst: te,
 				hasCascadeWave: I,
 				phaseDelay: g,
 				effectType: L ? "ghost" : ee ? "crysanthemum-cc" : o,
@@ -10319,7 +10362,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				totalParticleCount: v,
 				shellId: t.shellId,
 				effects: u,
-				hasNoTrail: te,
+				hasNoTrail: B,
 				hasBurstSmoke: P,
 				hasSmokeTrail: F,
 				smokeTrailStartTime: i?.smokeTrailStartTime ?? t.preset?.smokeTrailStartTime,
@@ -10328,11 +10371,11 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				isCrossette: j && ie.has(c),
 				crossetteSplitTime: E * (ie.get(c) ?? .5),
 				crossetteSplitDone: !1,
-				renderSize: Math.max(16, (t.renderSize || Fe) * s * 1.35),
+				renderSize: Math.max(16, (t.renderSize || Pe) * s * 1.35),
 				renderOpacity: .85,
 				isSecondBurstChild: !0,
 				dynamicsProfile: oe,
-				dragCoefficient: oe?.baseDrag ?? je,
+				dragCoefficient: oe?.baseDrag ?? Ae,
 				hasTadpoleFlurry: T,
 				tadpoleColor: i?.tadpoleColor || null,
 				tadpoleFlurryColor: i?.tadpoleFlurryColor || i?.tadpoleColor || null,
@@ -10348,7 +10391,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				erraticDartWiggleFreq: (n.ERRATIC_DART?.wobbleFreq ?? 22) * (.85 + Math.random() * .3),
 				erraticDartWiggleAmp: (n.ERRATIC_DART?.wobbleAmp ?? 26) * (.85 + Math.random() * .3)
 			});
-			W.push(de), r.push(de);
+			W.push(ue), r.push(ue);
 		}
 		if (N && W.length > 0 && !W.some((e) => e.hasErraticDart) && (W[0].hasErraticDart = !0), M && W.length > 0 && !W.some((e) => e.hasTadpoleFlurry) && (W[0].hasTadpoleFlurry = !0), f && y > 0) {
 			let a = new e.Color(i.pistilColor || "#ffffff"), o = C * .42, c = {
@@ -10380,10 +10423,10 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 					particleIndex: e,
 					totalParticleCount: y,
 					shellId: t.shellId,
-					renderSize: Math.max(14, (t.renderSize || Fe) * s * 1.15),
+					renderSize: Math.max(14, (t.renderSize || Pe) * s * 1.15),
 					renderOpacity: .85,
 					isSecondBurstChild: !0,
-					dragCoefficient: je
+					dragCoefficient: Ae
 				});
 				r.push(m);
 			}
@@ -10601,7 +10644,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			burstRadius: 45 * (.75 + .25 * f),
 			intensity: g ? 0 : m,
 			duration: 1.25 + m * 1.1,
-			particleLife: ke * (y ? 2 : 1) * b,
+			particleLife: Oe * (y ? 2 : 1) * b,
 			isStrobe: v
 		});
 	}
@@ -10649,12 +10692,12 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			if (s.isCrossette && !s.crossetteSplitDone && s.age >= s.crossetteSplitTime && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01) {
 				s.crossetteSplitDone = !0;
 				let e = s.velocity.length();
-				e > .001 ? Le.copy(s.velocity).divideScalar(e) : Le.set(0, 1, 0), Math.abs(Le.y) > .85 ? Re.set(1, 0, 0) : Re.set(0, 1, 0), ze.crossVectors(Le, Re).normalize(), Be.crossVectors(Le, ze).normalize(), Ve[0].copy(ze), Ve[1].copy(ze).negate(), Ve[2].copy(Be), Ve[3].copy(Be).negate();
+				e > .001 ? Ie.copy(s.velocity).divideScalar(e) : Ie.set(0, 1, 0), Math.abs(Ie.y) > .85 ? Le.set(1, 0, 0) : Le.set(0, 1, 0), Re.crossVectors(Ie, Le).normalize(), ze.crossVectors(Ie, Re).normalize(), Be[0].copy(Re), Be[1].copy(Re).negate(), Be[2].copy(ze), Be[3].copy(ze).negate();
 				let t = Math.max(.65, s.maxLife - s.age), n = !!s.preset?.noTrail || !!(s.hasNoTrail && s.noTrailStart === void 0) || T.isEffectActive(s, "no-trail") || s.effectType === "no-trail" || s.effectType === "notrail", i = k.createCrossetteBranches({
 					parentParticle: s,
-					branchDirs: Ve,
+					branchDirs: Be,
 					speed: e,
-					dir: Le,
+					dir: Ie,
 					splitOrigin: s.position,
 					branchColor: s.baseColor,
 					remainingLife: t,
@@ -10673,7 +10716,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 					s.frictionHeat = Math.min(1.5, (s.frictionHeat || 0) + e);
 				}
 			}
-			let C = s.velocity.x, w = s.velocity.y, E = s.velocity.z, D = T.processErraticDart(s, t, S, c), O = s.dynamicsProfile ?? n.DYNAMICS_PROFILES?.standard, A = l === void 0 ? s.dragCoefficient ?? O?.baseDrag ?? je : l;
+			let C = s.velocity.x, w = s.velocity.y, E = s.velocity.z, D = T.processErraticDart(s, t, S, c), O = s.dynamicsProfile ?? n.DYNAMICS_PROFILES?.standard, A = l === void 0 ? s.dragCoefficient ?? O?.baseDrag ?? Ae : l;
 			if (O?.delayedGravity && !s.preset?.fixedGravity && l === void 0) {
 				let t = O.gravityRampStart ?? .32, n = O.gravityRampFull ?? .55, r = O.minGravity ?? .05, i = r + (1 - r) * e.MathUtils.smoothstep(S, t, n);
 				D *= i;
@@ -10711,7 +10754,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 					s.velocity.x = e.MathUtils.lerp(s.velocity.x, N.x, c), s.velocity.z = e.MathUtils.lerp(s.velocity.z, N.z, c);
 				}
 			}
-			if (s.velocity.y += we * t * D, M) {
+			if (s.velocity.y += Ce * t * D, M) {
 				let r = n.BURST?.apexHangTerminalVelocity ?? -7, i = s.isApexHang ? r : O?.terminalVelocity ?? (s.isLongBurn ? -10 : n.BURST?.terminalVelocity ?? -15);
 				s.velocity.y < i && (s.velocity.y = e.MathUtils.lerp(s.velocity.y, i, t * 4.5));
 			}
@@ -10723,7 +10766,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 			if (s.frictionHeat > .001 ? s.frictionHeat *= Math.exp(-t * 12) : s.frictionHeat = 0, s.lastVelocity ||= new e.Vector3(), s.lastVelocity.set(s.velocity.x, s.velocity.y, s.velocity.z), s.prevPosition ? s.prevPosition.copy(s.position) : s.prevPosition = s.position.clone(), s.position.addScaledVector(s.velocity, t), s.position.y <= 0) {
 				if (s.baseColor.r + s.baseColor.g + s.baseColor.b > .08 && s.age < s.maxLife * .95) {
 					if (Math.random() < .35) {
-						Ye.set((Math.random() - .5) * .8, .6 + Math.random() * .8, (Math.random() - .5) * .8), Je.set(s.position.x, .05, s.position.z);
+						Je.set((Math.random() - .5) * .8, .6 + Math.random() * .8, (Math.random() - .5) * .8), qe.set(s.position.x, .05, s.position.z);
 						let e = {
 							life: .7 + Math.random() * .5,
 							scale: 1.8 + Math.random() * 1.2,
@@ -10731,42 +10774,42 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 							drag: 2.8,
 							buoyancy: .9,
 							opacity: .12,
-							color: Qe
+							color: Ze
 						};
-						this.smokeSystem ? this.smokeSystem.addSmokePoint(Je, Ye, e) : p.emit("smoke:spawn", {
-							position: Je.clone(),
-							velocity: Ye.clone(),
+						this.smokeSystem ? this.smokeSystem.addSmokePoint(qe, Je, e) : p.emit("smoke:spawn", {
+							position: qe.clone(),
+							velocity: Je.clone(),
 							options: e
 						});
 					}
-					Math.random() < .25 && (Xe.set((Math.random() - .5) * 3.5, 1.2 + Math.random() * 2, (Math.random() - .5) * 3.5), Je.set(s.position.x, .05, s.position.z), Ze.copy(s.baseColor).lerp(ot, .5), this.trailSystem?.spawnEffectSpark?.(Je, Ze, !1, Xe, 0, .15 + Math.random() * .1));
+					Math.random() < .25 && (Ye.set((Math.random() - .5) * 3.5, 1.2 + Math.random() * 2, (Math.random() - .5) * 3.5), qe.set(s.position.x, .05, s.position.z), Xe.copy(s.baseColor).lerp(at, .5), this.trailSystem?.spawnEffectSpark?.(qe, Xe, !1, Ye, 0, .15 + Math.random() * .1));
 				}
 				continue;
 			}
-			u && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01 && this.trailSystem?.spawnEffectSpark?.(s.position, Ie);
-			let ee = s.isLongBurn ? O?.longBurnDissolveStart ?? n.BURST?.longBurnDissolveStart ?? .72 : O?.dissolveStart ?? Ae, R = S > ee ? (1 - (S - ee) / (1 - ee)) ** 2 : 1, z = !0, B = 1;
+			u && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01 && this.trailSystem?.spawnEffectSpark?.(s.position, Fe);
+			let ee = s.isLongBurn ? O?.longBurnDissolveStart ?? n.BURST?.longBurnDissolveStart ?? .72 : O?.dissolveStart ?? ke, R = S > ee ? (1 - (S - ee) / (1 - ee)) ** 2 : 1, z = !0, te = 1;
 			if (s.effectType === "crysanthemum-spiral") {
 				let e = Math.min(1, S / .65), t = s.spiralIndex ?? 0;
 				if (z = t <= e, z) {
 					let n = e - t;
-					n < .08 && (B = 1 + (1 - n / .08) * .75);
+					n < .08 && (te = 1 + (1 - n / .08) * .75);
 				}
 			} else if (s.effectType === "crysanthemum-spiral-v2") {
 				if (s.isSpiralArm) {
 					let e = Math.min(1, S / .52), t = s.spiralIndex ?? 0;
 					if (z = t <= e, z) {
 						let n = e - t;
-						n < .08 && (B = 1 + (1 - n / .08) * .85);
+						n < .08 && (te = 1 + (1 - n / .08) * .85);
 					}
 				} else if (z = S >= .52, z) {
 					let e = S - .52;
-					e < .1 && (B = 1 + (1 - e / .1) * .95);
+					e < .1 && (te = 1 + (1 - e / .1) * .95);
 				}
 			}
-			let te = !0, ne = 1, V = s.effectType === "sphere_rings_wave" || s.effectType === "sphere-rings-wave" || s.preset?.dynamicsType === "sphere_rings_wave" || s.preset?.dynamicsType === "sphere-rings-wave";
+			let B = !0, ne = 1, V = s.effectType === "sphere_rings_wave" || s.effectType === "sphere-rings-wave" || s.preset?.dynamicsType === "sphere_rings_wave" || s.preset?.dynamicsType === "sphere-rings-wave";
 			if (V) {
 				let e = s.ringIndex !== null && s.ringIndex !== void 0 ? s.ringIndex : 2, t = s.preset?.ringWaveMode || "equator-outward", n = .08;
-				if (n = t === "pole-to-pole" ? .06 + e * .08 : .08 + Math.abs(e - 2) * .14, te = S >= n, te) {
+				if (n = t === "pole-to-pole" ? .06 + e * .08 : .08 + Math.abs(e - 2) * .14, B = S >= n, B) {
 					let e = S - n;
 					e < .08 && (ne = 1 + (1 - e / .08) * 1.5);
 				}
@@ -10787,12 +10830,12 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				"no-trail",
 				"notrail",
 				"noTrail"
-			].includes(e.type || e.key)), le = T.isEffectActive(s, "no-trail") || !G && !!s.preset?.noTrail || s.effectType === "no-trail" || s.effectType === "notrail", ue = !!(s.effectWindows && (s.effectWindows.dark_phase || s.effectWindows["dark-phase"]) || Array.isArray(s.effects) && s.effects.some((e) => typeof e == "object" && !!e && [
+			].includes(e.type || e.key)), K = T.isEffectActive(s, "no-trail") || !G && !!s.preset?.noTrail || s.effectType === "no-trail" || s.effectType === "notrail", le = !!(s.effectWindows && (s.effectWindows.dark_phase || s.effectWindows["dark-phase"]) || Array.isArray(s.effects) && s.effects.some((e) => typeof e == "object" && !!e && [
 				"dark_phase",
 				"dark-phase",
 				"darkPhase"
-			].includes(e.type || e.key))), de = T.isEffectActive(s, "dark_phase") || T.isEffectActive(s, "dark-phase") || !ue && !!(s.preset?.darkPhase || s.preset?.["dark-phase"] || s.preset?.dark_phase);
-			if (d && (!H || z) && (!V || te) && !ce && !ae && !le && !de && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01) {
+			].includes(e.type || e.key))), ue = T.isEffectActive(s, "dark_phase") || T.isEffectActive(s, "dark-phase") || !le && !!(s.preset?.darkPhase || s.preset?.["dark-phase"] || s.preset?.dark_phase);
+			if (d && (!H || z) && (!V || B) && !ce && !ae && !K && !ue && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01) {
 				let t = s.effectState?.shapeType === "half-flash" && s.particleIndex >= s.totalParticleCount - 4, r = s.effectState?.shapeType === "split-flash" && s.particleIndex >= s.totalParticleCount - 5, i = s.effectState?.effectType === "comet-ring", a = n.BURST, o = n.SYSTEM?.trailAdaptiveThrottling, c = 0;
 				if (o && o.enabled !== !1) {
 					let e = o.startBurstCount ?? 1800, t = Math.max(e + 1, o.fullBurstCount ?? 7500), n = this.burstParticles.length;
@@ -10801,7 +10844,7 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				let l = 1 - c * (1 - (o?.minSpawnChanceMultiplier ?? .42)), u = a?.defaultTrailSpawnChance ?? .95, d = t || r || i || H ? .95 : S < .65 ? u : .8, p = Number.isFinite(s.trailDensityScale) ? s.trailDensityScale : 1, h = Math.min(1, (g === void 0 ? d : g) * Math.min(2, p) * l);
 				if (Math.random() < h * R) {
 					let t = s.trailThick ? 1.45 : s.trailThin ? .55 : 1, n = (m ?? .25) * R * t, r = s.preset?.trailColor;
-					if (r === "gold") rt.copy(it);
+					if (r === "gold") nt.copy(rt);
 					else if (typeof r == "string" && r.length > 0 && r !== "shell") {
 						if (s._cachedTrailColorHex !== r) {
 							s._cachedTrailColorObj ||= new e.Color();
@@ -10812,17 +10855,17 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 							}
 							s._cachedTrailColorHex = r;
 						}
-						rt.copy(s._cachedTrailColorObj);
-					} else typeof r == "number" && Number.isFinite(r) ? rt.setHex(r) : rt.copy(s.baseColor);
-					rt.multiplyScalar(n);
+						nt.copy(s._cachedTrailColorObj);
+					} else typeof r == "number" && Number.isFinite(r) ? nt.setHex(r) : nt.copy(s.baseColor);
+					nt.multiplyScalar(n);
 					let l = s.trailThick ? 1.25 : s.trailThin ? .65 : 1;
 					s.trailLifeJitter === void 0 && (s.trailLifeJitter = .88 + Math.random() * .24);
-					let u = Math.max(.05, (s.maxLife || ke) / ke * .5), d = (f || .8) * (.2 + .8 * R) * l * u * s.trailLifeJitter;
-					at.copy(s.velocity).multiplyScalar(i ? .7 : .25);
+					let u = Math.max(.05, (s.maxLife || Oe) / Oe * .5), d = (f || .8) * (.2 + .8 * R) * l * u * s.trailLifeJitter;
+					it.copy(s.velocity).multiplyScalar(i ? .7 : .25);
 					let p = i ? 0 : .8, h = i ? 1.2 : 1.6, _ = s.prevPosition || s.position, v = _.distanceTo(s.position), y = g !== void 0 && g < .5, b = (a?.trailStride ?? .45) * (1 + c * ((o?.maxStrideMultiplier ?? 3.2) - 1)), x = a?.maxTrailSubSteps ?? 3, S = y ? 1 : Math.min(c > .45 ? 1 : c > .2 ? Math.min(2, x) : x, Math.max(1, Math.ceil(v / b)));
 					for (let e = 1; e <= S; e++) {
 						let t = e / S;
-						$e.lerpVectors(_, s.position, t), this.trailSystem?.spawnTrailParticle?.($e, rt, i ? 1 : d, !1, i ? d : null, .65, !1, at, p, h);
+						Qe.lerpVectors(_, s.position, t), this.trailSystem?.spawnTrailParticle?.(Qe, nt, i ? 1 : d, !1, i ? d : null, .65, !1, it, p, h);
 					}
 				}
 			}
@@ -10840,20 +10883,21 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				let e = (n.ERRATIC_DART || {}).trailInterval ?? .032;
 				s.erraticDartTrailTimer >= e && (s.erraticDartTrailTimer = 0, this.spawnErraticDartStreak(s, R));
 			}
-			let K = n.SMOKE?.burstStarSmoke || {}, fe = s.burstSmokeLimit ?? K.lifeRatioLimit ?? .24, pe = s.hasBurstSmoke && s.isSmokeLeader && !s.isCrossetteBranch && (s.burstSmokeEnd === void 0 ? S <= fe : s.age >= (s.burstSmokeStart ?? 0) && s.age <= s.burstSmokeEnd);
-			if ((_ || pe) && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01 && !n.SMOKE?.onlyBurstSmoke) {
+			let q = n.SMOKE?.burstStarSmoke || {}, de = s.burstSmokeLimit ?? q.lifeRatioLimit ?? .24, fe = s.hasBurstSmoke && s.isSmokeLeader && !s.isCrossetteBranch && (s.burstSmokeEnd === void 0 ? S <= de : s.age >= (s.burstSmokeStart ?? 0) && s.age <= s.burstSmokeEnd);
+			if ((_ || fe) && s.baseColor.r + s.baseColor.g + s.baseColor.b > .01 && !n.SMOKE?.onlyBurstSmoke) {
 				let t = .5;
-				t = pe ? S < .14 ? .95 : .72 : S < .12 ? 1 : S < .52 ? .85 : .85 * (1 - (S - .52) / .48);
-				let r = K.moduloHigh ?? 2, i = K.moduloDefault ?? 3, a = this.smokeSystem && this.smokeSystem.quality === "high" ? r : i;
+				t = fe ? S < .14 ? .95 : .72 : S < .12 ? 1 : S < .52 ? .85 : .85 * (1 - (S - .52) / .48);
+				let r = q.moduloHigh ?? 2, i = q.moduloDefault ?? 3, a = this.smokeSystem && this.smokeSystem.quality === "high" ? r : i;
 				if (s.particleIndex % a === 0 && Math.random() < t) {
-					let t = new e.Color(15922681), r = s.preset?.customSmokeColor && s.preset?.smokeColor ? new e.Color(s.preset.smokeColor) : t, i = pe ? K.wakeVelocityRatio ?? .34 : .14, a = s.velocity.clone().multiplyScalar(i), o = n.SMOKE, c = v || (o.trailLifeMin + o.trailLifeMax) * .5, l = pe ? K.scaleMin ?? 5.8 : 2.8, u = pe ? K.scaleMax ?? 9.6 : 4.6, d = l + Math.random() * Math.max(.1, u - l), f = pe ? K.opacity ?? .15 : y || .15, m = pe ? Math.max(.45, 1.15 - S * 1.6) : S < .15 ? 1.25 : 1, h = {
-						category: pe ? "burst" : "aerial",
+					let t = new e.Color(15922681), r = s.preset?.customSmokeColor && s.preset?.smokeColor ? new e.Color(s.preset.smokeColor) : t, i = fe ? q.wakeVelocityRatio ?? .34 : .14, a = s.velocity.clone().multiplyScalar(i), o = n.SMOKE, c = v || (o.trailLifeMin + o.trailLifeMax) * .5, l = fe ? q.scaleMin ?? 5.8 : 2.8, u = fe ? q.scaleMax ?? 9.6 : 4.6, d = l + Math.random() * Math.max(.1, u - l), f = fe ? q.opacity ?? .15 : y || .15, m = fe ? Math.max(.45, 1.15 - S * 1.6) : S < .15 ? 1.25 : 1, h = {
+						category: fe ? "burst" : "aerial",
 						isNucleus: !1,
-						force: pe,
+						skipSpawnMerge: !0,
+						force: fe,
 						life: c * (.8 + .4 * Math.random()),
 						scale: d,
-						growth: pe ? K.growth ?? 2.2 : 2.8,
-						drag: pe ? K.drag ?? 2.2 : 2.5,
+						growth: fe ? q.growth ?? 2.2 : 2.8,
+						drag: fe ? q.drag ?? 2.2 : 2.5,
 						buoyancy: o.trailBuoyancy,
 						opacity: f * R * m,
 						color: r
@@ -10866,39 +10910,39 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 				}
 			}
 			if (s.hasSmokeTrail && s.isSmokeLeader && s.smokePuffCount < s.maxSmokePuffs && s.age >= (s.smokeTrailStart ?? 0) && s.age <= (s.smokeTrailEnd ?? 999)) {
-				let e = n.BURST_SMOKE_TRAIL || {}, t = this.smokeSystem?.useGpuSimulation ? e.gpuStepDist ?? .5 : e.minStepDist ?? .75, r = typeof this.smokeSystem?.getOccupancyPressure == "function" ? this.smokeSystem.getOccupancyPressure("aerial") : 0, i = Math.max(0, (r - .65) / .35), a = t * (1 + i * 1.25), o = 1 + i * .2, c = e.maxSubStepsPerFrame ?? 5, l = e.lateralJitter ?? .18, u = (t) => {
+				let e = n.BURST_SMOKE_TRAIL || {}, t = this.smokeSystem?.useGpuSimulation ? e.gpuStepDist ?? .5 : e.minStepDist ?? .75, r = typeof this.smokeSystem?.getOccupancyPressure == "function" ? this.smokeSystem.getOccupancyPressure("aerial") : 0, i = Math.max(0, (r - .65) / .35), a = (1 - Math.min(1, Math.max(0, s.age / Math.max(.1, s.maxLife)))) ** 1.75, o = t * (1 + i * 1.25) * (1 + (1 - a) * 1.4), c = 1 + i * .2, l = e.maxSubStepsPerFrame ?? 5, u = e.lateralJitter ?? .18, d = (t) => {
 					s.smokePuffCount++;
-					let n = e.lifeMin ?? 4.5, r = e.lifeMax ?? 7.5, i = n + Math.random() * (r - n);
-					et.copy(s.velocity).multiplyScalar(e.wakeVelocityRatio ?? .05), s.preset?.customSmokeColor && s.preset?.smokeColor ? tt.set(s.preset.smokeColor) : tt.copy(nt).lerp(s.baseColor || s.color, .18);
-					let a = (e.baseScale ?? 5.4) * o * (.9 + Math.random() * .2), c = (e.opacity ?? .24) * Math.max(.45, R), l = s.smokePuffCount % 3 == 1, u = {
+					let n = e.lifeMin ?? 4.5, r = e.lifeMax ?? 7.5, i = (n + Math.random() * (r - n)) * (.65 + .35 * a);
+					$e.copy(s.velocity).multiplyScalar(e.wakeVelocityRatio ?? .05), s.preset?.customSmokeColor && s.preset?.smokeColor ? et.set(s.preset.smokeColor) : et.copy(tt).lerp(s.baseColor || s.color, .18);
+					let o = (e.baseScale ?? 6.2) * c * (.65 + .65 * a) * (.9 + Math.random() * .2), l = (e.opacity ?? .24) * (.18 + .82 * a), u = s.smokePuffCount % 3 == 1, d = {
 						category: "aerial",
 						isSmokeTrail: !0,
-						isNucleus: l,
-						isHazePromoter: l,
+						isNucleus: u,
+						isHazePromoter: u,
 						nucleusBoost: e.nucleusBoost ?? 1.8,
 						driftDelay: e.driftDelay ?? .22,
 						life: i,
-						scale: a,
+						scale: o,
 						growth: e.growth ?? 1.65,
 						drag: e.drag ?? 1.15,
-						opacity: c,
-						color: tt
+						opacity: l,
+						color: et
 					};
-					this.smokeSystem ? this.smokeSystem.spawnPuff(t, et, u) : p.emit("smoke:puff", {
+					this.smokeSystem ? this.smokeSystem.spawnPuff(t, $e, d) : p.emit("smoke:puff", {
 						position: t.clone(),
-						velocity: et.clone(),
-						options: u
+						velocity: $e.clone(),
+						options: d
 					});
 				};
-				if (!s.lastSmokePos) s.lastSmokePos = s.position.clone(), u(s.position);
+				if (!s.lastSmokePos) s.lastSmokePos = s.position.clone(), d(s.position);
 				else {
 					let e = s.position.distanceTo(s.lastSmokePos);
-					if (e >= a) {
-						let t = Math.max(0, s.maxSmokePuffs - s.smokePuffCount), n = Math.min(c, t, Math.floor(e / a));
+					if (e >= o) {
+						let t = Math.max(0, s.maxSmokePuffs - s.smokePuffCount), n = Math.min(l, t, Math.floor(e / o));
 						if (n > 0) {
 							for (let e = 1; e <= n; e++) {
 								let t = e / n;
-								$e.lerpVectors(s.lastSmokePos, s.position, t), l > 0 && ($e.x += (Math.random() - .5) * l, $e.y += (Math.random() - .5) * l, $e.z += (Math.random() - .5) * l), u($e);
+								Qe.lerpVectors(s.lastSmokePos, s.position, t), u > 0 && (Qe.x += (Math.random() - .5) * u, Qe.y += (Math.random() - .5) * u, Qe.z += (Math.random() - .5) * u), d(Qe);
 							}
 							s.lastSmokePos.copy(s.position);
 						}
@@ -10926,42 +10970,42 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 					this.trailSystem.spawnEffectSpark(s.position, n, Math.random() < .85, r, i, a);
 				}
 			}
-			let me = s.heightProfile ?? {
+			let pe = s.heightProfile ?? {
 				sizeMultiplier: 1,
 				brightnessMultiplier: 1
-			}, he = Math.min(Math.max(.82 + (me.brightnessMultiplier - 1) * .24, .72), 1.15), ge = he;
-			s.isSecondBurstChild && (ge *= .85);
-			let q = s.dissolveThreshold === void 0 ? s.hasCascadeWave ? n.CASCADE_WAVE?.dissolveStart ?? .92 : s.isLongBurn ? O?.longBurnDissolveStart ?? n.BURST?.longBurnDissolveStart ?? .72 : O?.dissolveStart ?? Ae : s.dissolveThreshold, _e = s.attenuationStart === void 0 ? s.hasCascadeWave ? n.CASCADE_WAVE?.attenuationStart ?? .75 : O?.attenuationStart ?? n.BURST?.attenuationStart ?? .35 : s.attenuationStart;
-			if (S > _e && S <= q) {
-				let e = (S - _e) / (q - _e);
-				ge *= 1 - e * .15;
-			} else if (S > q) {
-				let t = e.MathUtils.clamp((S - q) / (1 - q), 0, 1), n = s.fadeExp === void 0 ? s.hasCascadeWave ? 1.5 : O?.dissolveExponent ?? Pe : s.fadeExp, r = s.minDissolveFloor === void 0 ? s.hasCascadeWave ? 0 : .08 : s.minDissolveFloor;
-				ge = Math.max((1 - t) ** n * (he * .85), (1 - t) * r);
+			}, me = Math.min(Math.max(.82 + (pe.brightnessMultiplier - 1) * .24, .72), 1.15), he = me;
+			s.isSecondBurstChild && (he *= .85);
+			let J = s.dissolveThreshold === void 0 ? s.hasCascadeWave ? n.CASCADE_WAVE?.dissolveStart ?? .92 : s.isLongBurn ? O?.longBurnDissolveStart ?? n.BURST?.longBurnDissolveStart ?? .72 : O?.dissolveStart ?? ke : s.dissolveThreshold, ge = s.attenuationStart === void 0 ? s.hasCascadeWave ? n.CASCADE_WAVE?.attenuationStart ?? .75 : O?.attenuationStart ?? n.BURST?.attenuationStart ?? .35 : s.attenuationStart;
+			if (S > ge && S <= J) {
+				let e = (S - ge) / (J - ge);
+				he *= 1 - e * .15;
+			} else if (S > J) {
+				let t = e.MathUtils.clamp((S - J) / (1 - J), 0, 1), n = s.fadeExp === void 0 ? s.hasCascadeWave ? 1.5 : O?.dissolveExponent ?? Ne : s.fadeExp, r = s.minDissolveFloor === void 0 ? s.hasCascadeWave ? 0 : .08 : s.minDissolveFloor;
+				he = Math.max((1 - t) ** n * (me * .85), (1 - t) * r);
 			}
 			if (s.hasErraticDart && s.erraticDartTriggered) {
 				let e = n.ERRATIC_DART?.boostLifeDuration ?? .95, t = (s.maxLife - s.age) / e;
-				ge = t > .12 ? Math.max(ge, .98) : Math.max(0, t / .12);
+				he = t > .12 ? Math.max(he, .98) : Math.max(0, t / .12);
 			}
-			let ve = s.effectType;
+			let _e = s.effectType;
 			if (Array.isArray(s.effects)) {
 				for (let e of s.effects) if (T.effectsRegistry.has(e) && typeof T.effectsRegistry.get(e)?.materialOpacity == "function") {
-					ve = e;
+					_e = e;
 					break;
 				}
 			}
-			let ye = T.materialOpacity(ve, s.age, s.maxLife, ge);
-			Ke.strobeFreqMultiplier = a, Ke.isSpiralIgnited = z, Ke.spiralFlashBonus = B, Ke.isRingIgnited = te, Ke.ringFlashBonus = ne, Ke.hasGhostFlare = se, Ke.profile = O, T.resolveParticleColor(s, S, Ke, qe);
-			let be = s.brightnessVariance ?? 1;
-			s.color.setRGB(qe.r * be, qe.g * be, qe.b * be);
-			let xe = (s.preset?.particleSize ?? Fe) * me.sizeMultiplier, J = xe;
+			let ve = T.materialOpacity(_e, s.age, s.maxLife, he);
+			Ge.strobeFreqMultiplier = a, Ge.isSpiralIgnited = z, Ge.spiralFlashBonus = te, Ge.isRingIgnited = B, Ge.ringFlashBonus = ne, Ge.hasGhostFlare = se, Ge.profile = O, T.resolveParticleColor(s, S, Ge, Ke);
+			let ye = s.brightnessVariance ?? 1;
+			s.color.setRGB(Ke.r * ye, Ke.g * ye, Ke.b * ye);
+			let be = (s.preset?.particleSize ?? Pe) * pe.sizeMultiplier, Y = be;
 			if (U) {
-				if (re ? ie : S < .4) J = 0;
+				if (re ? ie : S < .4) Y = 0;
 				else if (!re && S < .48) {
 					let t = (S - .4) / .08;
-					J = xe * e.MathUtils.lerp(0, 1, t);
+					Y = be * e.MathUtils.lerp(0, 1, t);
 				}
-			} else if (V && !te) J = 0;
+			} else if (V && !B) Y = 0;
 			else {
 				let t = 1;
 				if (s.hasErraticDart && s.erraticDartTriggered) t = 1;
@@ -10971,9 +11015,9 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 						let r = S / n;
 						t = e.MathUtils.lerp(.82, 1.25, e.MathUtils.smoothstep(r, 0, 1));
 					} else t = 1.25 - (S - n) / .08499999999999999 * .25;
-				} else S > _e && (t = 1 - (S - _e) / (1 - _e) * .45);
+				} else S > ge && (t = 1 - (S - ge) / (1 - ge) * .45);
 				let n = 1 + Math.min(.25, (s.frictionHeat || 0) * .2);
-				J = xe * t * n;
+				Y = be * t * n;
 			}
 			if (s.hasTerminalFlare && S >= s.terminalFlareTriggerRatio) {
 				let t = (S - s.terminalFlareTriggerRatio) / Math.max(.01, s.terminalFlareDuration);
@@ -10982,25 +11026,25 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 					if (n > 0) {
 						let t = s.terminalFlareTargetColor || (s.terminalFlareColor && s.terminalFlareColor !== "random" ? new e.Color(s.terminalFlareColor) : new e.Color(1, 1, 1)), r = Math.min(1, n * 1.25);
 						s.color.r = e.MathUtils.lerp(s.color.r, t.r, r), s.color.g = e.MathUtils.lerp(s.color.g, t.g, r), s.color.b = e.MathUtils.lerp(s.color.b, t.b, r);
-						let i = Math.max(1.25, he) * s.terminalFlareIntensity;
-						ye = e.MathUtils.lerp(ye, i, n);
-						let a = xe * s.terminalFlareSizeMultiplier;
-						J = e.MathUtils.lerp(J, a, n);
+						let i = Math.max(1.25, me) * s.terminalFlareIntensity;
+						ve = e.MathUtils.lerp(ve, i, n);
+						let a = be * s.terminalFlareSizeMultiplier;
+						Y = e.MathUtils.lerp(Y, a, n);
 					}
-				} else t > 1 && (ye = 0, J = 0);
+				} else t > 1 && (ve = 0, Y = 0);
 			}
-			let Se = T.isEffectActive(s, "dark_phase") || T.isEffectActive(s, "dark-phase") || !ue && !!(s.preset?.darkPhase || s.preset?.["dark-phase"] || s.preset?.dark_phase), Ce = !!(s.effectWindows && (s.effectWindows.sync_strobe || s.effectWindows["sync-strobe"]) || Array.isArray(s.effects) && s.effects.some((e) => typeof e == "object" && !!e && [
+			let xe = T.isEffectActive(s, "dark_phase") || T.isEffectActive(s, "dark-phase") || !le && !!(s.preset?.darkPhase || s.preset?.["dark-phase"] || s.preset?.dark_phase), Se = !!(s.effectWindows && (s.effectWindows.sync_strobe || s.effectWindows["sync-strobe"]) || Array.isArray(s.effects) && s.effects.some((e) => typeof e == "object" && !!e && [
 				"sync_strobe",
 				"sync-strobe",
 				"syncStrobe"
-			].includes(e.type || e.key))), Te = T.isEffectActive(s, "sync_strobe") || T.isEffectActive(s, "sync-strobe") || !Ce && !!(s.preset?.syncStrobe || s.preset?.["sync-strobe"] || s.preset?.sync_strobe), Ee = !1;
-			if (Te) {
+			].includes(e.type || e.key))), we = T.isEffectActive(s, "sync_strobe") || T.isEffectActive(s, "sync-strobe") || !Se && !!(s.preset?.syncStrobe || s.preset?.["sync-strobe"] || s.preset?.sync_strobe), Te = !1;
+			if (we) {
 				let e = s.age * 1e3, t = 140 * a;
-				Ee = Math.floor(e / t) % 3 == 0;
+				Te = Math.floor(e / t) % 3 == 0;
 			}
-			(Se || Te && !Ee) && (J = 0, ye = 0);
-			let De = s.sizeVariance ?? 1;
-			s.renderSize = J * De, s.renderOpacity = ye, r.push(s);
+			(xe || we && !Te) && (Y = 0, ve = 0);
+			let Ee = s.sizeVariance ?? 1;
+			s.renderSize = Y * Ee, s.renderOpacity = ve, r.push(s);
 		}
 		if (this.burstParticles = r, i.length > 0) {
 			let e = i[0];
@@ -11070,9 +11114,9 @@ var Ie = n.SYSTEM.crackleSparkColor, Le = new e.Vector3(), Re = new e.Vector3(),
 		let n = this.activeFireworks.filter((e) => e.type === "shell");
 		this.instancedShellRenderer.update(n), this.updateBurstParticles(e);
 	}
-}, ct = n.GRAVITY, lt = new e.Color(16766720), ut = new e.Color(16766842), dt = new e.Color();
+}, st = n.GRAVITY, ct = new e.Color(16766720), lt = new e.Color(16766842), ut = new e.Color();
 n.SYSTEM.maxTrailParticles;
-var ft = class {
+var dt = class {
 	constructor(t, r = {}) {
 		this.scene = t, this.trailParticles = [], this.eventSubscriptions = [], this.particlePool = [], this.maxPoolSize = 1e5, this.currentTime = 0;
 		let i = n.SYSTEM.maxTrailParticles;
@@ -11081,7 +11125,7 @@ var ft = class {
 		this.useGpuSimulation = r.useGpuSimulation === void 0 ? !a : !!r.useGpuSimulation, this.gpuCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.trailGeometry = new e.BufferGeometry(), this.positionsArray = new Float32Array(this.allocatedMaxTrailParticles * 3), this.velocitiesArray = new Float32Array(this.allocatedMaxTrailParticles * 3), this.colorsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.baseColorsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.paramsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.effectParamsArray = new Float32Array(this.allocatedMaxTrailParticles * 4), this.paramsArray.fill(-999999), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 4), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("color", this.colorsAttr), this.baseColorsAttr = new e.BufferAttribute(this.baseColorsArray, 4), this.baseColorsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aBaseColor", this.baseColorsAttr), this.paramsAttr = new e.BufferAttribute(this.paramsArray, 4), this.paramsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aParams", this.paramsAttr), this.effectParamsAttr = new e.BufferAttribute(this.effectParamsArray, 4), this.effectParamsAttr.setUsage(e.DynamicDrawUsage), this.trailGeometry.setAttribute("aEffectParams", this.effectParamsAttr), this.trailUniforms = {
 			uEdgeSoftness: { value: d.post?.particleEdgeSoftness ?? .75 },
 			uTime: { value: 0 },
-			uGravity: { value: ct },
+			uGravity: { value: st },
 			uGpuSim: { value: +!!this.useGpuSimulation }
 		}, this.trailMaterial = new e.PointsMaterial({
 			size: 8,
@@ -11120,11 +11164,11 @@ var ft = class {
 		for (let e of this.eventSubscriptions) e();
 	}
 	spawnTrailParticle(t, n, r = 1, i = !1, a = null, o = .65, s = !1, c = null, l = 1, u = 1, d = !1, f = null, p = !1) {
-		p ? dt.copy(n) : Math.random() < .75 ? dt.copy(n).offsetHSL((Math.random() - .5) * .04, (Math.random() - .5) * .08, (Math.random() - .5) * .12) : dt.copy(lt);
+		p ? ut.copy(n) : Math.random() < .75 ? ut.copy(n).offsetHSL((Math.random() - .5) * .04, (Math.random() - .5) * .08, (Math.random() - .5) * .12) : ut.copy(ct);
 		let m = c ? c.x : i ? 0 : (Math.random() - .5) * 5, h = c ? c.y : i ? 0 : (Math.random() - .5) * 5, g = c ? c.z : i ? 0 : (Math.random() - .5) * 5, _ = a === null ? (2 + Math.random() * 3) * r : a;
 		if (this.useGpuSimulation) {
 			let e = this.gpuCursor, n = e * 3, r = e * 4;
-			this.positionsArray[n] = t.x, this.positionsArray[n + 1] = t.y, this.positionsArray[n + 2] = t.z, this.velocitiesArray[n] = m, this.velocitiesArray[n + 1] = h, this.velocitiesArray[n + 2] = g, this.baseColorsArray[r] = dt.r, this.baseColorsArray[r + 1] = dt.g, this.baseColorsArray[r + 2] = dt.b, this.baseColorsArray[r + 3] = o, this.paramsArray[r] = this.currentTime, this.paramsArray[r + 1] = _, this.paramsArray[r + 2] = l, this.paramsArray[r + 3] = u;
+			this.positionsArray[n] = t.x, this.positionsArray[n + 1] = t.y, this.positionsArray[n + 2] = t.z, this.velocitiesArray[n] = m, this.velocitiesArray[n + 1] = h, this.velocitiesArray[n + 2] = g, this.baseColorsArray[r] = ut.r, this.baseColorsArray[r + 1] = ut.g, this.baseColorsArray[r + 2] = ut.b, this.baseColorsArray[r + 3] = o, this.paramsArray[r] = this.currentTime, this.paramsArray[r + 1] = _, this.paramsArray[r + 2] = l, this.paramsArray[r + 3] = u;
 			let i = s ? 1 : d ? 2 : p ? 3 : 0, a = f === null ? Math.random() * 1e3 : f, c = 90 + Math.random() * 90, v = .25 + Math.random() * .2, y = .03 + Math.random() * .04;
 			this.effectParamsArray[r] = i, this.effectParamsArray[r + 1] = a, this.effectParamsArray[r + 2] = s ? c : d ? y : 0, this.effectParamsArray[r + 3] = s ? v : 0, this.markGpuIndexDirty(e);
 			let b = (this.gpuCursor + 1) % this.maxTrailParticles;
@@ -11133,10 +11177,10 @@ var ft = class {
 		}
 		if (this.trailParticles.length >= this.maxTrailParticles) return;
 		let v;
-		this.particlePool.length > 0 ? (v = this.particlePool.pop(), v.position.set(t.x, t.y, t.z), v.velocity.set(m, h, g), v.color.copy(dt), v.life = _, v.age = 0, v.opacity = o, v.strobe = s, v.shimmer = d, v.exactColor = p, v.phase = f === null ? Math.random() * 1e3 : f, v.strobeFreq = 90 + Math.random() * 90, v.dutyRatio = .25 + Math.random() * .2, v.shimmerSpeed = .03 + Math.random() * .04, v.gravityScale = l, v.dragScale = u) : v = {
+		this.particlePool.length > 0 ? (v = this.particlePool.pop(), v.position.set(t.x, t.y, t.z), v.velocity.set(m, h, g), v.color.copy(ut), v.life = _, v.age = 0, v.opacity = o, v.strobe = s, v.shimmer = d, v.exactColor = p, v.phase = f === null ? Math.random() * 1e3 : f, v.strobeFreq = 90 + Math.random() * 90, v.dutyRatio = .25 + Math.random() * .2, v.shimmerSpeed = .03 + Math.random() * .04, v.gravityScale = l, v.dragScale = u) : v = {
 			position: new e.Vector3(t.x, t.y, t.z),
 			velocity: new e.Vector3(m, h, g),
-			color: dt.clone(),
+			color: ut.clone(),
 			life: _,
 			age: 0,
 			opacity: o,
@@ -11183,7 +11227,7 @@ var ft = class {
 		}, this.trailParticles.push(f);
 	}
 	spawnMicroCrackle(t, n) {
-		let r = 12 + Math.floor(Math.random() * 4), i = n || ut;
+		let r = 12 + Math.floor(Math.random() * 4), i = n || lt;
 		for (let n = 0; n < r; n++) {
 			let n = Math.random(), r = Math.random(), a = n * 2 * Math.PI, o = Math.acos(2 * r - 1), s = Math.sin(o), c = (.5 + Math.random() * .5) * 14, l = s * Math.cos(a) * c, u = s * Math.sin(a) * c, d = Math.cos(o) * c, f = .8 + Math.random() * .4;
 			if (this.useGpuSimulation) {
@@ -11212,7 +11256,7 @@ var ft = class {
 			this.trailGeometry.setDrawRange(0, this.gpuParticleCount);
 			return;
 		}
-		let t = 0, n = performance.now(), r = e, i = ct * r * .5;
+		let t = 0, n = performance.now(), r = e, i = st * r * .5;
 		for (let e = 0; e < this.trailParticles.length; e++) {
 			let a = this.trailParticles[e], o = 1 - 4 * r * (a.dragScale ?? 1), s = a.velocity.x * o, c = a.velocity.y * o + i * (a.gravityScale ?? 1), l = a.velocity.z * o;
 			if (a.velocity.x = s, a.velocity.y = c, a.velocity.z = l, a.position.x += s * r, a.position.y += c * r, a.position.z += l * r, a.age += r, a.position.y <= 0) this.particlePool.length < this.maxPoolSize && this.particlePool.push(a);
@@ -11254,7 +11298,7 @@ var ft = class {
 			e && (e.needsUpdate = !0);
 		}
 	}
-}, pt = new e.Color(), mt = new e.Color(), ht = new e.Object3D(), gt = new e.Vector3(), _t = new e.Color(0, 0, 0), vt = class {
+}, ft = new e.Color(), pt = new e.Color(), mt = new e.Object3D(), ht = new e.Vector3(), gt = new e.Color(0, 0, 0), _t = class {
 	constructor(t, n = 1200) {
 		this.scene = t, this.maxComets = n, this.isAttached = !1;
 		let r = Math.random;
@@ -11277,8 +11321,8 @@ var ft = class {
 				blending: e.AdditiveBlending,
 				toneMapped: !1
 			});
-			this.innerMesh = new e.InstancedMesh(r, i, this.maxComets), this.innerMesh.frustumCulled = !1, this.innerMesh.instanceMatrix.setUsage(e.DynamicDrawUsage), this.innerMesh.instanceColor = new e.InstancedBufferAttribute(new Float32Array(this.maxComets * 3), 3), this.innerMesh.instanceColor.setUsage(e.DynamicDrawUsage), this.innerMesh.layers && typeof this.innerMesh.layers.enable == "function" && this.innerMesh.layers.enable(1), ht.position.set(0, -9999, 0), ht.scale.set(0, 0, 0), ht.updateMatrix();
-			for (let e = 0; e < this.maxComets; e++) this.coreMesh.setMatrixAt(e, ht.matrix), this.coreMesh.setColorAt(e, _t), this.innerMesh.setMatrixAt(e, ht.matrix), this.innerMesh.setColorAt(e, _t);
+			this.innerMesh = new e.InstancedMesh(r, i, this.maxComets), this.innerMesh.frustumCulled = !1, this.innerMesh.instanceMatrix.setUsage(e.DynamicDrawUsage), this.innerMesh.instanceColor = new e.InstancedBufferAttribute(new Float32Array(this.maxComets * 3), 3), this.innerMesh.instanceColor.setUsage(e.DynamicDrawUsage), this.innerMesh.layers && typeof this.innerMesh.layers.enable == "function" && this.innerMesh.layers.enable(1), mt.position.set(0, -9999, 0), mt.scale.set(0, 0, 0), mt.updateMatrix();
+			for (let e = 0; e < this.maxComets; e++) this.coreMesh.setMatrixAt(e, mt.matrix), this.coreMesh.setColorAt(e, gt), this.innerMesh.setMatrixAt(e, mt.matrix), this.innerMesh.setColorAt(e, gt);
 			this.coreMesh.instanceMatrix.needsUpdate = !0, this.coreMesh.instanceColor && (this.coreMesh.instanceColor.needsUpdate = !0), this.innerMesh.instanceMatrix.needsUpdate = !0, this.innerMesh.instanceColor && (this.innerMesh.instanceColor.needsUpdate = !0), this.coreMesh.count = 0, this.innerMesh.count = 0;
 		} finally {
 			Math.random = r;
@@ -11291,16 +11335,16 @@ var ft = class {
 			if (!n || n.state === "dead" || !n.coreMesh || n.coreMesh.isPoints) continue;
 			let i = n.coreMesh.visible !== !1, a = n.coreMesh.material?.opacity ?? 1;
 			if (!i || a <= .001) continue;
-			ht.position.copy(n.mesh.position), ht.quaternion.copy(n.mesh.quaternion);
+			mt.position.copy(n.mesh.position), mt.quaternion.copy(n.mesh.quaternion);
 			let o = n.coreMesh.geometry?.parameters?.radius || 1;
-			gt.set(o * n.coreMesh.scale.x * n.mesh.scale.x, o * n.coreMesh.scale.y * n.mesh.scale.y, o * n.coreMesh.scale.z * n.mesh.scale.z), ht.scale.copy(gt), ht.updateMatrix(), this.coreMesh.setMatrixAt(t, ht.matrix);
+			ht.set(o * n.coreMesh.scale.x * n.mesh.scale.x, o * n.coreMesh.scale.y * n.mesh.scale.y, o * n.coreMesh.scale.z * n.mesh.scale.z), mt.scale.copy(ht), mt.updateMatrix(), this.coreMesh.setMatrixAt(t, mt.matrix);
 			let s = n.coreMesh.material?.color || n.coreColor;
-			if (pt.copy(s).multiplyScalar(a), this.coreMesh.setColorAt(t, pt), n.innerMesh && n.innerMesh.visible !== !1) {
+			if (ft.copy(s).multiplyScalar(a), this.coreMesh.setColorAt(t, ft), n.innerMesh && n.innerMesh.visible !== !1) {
 				let e = n.innerMesh.material?.opacity ?? 1, r = n.innerMesh.geometry?.parameters?.radius || 1;
-				gt.set(r * n.innerMesh.scale.x * n.mesh.scale.x, r * n.innerMesh.scale.y * n.mesh.scale.y, r * n.innerMesh.scale.z * n.mesh.scale.z), ht.scale.copy(gt), ht.updateMatrix(), this.innerMesh.setMatrixAt(t, ht.matrix);
-				let i = n.innerMesh.material?.color || _t;
-				mt.copy(i).multiplyScalar(e), this.innerMesh.setColorAt(t, mt);
-			} else ht.scale.set(0, 0, 0), ht.updateMatrix(), this.innerMesh.setMatrixAt(t, ht.matrix), this.innerMesh.setColorAt(t, _t);
+				ht.set(r * n.innerMesh.scale.x * n.mesh.scale.x, r * n.innerMesh.scale.y * n.mesh.scale.y, r * n.innerMesh.scale.z * n.mesh.scale.z), mt.scale.copy(ht), mt.updateMatrix(), this.innerMesh.setMatrixAt(t, mt.matrix);
+				let i = n.innerMesh.material?.color || gt;
+				pt.copy(i).multiplyScalar(e), this.innerMesh.setColorAt(t, pt);
+			} else mt.scale.set(0, 0, 0), mt.updateMatrix(), this.innerMesh.setMatrixAt(t, mt.matrix), this.innerMesh.setColorAt(t, gt);
 			t++;
 		}
 		this.coreMesh.count = t, this.innerMesh.count = t, t > 0 ? (!this.isAttached && this.scene && typeof this.scene.add == "function" && (this.scene.add(this.coreMesh), this.scene.add(this.innerMesh), this.isAttached = !0), this.coreMesh.instanceMatrix.needsUpdate = !0, this.coreMesh.instanceColor && (this.coreMesh.instanceColor.needsUpdate = !0), this.innerMesh.instanceMatrix.needsUpdate = !0, this.innerMesh.instanceColor && (this.innerMesh.instanceColor.needsUpdate = !0), this.coreMesh.visible = !0, this.innerMesh.visible = !0) : (this.isAttached && this.scene && typeof this.scene.remove == "function" && (this.scene.remove(this.coreMesh), this.scene.remove(this.innerMesh), this.isAttached = !1), this.coreMesh.visible = !1, this.innerMesh.visible = !1);
@@ -11308,7 +11352,7 @@ var ft = class {
 	destroy() {
 		this.isAttached && this.scene && typeof this.scene.remove == "function" && (this.scene.remove(this.coreMesh), this.scene.remove(this.innerMesh), this.isAttached = !1), this.coreMesh.geometry && this.coreMesh.geometry.dispose(), this.coreMesh.material && this.coreMesh.material.dispose(), this.innerMesh.geometry && this.innerMesh.geometry.dispose(), this.innerMesh.material && this.innerMesh.material.dispose();
 	}
-}, yt = [
+}, vt = [
 	16766720,
 	16729344,
 	49151,
@@ -11316,7 +11360,7 @@ var ft = class {
 	8388564,
 	9055202,
 	16777215
-], bt = [
+], yt = [
 	[
 		16719424,
 		16742144,
@@ -11345,13 +11389,13 @@ var ft = class {
 		440020,
 		16777215
 	]
-], xt = new e.Color(), St = new e.Color(), Ct = new e.Color(16769154), wt = new e.Color(16777215), Tt = new e.Color(7831696), Et = new e.Color(14542318);
-function Dt(e, t) {
+], bt = new e.Color(), xt = new e.Color(), St = new e.Color(16769154), Ct = new e.Color(16777215), wt = new e.Color(7831696), Tt = new e.Color(14542318);
+function Et(e, t) {
 	let n = Math.max(0, Math.min(1, t)), r = e.length - 1, i = n * r, a = Math.min(Math.floor(i), r - 1), o = i - a;
-	return xt.setHex(e[a]), St.setHex(e[a + 1]), xt.clone().lerp(St, o);
+	return bt.setHex(e[a]), xt.setHex(e[a + 1]), bt.clone().lerp(xt, o);
 }
-var Ot = new e.Vector3(), kt = new e.Vector3(), At = new e.Vector3(), jt = new e.Vector3(), Mt = new e.Vector3(), Nt = new e.Vector3(), Pt = new e.Vector3(), Ft = new e.Vector3(), It = new e.Vector3(), Lt = new e.Vector3(), Rt = new e.Vector3(), zt = new e.Color(), Bt = new e.Color(15922680), Vt = new e.Color(), Ht = new e.Color(6710886), Ut = new e.Color(10057472);
-function Wt(e, t = 1, r = Math.random) {
+var Dt = new e.Vector3(), Ot = new e.Vector3(), kt = new e.Vector3(), At = new e.Vector3(), jt = new e.Vector3(), Mt = new e.Vector3(), Nt = new e.Vector3(), Pt = new e.Vector3(), Ft = new e.Vector3(), It = new e.Vector3(), Lt = new e.Vector3(), Rt = new e.Color(), zt = new e.Color(15922680), Bt = new e.Color(), Vt = new e.Color(6710886), Ht = new e.Color(10057472);
+function Ut(e, t = 1, r = Math.random) {
 	let i = n.COMET_TRAIL_ORGANIC_FADE, a = i?.minLife ?? .04;
 	if (!i || i.enabled === !1 || t <= 0 || e <= a) return e;
 	let o = r(), s;
@@ -11368,15 +11412,15 @@ function Wt(e, t = 1, r = Math.random) {
 	let c = 1 + (s - 1) * t;
 	return Math.max(a, e * c);
 }
-function Gt(e, t = 1, r = Math.random) {
+function Wt(e, t = 1, r = Math.random) {
 	let i = n.COMET_TRAIL_ORGANIC_FADE;
 	if (!i || i.enabled === !1 || t <= 0) return e;
 	let a = (i.opacityVariance ?? .2) * Math.min(1.5, t), o = 1 + (r() * 2 - 1) * a;
 	return Math.max(.02, Math.min(1, e * o));
 }
-var Kt = class {
+var Gt = class {
 	constructor(e, t, n = null) {
-		this.scene = e, this.trailSystem = t, this.smokeSystem = n, this.fireworkSystem = null, this.activeComets = [], this.pendingDetachedLaunches = [], this.simulationTime = 0, this.launchZone = u, this.shellPresetFactory = new ie(), this.instancedCometRenderer = new vt(this.scene), this.eventSubscriptions = [], this.graphicsQualityMultiplier = 1, this.setGraphicsQuality(typeof localStorage < "u" && localStorage?.getItem && localStorage.getItem("graphics_quality") || "medium"), this.eventSubscriptions.push(p.on("graphics:quality", (e) => this.setGraphicsQuality(e)), p.on("firework:clear", () => this.clear()), p.on("comet:spawn", (e) => this.spawnComet(e)));
+		this.scene = e, this.trailSystem = t, this.smokeSystem = n, this.fireworkSystem = null, this.activeComets = [], this.pendingDetachedLaunches = [], this.simulationTime = 0, this.launchZone = u, this.shellPresetFactory = new ie(), this.instancedCometRenderer = new _t(this.scene), this.eventSubscriptions = [], this.graphicsQualityMultiplier = 1, this.setGraphicsQuality(typeof localStorage < "u" && localStorage?.getItem && localStorage.getItem("graphics_quality") || "medium"), this.eventSubscriptions.push(p.on("graphics:quality", (e) => this.setGraphicsQuality(e)), p.on("firework:clear", () => this.clear()), p.on("comet:spawn", (e) => this.spawnComet(e)));
 	}
 	setGraphicsQuality(e) {
 		this.graphicsQuality = e, this.graphicsQualityMultiplier = 1;
@@ -11476,7 +11520,7 @@ var Kt = class {
 			});
 			return L.gravityScale = .92, L.trailDensityScale = M, L.trailThick = !!(s.thickTrail || s.cometTrail === "thick"), L.trailThin = !!(s.thinTrail || s.cometTrail === "thin"), this.fireworkSystem.burstParticles.push(L), L;
 		}
-		let u = new be({
+		let u = new ye({
 			position: t.clone(),
 			velocity: r.clone(),
 			color: l,
@@ -11503,7 +11547,7 @@ var Kt = class {
 			particleCountMultiplier: x,
 			starLifeMultiplier: S
 		};
-		let C = g || h?.spiral || v?.spiral || null, w = v?.clusterCount ?? 1, E = w > 1 ? Math.max(1, Math.round(w * x * this.graphicsQualityMultiplier)) : 1, D = c === void 0 ? i : c, O = this.resolveLaunchPosition(D, s, f), A = m ? new e.Color(m) : new e.Color(yt[Math.floor(Math.random() * yt.length)]);
+		let C = g || h?.spiral || v?.spiral || null, w = v?.clusterCount ?? 1, E = w > 1 ? Math.max(1, Math.round(w * x * this.graphicsQualityMultiplier)) : 1, D = c === void 0 ? i : c, O = this.resolveLaunchPosition(D, s, f), A = m ? new e.Color(m) : new e.Color(vt[Math.floor(Math.random() * vt.length)]);
 		if (v?.shellType === "comet_cluster_cc" && this.preset?.secondColor) {
 			let e = A.getHex();
 			v.secondColor = {
@@ -11516,7 +11560,7 @@ var Kt = class {
 				9055202: 16766720
 			}[e] || 16777215;
 		}
-		let j = !!(v?.strobe || Array.isArray(v?.effects) && (v.effects.includes("strobe") || v.effects.includes("white-strobe") || v.effects.includes("glitter-strobe"))), M = j ? Math.max(1, Math.min(3, Math.round(E * .3))) : 0, N = !!v?.isCascade || v?.shellType === "comet_cluster_cascade", P = N && !m ? bt[Math.floor(Math.random() * bt.length)] : null, F = !N && E > 1 && !!(v?.shellType === "comet_cluster_detached" || v?.detachedTrail || ["detached", "detached-trail"].includes(v?.cometTrail)), I = !N && !F && E > 1 && !!(v?.shellType === "comet_cluster_notrail" || v?.noTrail || Array.isArray(v?.effects) && v.effects.includes("no-trail")), L = [];
+		let j = !!(v?.strobe || Array.isArray(v?.effects) && (v.effects.includes("strobe") || v.effects.includes("white-strobe") || v.effects.includes("glitter-strobe"))), M = j ? Math.max(1, Math.min(3, Math.round(E * .3))) : 0, N = !!v?.isCascade || v?.shellType === "comet_cluster_cascade", P = N && !m ? yt[Math.floor(Math.random() * yt.length)] : null, F = !N && E > 1 && !!(v?.shellType === "comet_cluster_detached" || v?.detachedTrail || ["detached", "detached-trail"].includes(v?.cometTrail)), I = !N && !F && E > 1 && !!(v?.shellType === "comet_cluster_notrail" || v?.noTrail || Array.isArray(v?.effects) && v.effects.includes("no-trail")), L = [];
 		if (I) {
 			let t = n.COMET_CLUSTER_NOTRAIL || {}, r = (t.coneHalfAngleDeg ?? 15) * Math.PI / 180, i = t.axialHeightMinRatio ?? .76, o = t.axialHeightMaxRatio ?? 1.06, s = Math.PI * (3 - Math.sqrt(5)), c = this.resolveBurstHeight(v, a), l = Array.from({ length: E }, (e, t) => t);
 			for (let e = l.length - 1; e > 0; e--) {
@@ -11528,7 +11572,7 @@ var Kt = class {
 				a.addScaledVector(f, Math.cos(g) * _), a.addScaledVector(m, Math.sin(g) * _), L.push(a);
 			}
 		}
-		let ee = F ? this.resolveBurstHeight(v, a) : null, R = F ? this.resolveLaunchVelocity(ee, p || 0) : null, z = [], B = null;
+		let ee = F ? this.resolveBurstHeight(v, a) : null, R = F ? this.resolveLaunchVelocity(ee, p || 0) : null, z = [], te = null;
 		if (F) {
 			let t = R.clone().normalize(), n = Math.abs(t.y) > .9 ? new e.Vector3(1, 0, 0) : new e.Vector3(0, 1, 0), r = new e.Vector3().crossVectors(t, n).normalize(), i = new e.Vector3().crossVectors(t, r).normalize(), a = (e) => {
 				for (let t = e.length - 1; t > 0; t--) {
@@ -11548,10 +11592,10 @@ var Kt = class {
 				vy: e.y,
 				index: t
 			})).sort((e, t) => e.vy - t.vy);
-			B = Array(E);
-			for (let e = 0; e < u.length; e++) B[u[e].index] = E > 1 ? e / (E - 1) : 0;
+			te = Array(E);
+			for (let e = 0; e < u.length; e++) te[u[e].index] = E > 1 ? e / (E - 1) : 0;
 		}
-		let te = Date.now() + Math.floor(Math.random() * 1e4), ne = /* @__PURE__ */ new Map();
+		let B = Date.now() + Math.floor(Math.random() * 1e4), ne = /* @__PURE__ */ new Map();
 		if (v?.secondBurst?.enabled || v?.secondBurstEnabled) {
 			let e = V(v).childShells || [], t = Array.from({ length: E }, (e, t) => t);
 			for (let e = t.length - 1; e > 0; e--) {
@@ -11584,7 +11628,7 @@ var Kt = class {
 				let o = E > 1 ? e / (E - 1) : .5, s = Math.min(1, Math.max(0, o + (Math.random() - .5) * (.8 / E))), c = .3 + s * 1;
 				n = this.resolveBurstHeight(t, a) * c, r = this.resolveLaunchVelocity(n, p || 0);
 				let l = (1.2 + s * 6.8) * Math.sqrt(Math.random()), u = Math.random() * Math.PI * 2;
-				r.x += Math.cos(u) * l, r.z += Math.sin(u) * l, v?.secondColor && m ? (xt.set(m), St.set(v.secondColor), i = xt.clone().lerp(St, s)) : i = m ? A.clone().offsetHSL((s - .5) * .16, .05, (s - .4) * .4) : Dt(P, s), i.offsetHSL((Math.random() - .5) * .02, (Math.random() - .5) * .03, (Math.random() - .5) * .05);
+				r.x += Math.cos(u) * l, r.z += Math.sin(u) * l, v?.secondColor && m ? (bt.set(m), xt.set(v.secondColor), i = bt.clone().lerp(xt, s)) : i = m ? A.clone().offsetHSL((s - .5) * .16, .05, (s - .4) * .4) : Et(P, s), i.offsetHSL((Math.random() - .5) * .02, (Math.random() - .5) * .03, (Math.random() - .5) * .05);
 			} else {
 				if (F ? r = z[e] : I ? r = L[e] : (n = this.resolveBurstHeight(t, a) * (.97 + Math.random() * .06), r = this.resolveLaunchVelocity(n, p || 0)), E > 1 && !F && !I) {
 					let e = 5 * Math.sqrt(b);
@@ -11600,12 +11644,12 @@ var Kt = class {
 				...F ? { detachedHeadScale: s } : {},
 				_secondBurstAssignment: ne.get(e) || null,
 				...I ? {
-					_clusterShellId: te,
+					_clusterShellId: B,
 					_clusterEffectState: U,
 					_clusterParticleIndex: e,
 					_cascadePhaseDelay: H?.hasCascadeWave && E > 1 ? e / (E - 1) * re : 0
 				} : {}
-			}, l = Math.ceil(E * .25), u = F && e >= l ? .12 * (e - l + Math.random()) / (E - l) : 0, d = Number.isFinite(v?.detachedLifetime) && v.detachedLifetime > 0 ? v.detachedLifetime : 2.5, f = Number.isFinite(v?.detachedSweepDuration) && v.detachedSweepDuration > 0 ? v.detachedSweepDuration : .12, h = d - .04, g = F && B ? B[e] * f : 0, _ = {
+			}, l = Math.ceil(E * .25), u = F && e >= l ? .12 * (e - l + Math.random()) / (E - l) : 0, d = Number.isFinite(v?.detachedLifetime) && v.detachedLifetime > 0 ? v.detachedLifetime : 2.5, f = Number.isFinite(v?.detachedSweepDuration) && v.detachedSweepDuration > 0 ? v.detachedSweepDuration : .12, h = d - .04, g = F && te ? te[e] * f : 0, _ = {
 				position: O.clone(),
 				velocity: r,
 				color: i,
@@ -11686,7 +11730,7 @@ var Kt = class {
 		for (let e = 0; e < 4; e++) {
 			let r = c[e].clone().multiplyScalar(15 + Math.random() * 3.5);
 			r.y += 1.5;
-			let i = new be({
+			let i = new ye({
 				position: t.clone(),
 				velocity: r,
 				color: n.clone().offsetHSL(0, .05, .15),
@@ -11755,8 +11799,8 @@ var Kt = class {
 		}
 	}
 	spawnOrganicCometTrail(e, t, r, i, a, o, s, c = !1, l = null) {
-		let u = e?.preset?.trailLifeSpread, d = u !== void 0 && Number.isFinite(Number(u)) ? Math.max(0, Math.min(2, Number(u))) : 1, f = Wt(o, d), p = Gt(s, d), m = n.COMET_TRAIL_ORGANIC_FADE, h = m && m.enabled !== !1 && d > 0 ? (m.microDriftSpeed ?? .55) * Math.min(1.5, d) : 0, g = null;
-		h > .01 && (Rt.set((Math.random() - .5) * 2 * h, (Math.random() - .5) * h, (Math.random() - .5) * 2 * h), g = Rt), this.trailSystem.spawnTrailParticle(t, r, i, a, f, p, c, g, 1, 1, !1, l);
+		let u = e?.preset?.trailLifeSpread, d = u !== void 0 && Number.isFinite(Number(u)) ? Math.max(0, Math.min(2, Number(u))) : 1, f = Ut(o, d), p = Wt(s, d), m = n.COMET_TRAIL_ORGANIC_FADE, h = m && m.enabled !== !1 && d > 0 ? (m.microDriftSpeed ?? .55) * Math.min(1.5, d) : 0, g = null;
+		h > .01 && (Lt.set((Math.random() - .5) * 2 * h, (Math.random() - .5) * h, (Math.random() - .5) * 2 * h), g = Lt), this.trailSystem.spawnTrailParticle(t, r, i, a, f, p, c, g, 1, 1, !1, l);
 	}
 	resolveCometTrailMode(e) {
 		let t = e?.preset, n = t?.cometTrail;
@@ -11787,13 +11831,13 @@ var Kt = class {
 				continue;
 			}
 			this.smokeSystem && !i.smokeSystem && i.setSmokeSystem(this.smokeSystem);
-			let s = i.update(o), c = i.initialVy ? i.initialVy * i.initialVy / 60 : 0, l = i.mesh.position.y - (i.launchY ?? 0), u = c > 0 ? l / c : 0, d = i.hasStrobe && i.isStrobeStar && i.state === be.STATE.LAUNCHING && u >= (i.strobe?.activationThreshold ?? .5), f = i.hasStrobe && !i.isStrobeStar && i.state === be.STATE.LAUNCHING && i.age >= (i.dimStartTime ?? 999), m = this.resolveCometTrailMode(i), h = !!i.isGhostDarkPhase, g = !!i.isGhostInvisible, _ = m === "smoke", v = !1;
+			let s = i.update(o), c = i.initialVy ? i.initialVy * i.initialVy / 60 : 0, l = i.mesh.position.y - (i.launchY ?? 0), u = c > 0 ? l / c : 0, d = i.hasStrobe && i.isStrobeStar && i.state === ye.STATE.LAUNCHING && u >= (i.strobe?.activationThreshold ?? .5), f = i.hasStrobe && !i.isStrobeStar && i.state === ye.STATE.LAUNCHING && i.age >= (i.dimStartTime ?? 999), m = this.resolveCometTrailMode(i), h = !!i.isGhostDarkPhase, g = !!i.isGhostInvisible, _ = m === "smoke", v = !1;
 			if (i.noTrailTiming) {
 				let e = i.noTrailTiming.start ?? 0, t = i.noTrailTiming.end ?? i.totalLifetime ?? 9999;
 				v = i.age >= e && i.age <= t;
 			}
 			let y = (i.noTrailTiming ? v : !!i.hasNoTrail) || m === "none" || _;
-			if ((m === "ascent-bursts" || i.preset?.ascentBursts) && i.state === be.STATE.LAUNCHING && !i.preset?.isClusterMember && this.fireworkSystem && typeof this.fireworkSystem.triggerAscentSubBurst == "function") {
+			if ((m === "ascent-bursts" || i.preset?.ascentBursts) && i.state === ye.STATE.LAUNCHING && !i.preset?.isClusterMember && this.fireworkSystem && typeof this.fireworkSystem.triggerAscentSubBurst == "function") {
 				if (!i._ascentBurstMilestones) {
 					let e = Math.max(2, Math.min(6, i.preset?.ascentBurstCount || 4));
 					i._ascentBurstMilestones = [];
@@ -11806,14 +11850,14 @@ var Kt = class {
 					Math.min(1, Math.max(0, i.age / e)) >= i._ascentBurstMilestones[i._nextAscentBurstIndex] && (this.fireworkSystem.triggerAscentSubBurst(i, i._nextAscentBurstIndex), i._nextAscentBurstIndex += 1);
 				}
 			}
-			i.hasCrossette && !i.hasSplitCrossette && (i.state === be.STATE.DECAYING || i.velocity.y <= 0) && (i.hasSplitCrossette = !0, this.spawnCrossetteCross(i.mesh.position, i.color, i.velocity));
+			i.hasCrossette && !i.hasSplitCrossette && (i.state === ye.STATE.DECAYING || i.velocity.y <= 0) && (i.hasSplitCrossette = !0, this.spawnCrossetteCross(i.mesh.position, i.color, i.velocity));
 			let b = n.COMET_TADPOLE?.arrowFlurryStartProgress ?? .28;
-			if (i.isTadpole && i.state === be.STATE.LAUNCHING && i.tadpoleProgress !== void 0 && i.tadpoleProgress >= b) {
+			if (i.isTadpole && i.state === ye.STATE.LAUNCHING && i.tadpoleProgress !== void 0 && i.tadpoleProgress >= b) {
 				i.tadpoleArrowTimer = (i.tadpoleArrowTimer || 0) + o;
 				let e = n.COMET_TADPOLE?.arrowInterval ?? .065;
 				i.tadpoleArrowTimer >= e && (i.tadpoleArrowTimer = 0, this.spawnTadpoleArrowSparks(i.mesh.position, i.color, i.velocity, !!i.hasStrobe, !!i.hasCrackle, i));
 			}
-			let x = i.state === be.STATE.DECAYING || i.tadpoleProgress !== void 0 && i.tadpoleProgress >= .88 || i.initialVy > 15 && i.velocity.y <= 6;
+			let x = i.state === ye.STATE.DECAYING || i.tadpoleProgress !== void 0 && i.tadpoleProgress >= .88 || i.initialVy > 15 && i.velocity.y <= 6;
 			if (i.isTadpole && !i.hasFlurried && x && (i.hasFlurried = !0, this.spawnTadpoleFlurry(i.mesh.position, i.color, i.velocity, !!i.hasStrobe, !!i.hasCrackle, i)), i.isSecondBurst && !i.secondBurstDone && i.secondBurstConfig && i.age >= (i.secondBurstTime ?? i.totalLifetime * .55) && this.fireworkSystem && typeof this.fireworkSystem.spawnSecondBurst == "function" && (i.secondBurstDone = !0, this.fireworkSystem.spawnSecondBurst({
 				position: i.mesh.position.clone(),
 				velocity: i.velocity.clone(),
@@ -11823,21 +11867,21 @@ var Kt = class {
 				shellId: i.preset?._clusterShellId ?? Math.floor(Math.random() * 1e8),
 				secondBurstConfig: i.secondBurstConfig,
 				preset: i.preset
-			}, this.fireworkSystem.burstParticles)), i.hasCrackle && !i.hasCrackled && (i.state === be.STATE.DECAYING || i.velocity.y <= 0) && (i.hasCrackled = !0, this.trailSystem && typeof this.trailSystem.spawnMicroCrackle == "function")) for (let e = 0; e < 6; e++) Nt.set((Math.random() - .5) * 4.5, (Math.random() - .5) * 4.5, (Math.random() - .5) * 4.5), It.copy(i.mesh.position).add(Nt), this.trailSystem.spawnMicroCrackle(It, i.color);
+			}, this.fireworkSystem.burstParticles)), i.hasCrackle && !i.hasCrackled && (i.state === ye.STATE.DECAYING || i.velocity.y <= 0) && (i.hasCrackled = !0, this.trailSystem && typeof this.trailSystem.spawnMicroCrackle == "function")) for (let e = 0; e < 6; e++) Mt.set((Math.random() - .5) * 4.5, (Math.random() - .5) * 4.5, (Math.random() - .5) * 4.5), Ft.copy(i.mesh.position).add(Mt), this.trailSystem.spawnMicroCrackle(Ft, i.color);
 			let S = !!(i.preset?.clusterCount && i.preset.clusterCount > 1 || i.preset?.shellType?.startsWith("comet_cluster") || i.preset?.type === "comet_cluster");
-			if (i.state === be.STATE.LAUNCHING) {
+			if (i.state === ye.STATE.LAUNCHING) {
 				if (_ && !h && !g) {
 					let e = i.prevPosition || i.mesh.position, t = i.mesh.position;
-					kt.subVectors(t, e);
-					let r = kt.length();
-					r > .001 ? At.copy(kt).normalize() : i.velocity && i.velocity.lengthSq() > .01 ? At.copy(i.velocity).normalize() : At.set(0, 1, 0);
+					Ot.subVectors(t, e);
+					let r = Ot.length();
+					r > .001 ? kt.copy(Ot).normalize() : i.velocity && i.velocity.lengthSq() > .01 ? kt.copy(i.velocity).normalize() : kt.set(0, 1, 0);
 					let a = n.SMOKE, o = a?.flightSmokeStepDist || 1.2, s = Math.max(1, Math.min(S ? 3 : 8, Math.ceil(r / o)));
-					zt.copy(Bt), i.preset?.customSmokeColor && i.preset?.smokeColor && zt.set(i.preset.smokeColor);
+					Rt.copy(zt), i.preset?.customSmokeColor && i.preset?.smokeColor && Rt.set(i.preset.smokeColor);
 					for (let n = 1; n <= s; n++) {
 						let r = n / s;
-						jt.lerpVectors(e, t, r);
+						At.lerpVectors(e, t, r);
 						let i = (.2 + .35 * (1 - r)) * ((a?.flightSmokeScale || 4.8) * .12);
-						jt.x += (Math.random() - .5) * i, jt.y += (Math.random() - .5) * i, jt.z += (Math.random() - .5) * i, Nt.set((Math.random() - .5) * .8, .3 + Math.random() * .8, (Math.random() - .5) * .8), Mt.copy(At).multiplyScalar((-1.6 - Math.random() * 1.2) * (.8 + .4 * (1 - r))).add(Nt);
+						At.x += (Math.random() - .5) * i, At.y += (Math.random() - .5) * i, At.z += (Math.random() - .5) * i, Mt.set((Math.random() - .5) * .8, .3 + Math.random() * .8, (Math.random() - .5) * .8), jt.copy(kt).multiplyScalar((-1.6 - Math.random() * 1.2) * (.8 + .4 * (1 - r))).add(Mt);
 						let o = {
 							life: (a?.flightSmokeLifeMin || 3.5) + Math.random() * ((a?.flightSmokeLifeMax || 6.5) - (a?.flightSmokeLifeMin || 3.5)),
 							scale: (a?.flightSmokeScale || 4.8) * (.72 + .38 * (1 - r)) + Math.random() * 1.2,
@@ -11845,17 +11889,17 @@ var Kt = class {
 							drag: a?.flightSmokeDrag || 1.8,
 							buoyancy: a?.flightSmokeBuoyancy || .38,
 							opacity: (a?.flightSmokeOpacity || .28) * (1.15 - .25 * (1 - r)),
-							color: zt
+							color: Rt
 						};
-						this.smokeSystem ? this.smokeSystem.addSmokePoint(jt, Mt, o) : p.emit("smoke:spawn", {
-							position: jt.clone(),
-							velocity: Mt.clone(),
+						this.smokeSystem ? this.smokeSystem.addSmokePoint(At, jt, o) : p.emit("smoke:spawn", {
+							position: At.clone(),
+							velocity: jt.clone(),
 							options: o
 						});
 					}
 				} else if (!y && !h && !g) {
 					let e = !i.coreMesh || i.coreMesh.visible || i.preset?.sparkleAtEnd, t = i.coreMesh?.material?.opacity ?? 1, r = i.starLifeMultiplier ?? 1, a = i.shellSize ?? 1, o = Math.max(.05, i.particleCountMultiplier ?? 1), s = i.velocity.y > 0 ? i.velocity.y / 30 * .85 : .12, c = Math.min(1.25, Math.max(.28, s)) * r;
-					if (d) i.shouldSpawnTrail(.49) && this.spawnOrganicCometTrail(i, i.mesh.position, i.color, .8, !0, c * .6, .85, !0, Math.random() * 1e3), Math.random() < .25 && !i.preset?.sparkleAtEnd && this.trailSystem.spawnEffectSpark(i.mesh.position, i.isGlitterStrobe ? Ct : i.color, !0, null, Math.random() * 1e3, c * .5, !1);
+					if (d) i.shouldSpawnTrail(.49) && this.spawnOrganicCometTrail(i, i.mesh.position, i.color, .8, !0, c * .6, .85, !0, Math.random() * 1e3), Math.random() < .25 && !i.preset?.sparkleAtEnd && this.trailSystem.spawnEffectSpark(i.mesh.position, i.isGlitterStrobe ? St : i.color, !0, null, Math.random() * 1e3, c * .5, !1);
 					else if (f) t > .08 && i.shouldSpawnTrail(1.2) && Math.random() < .35 * t && this.trailSystem.spawnTrailParticle(i.mesh.position, i.color, .5, !0, c * .4, .15 * t, !1);
 					else if (e) {
 						let e = !!(i.isLaunchTrailComet || i.preset?.launchTrailComet || i.preset?.shellType === "comet_launch_trail"), s = m === "detached", l = m === "thick", u = m === "thin", d = m === "normal";
@@ -11863,17 +11907,17 @@ var Kt = class {
 							let e = n.WIGGLE_TRAIL || {}, r = i.prevPosition || i.mesh.position, o = i.mesh.position, s = r.distanceTo(o), l = e.maxStepSpacing ?? .65, u = Math.max(1, Math.min(10, Math.ceil(s / Math.max(.2, l)))), d = (e.trailLifeScale ?? .32) * a, f = Math.min(c, e.trailCustomLife ?? .26), p = Math.min(1, (e.trailOpacity ?? .65) * Math.max(.2, t));
 							for (let e = 1; e <= u; e += 1) {
 								let t = e / u;
-								Pt.lerpVectors(r, o, t), this.spawnOrganicCometTrail(i, Pt, i.color, d, !1, f, p, !1);
+								Nt.lerpVectors(r, o, t), this.spawnOrganicCometTrail(i, Nt, i.color, d, !1, f, p, !1);
 							}
 						} else if (e && !s) {
 							let e = n.ASCENT || {}, r = n.COMET_LAUNCH_TRAIL || {}, s = Math.max(.1, i.timeToApex || i.initialVy / 30 || 1.5), d = Math.min(1, Math.max(0, i.age / s)), f = Math.sin(Math.PI * d), p = Math.max(.15, Math.min(1, t)), m = l ? 1.4 : u ? .62 : 1, h = l ? 1.45 : u ? .45 : 1, g = l ? 1.4 : u ? .55 : 1, _ = l ? 1 : u ? .55 : 1, v = (e.trailLifeMultiplier ?? .55) * (.6 + .4 * p) * a * m, y = Math.min(1, (e.trailOpacity ?? 1) * p * _), b = (e.trailDispersion ?? .22) * (.5 + (e.midDispersionBoost ?? 2.2) * f ** .9) * h, x = i.prevPosition || i.mesh.position, S = i.mesh.position, C = x.distanceTo(S), w = r.maxStepSpacing ?? .55, T = Math.ceil(C / Math.max(.15, w)), E = e.subSteps ?? 2, D = e.midSubStepsBonus ?? 2, O = E + Math.round(D * f ** .85), k = Math.max(1, Math.min(16, Math.round(Math.max(T, O) * Math.min(2, Math.max(.5, o)) * g))), A = (e.midExtraParticleChance ?? .75) * f ** .85 * g, j = Math.max(.35, c * .75 * m);
 							for (let e = 1; e <= k; e += 1) {
 								let t = e / k;
-								if (Pt.lerpVectors(x, S, t), b > .02 && (Pt.x += (Math.random() - .5) * b, Pt.z += (Math.random() - .5) * b), this.spawnOrganicCometTrail(i, Pt, i.color, v, !1, j, y, !1), A > .2 && Math.random() < A) {
+								if (Nt.lerpVectors(x, S, t), b > .02 && (Nt.x += (Math.random() - .5) * b, Nt.z += (Math.random() - .5) * b), this.spawnOrganicCometTrail(i, Nt, i.color, v, !1, j, y, !1), A > .2 && Math.random() < A) {
 									let e = Math.random() * Math.PI * 2, t = (.25 + .75 * Math.random()) * b;
-									jt.copy(Pt), jt.x += Math.cos(e) * t, jt.z += Math.sin(e) * t, this.spawnOrganicCometTrail(i, jt, i.color, v * .9, !1, j, y * .95, !1);
+									At.copy(Nt), At.x += Math.cos(e) * t, At.z += Math.sin(e) * t, this.spawnOrganicCometTrail(i, At, i.color, v * .9, !1, j, y * .95, !1);
 								}
-								p >= .85 && Math.random() < (r.sparkChance ?? .22) * (.65 + .35 * f) && (Vt.copy(i.color).offsetHSL(0, 0, .2), this.trailSystem.spawnEffectSpark(Pt, Vt, !1, null, 0, .6 + Math.random() * .5));
+								p >= .85 && Math.random() < (r.sparkChance ?? .22) * (.65 + .35 * f) && (Bt.copy(i.color).offsetHSL(0, 0, .2), this.trailSystem.spawnEffectSpark(Nt, Bt, !1, null, 0, .6 + Math.random() * .5));
 							}
 						} else {
 							let e = s, t = !!i.preset?.isCascade || i.preset?.shellType === "comet_cluster_cascade", n = l || u || d || s, f = this.activeComets.length > 50 ? Math.min(2.5, 1 + (this.activeComets.length - 50) * .01) : 1, m = .64;
@@ -11883,11 +11927,11 @@ var Kt = class {
 								let o = i.mesh.position;
 								if (e) {
 									let e = i.velocity, t = e ? e.length() : 0;
-									t > .1 ? Ft.copy(e).normalize() : Ft.set(0, 1, 0);
+									t > .1 ? Pt.copy(e).normalize() : Pt.set(0, 1, 0);
 									let n = Math.max(16, Math.min(28, t * .22));
-									Pt.copy(i.mesh.position).addScaledVector(Ft, -n), o = Pt;
+									Nt.copy(i.mesh.position).addScaledVector(Pt, -n), o = Nt;
 								}
-								if (e) Vt.copy(i.color).offsetHSL(0, -.15, -.12), this.spawnOrganicCometTrail(i, o, Vt, .5 * a, !1, c * .5, .38, !1);
+								if (e) Bt.copy(i.color).offsetHSL(0, -.15, -.12), this.spawnOrganicCometTrail(i, o, Bt, .5 * a, !1, c * .5, .38, !1);
 								else if (l) this.spawnOrganicCometTrail(i, i.mesh.position, i.color, 1.55 * a, !1, c * 1.1, .92, !1);
 								else if (u) this.spawnOrganicCometTrail(i, i.mesh.position, i.color, .65 * a, !1, c * .65, .22, !1);
 								else if (i.isTadpole && !n) {
@@ -11899,35 +11943,35 @@ var Kt = class {
 							Math.random() < g && !i.preset?.sparkleAtEnd && !e && this.trailSystem.spawnEffectSpark(i.mesh.position, i.color, !1);
 							let _ = (S ? .1 : .25) / f;
 							if (i.preset?.launchSmoke && Math.random() < _ && !e) {
-								Ot.copy(i.velocity).multiplyScalar(-.12), zt.copy(Bt), i.preset?.customSmokeColor && i.preset?.smokeColor && zt.set(i.preset.smokeColor);
+								Dt.copy(i.velocity).multiplyScalar(-.12), Rt.copy(zt), i.preset?.customSmokeColor && i.preset?.smokeColor && Rt.set(i.preset.smokeColor);
 								let e = {
 									life: 1.5 + Math.random() * .7,
 									scale: 4.8 + Math.random() * 2.2,
 									growth: 3.2,
 									opacity: .22,
-									color: zt
+									color: Rt
 								};
-								this.smokeSystem ? this.smokeSystem.addSmokePoint(i.mesh.position, Ot, e) : p.emit("smoke:spawn", {
+								this.smokeSystem ? this.smokeSystem.addSmokePoint(i.mesh.position, Dt, e) : p.emit("smoke:spawn", {
 									position: i.mesh.position.clone(),
-									velocity: Ot.clone(),
+									velocity: Dt.clone(),
 									options: e
 								});
 							}
 						}
 					}
 				}
-				i.hasCrackle && Math.random() < .1 && this.trailSystem.spawnMicroCrackle(i.mesh.position, i.color), this.smokeSystem && i.preset?.launchSmoke && !y && Math.random() < (S ? .08 : .2) && (Lt.set((Math.random() - .5) * .5, Math.random() * .5 + .2, (Math.random() - .5) * .5), this.smokeSystem.spawnPuff(i.mesh.position, Lt, {
+				i.hasCrackle && Math.random() < .1 && this.trailSystem.spawnMicroCrackle(i.mesh.position, i.color), this.smokeSystem && i.preset?.launchSmoke && !y && Math.random() < (S ? .08 : .2) && (It.set((Math.random() - .5) * .5, Math.random() * .5 + .2, (Math.random() - .5) * .5), this.smokeSystem.spawnPuff(i.mesh.position, It, {
 					life: 1 + Math.random() * .5,
 					scale: 2.5 + Math.random() * 2,
 					growth: 2.5,
 					opacity: .12 + Math.random() * .08,
-					color: Tt
+					color: wt
 				}));
 			}
-			if (i.state === be.STATE.DECAYING || i.isFading || i.isGhostFlaring) {
+			if (i.state === ye.STATE.DECAYING || i.isFading || i.isGhostFlaring) {
 				if (i.isGhostFlaring && !i.hasEmittedGhostFlare) {
 					i.hasEmittedGhostFlare = !0;
-					for (let e = 0; e < 4; e++) this.trailSystem.spawnEffectSpark(i.mesh.position, wt, !0, null, Math.random() * 1e3, .35 + Math.random() * .2, !1);
+					for (let e = 0; e < 4; e++) this.trailSystem.spawnEffectSpark(i.mesh.position, Ct, !0, null, Math.random() * 1e3, .35 + Math.random() * .2, !1);
 					i.hasCrackle && this.trailSystem.spawnMicroCrackle(i.mesh.position, i.color);
 				}
 				if (!i.hasNoBurst) {
@@ -11936,7 +11980,7 @@ var Kt = class {
 						if (e > .4) {
 							let t = .25 + (e - .4) ** 2 * .75;
 							if (Math.random() < t) {
-								let e = Math.random() < .55 ? Ht : Ut;
+								let e = Math.random() < .55 ? Vt : Ht;
 								this.trailSystem.spawnEffectSpark(i.mesh.position, e, !!i.hasStrobe);
 							}
 						}
@@ -11944,17 +11988,17 @@ var Kt = class {
 					i.hasCrackle && Math.random() < .1 && this.trailSystem.spawnMicroCrackle(i.mesh.position, i.color);
 				}
 			}
-			i.mesh.position.y <= 0 && i.age > .1 && (this.smokeSystem && (Mt.set((Math.random() - .5) * .8, 1 + Math.random() * .8, (Math.random() - .5) * .8), jt.set(i.mesh.position.x, .05, i.mesh.position.z), this.smokeSystem.spawnPuff(jt, Mt, {
+			i.mesh.position.y <= 0 && i.age > .1 && (this.smokeSystem && (jt.set((Math.random() - .5) * .8, 1 + Math.random() * .8, (Math.random() - .5) * .8), At.set(i.mesh.position.x, .05, i.mesh.position.z), this.smokeSystem.spawnPuff(At, jt, {
 				life: .9 + Math.random() * .5,
 				scale: 2.8 + Math.random() * 1.5,
 				growth: 2.5,
 				opacity: .16,
-				color: Et
+				color: Tt
 			})), s = !0), s ? (i.mesh?.parent ? i.mesh.parent.remove(i.mesh) : i.mesh && this.scene && typeof this.scene.remove == "function" && this.scene.remove(i.mesh), i.dispose()) : (t !== r && (this.activeComets[r] = i), r++);
 		}
 		this.activeComets.length = r, this.instancedCometRenderer && this.instancedCometRenderer.update(this.activeComets);
 	}
-}, qt = d.smoke?.qualityCapacities ?? n.SMOKE?.qualityCapacities ?? {
+}, Kt = d.smoke?.qualityCapacities ?? n.SMOKE?.qualityCapacities ?? {
 	off: {
 		launch: 0,
 		aerial: 0
@@ -11975,13 +12019,15 @@ var Kt = class {
 		launch: 1e4,
 		aerial: 15e3
 	}
-}, Jt = (qt.unlimited?.launch ?? 1e4) + (qt.unlimited?.aerial ?? 15e3), Yt = d.smoke?.maxLights ?? n.SMOKE?.maxLights ?? 4, Xt = .25, Zt = 256, Qt = 255, $t = new e.Color(15922681), en = new e.Vector3(), tn = new e.Vector3(), nn = new e.Vector3(), Z = new e.Vector3(), rn = new e.Vector3(), Q = new e.Vector3(), an = new e.Vector3(), on = new e.Vector3(), sn = class {
+}, qt = (Kt.unlimited?.launch ?? 1e4) + (Kt.unlimited?.aerial ?? 15e3), Jt = d.smoke?.maxLights ?? n.SMOKE?.maxLights ?? 4, Yt = .25, Xt = 256, Zt = 255, Qt = new e.Color(15922681), $t = new e.Vector3(), en = new e.Vector3(), tn = new e.Vector3(), nn = new e.Vector3(), rn = new e.Vector3(), Q = new e.Vector3(), an = new e.Vector3(), on = new e.Vector3(), sn = class {
 	constructor(t, r = {}) {
 		this.atmosphereManager = h, this.scene = t.instance, this.quality = d.smoke?.quality ?? "medium", this.density = d.smoke?.density ?? 1, this.windSpeed = d.smoke?.windSpeed ?? 1, this.windDirection = d.smoke?.windDirection ?? 25, this.unlimited = !!d.smoke?.unlimited, this.lifespanMultiplier = d.smoke?.lifespanMultiplier ?? 1, this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.updateCapacities();
 		let i = typeof process < "u" && (process.env?.VITEST || process.env.NODE_ENV === "test") || typeof window > "u";
 		this.useGpuSimulation = r.useGpuSimulation === void 0 ? !i && !!(d.smoke?.gpuSimulation ?? !0) : !!r.useGpuSimulation;
 		let a = d.smoke?.maxGpuParticles ?? n.SMOKE?.maxGpuParticles ?? 35e3;
-		this.maxGpuSmokeParticles = a, this.allocatedCapacity = Math.max(Jt, a), this.gpuCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.currentTime = 0, this.expiryBuckets = new Int32Array(Zt), this.launchExpiryBuckets = new Int32Array(Zt), this.aerialExpiryBuckets = new Int32Array(Zt), this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = 0, this.slotExpiryBucket = new Int32Array(this.allocatedCapacity), this.slotExpiryBucket.fill(-1), this.slotCategory = new Uint8Array(this.allocatedCapacity), this.slotMergeCount = new Uint8Array(this.allocatedCapacity), this.slotBaseLife = new Float32Array(this.allocatedCapacity), this.spatialHash = /* @__PURE__ */ new Map(), this.spatialCoalescenceEnabled = r.spatialCoalescence === void 0 ? !!(n.SMOKE?.spatialCoalescence?.enabled ?? !0) : !!r.spatialCoalescence, this.smokeTexture = this.createSmokeTexture(), this.puffs = [], this.eventSubscriptions = [], this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.updateWindVectors(), this.positionsArray = new Float32Array(this.allocatedCapacity * 3), this.velocitiesArray = new Float32Array(this.allocatedCapacity * 3), this.colorsArray = new Float32Array(this.allocatedCapacity * 3), this.sizesArray = new Float32Array(this.allocatedCapacity), this.opacitiesArray = new Float32Array(this.allocatedCapacity), this.seedsArray = new Float32Array(this.allocatedCapacity), this.lifeDataArray = new Float32Array(this.allocatedCapacity * 4), this.smokeParamsArray = new Float32Array(this.allocatedCapacity * 4), this.isLaunchArray = new Float32Array(this.allocatedCapacity), this.priorityArray = new Uint8Array(this.allocatedCapacity), this.lifeDataArray.fill(-999999), this.smokeGeometry = new e.BufferGeometry(), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 3), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("color", this.colorsAttr), this.sizesAttr = new e.BufferAttribute(this.sizesArray, 1), this.sizesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSize", this.sizesAttr), this.opacitiesAttr = new e.BufferAttribute(this.opacitiesArray, 1), this.opacitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aOpacity", this.opacitiesAttr), this.seedsAttr = new e.BufferAttribute(this.seedsArray, 1), this.seedsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSeed", this.seedsAttr), this.lifeDataAttr = new e.BufferAttribute(this.lifeDataArray, 4), this.lifeDataAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aLifeData", this.lifeDataAttr), this.smokeParamsAttr = new e.BufferAttribute(this.smokeParamsArray, 4), this.smokeParamsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSmokeParams", this.smokeParamsAttr), this.isLaunchAttr = new e.BufferAttribute(this.isLaunchArray, 1), this.isLaunchAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aIsLaunch", this.isLaunchAttr), this.smokeUniforms = {
+		this.maxGpuSmokeParticles = a, this.allocatedCapacity = Math.max(qt, a), this.gpuCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.currentTime = 0, this.expiryBuckets = new Int32Array(Xt), this.launchExpiryBuckets = new Int32Array(Xt), this.aerialExpiryBuckets = new Int32Array(Xt), this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = 0, this.slotExpiryBucket = new Int32Array(this.allocatedCapacity), this.slotExpiryBucket.fill(-1), this.slotCategory = new Uint8Array(this.allocatedCapacity), this.slotOriginType = new Uint8Array(this.allocatedCapacity), this.slotMergeCount = new Uint8Array(this.allocatedCapacity), this.slotDissolving = new Uint8Array(this.allocatedCapacity), this.slotContributed = this.slotDissolving, this.slotBaseLife = new Float32Array(this.allocatedCapacity), this.spatialHash = /* @__PURE__ */ new Map(), this.midAirHash = /* @__PURE__ */ new Map(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0;
+		let o = n.SMOKE?.macroCanopy;
+		this.macroCanopyEnabled = r.macroCanopy === void 0 ? !!(o?.enabled ?? !0) : !!r.macroCanopy, this.maxGeneralMacroClouds = o?.maxClouds ?? 20, this.maxBurstTrailMacroClouds = o?.maxBurstTrailClouds ?? 15, this.maxMacroClouds = this.maxGeneralMacroClouds + this.maxBurstTrailMacroClouds, this.macroClouds = [], this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.spatialCoalescenceEnabled = r.spatialCoalescence === void 0 ? !!(n.SMOKE?.spatialCoalescence?.enabled ?? !0) : !!r.spatialCoalescence, this.smokeTexture = this.createSmokeTexture(), this.puffs = [], this.eventSubscriptions = [], this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.updateWindVectors(), this.positionsArray = new Float32Array(this.allocatedCapacity * 3), this.velocitiesArray = new Float32Array(this.allocatedCapacity * 3), this.colorsArray = new Float32Array(this.allocatedCapacity * 3), this.sizesArray = new Float32Array(this.allocatedCapacity), this.opacitiesArray = new Float32Array(this.allocatedCapacity), this.seedsArray = new Float32Array(this.allocatedCapacity), this.lifeDataArray = new Float32Array(this.allocatedCapacity * 4), this.smokeParamsArray = new Float32Array(this.allocatedCapacity * 4), this.isLaunchArray = new Float32Array(this.allocatedCapacity), this.priorityArray = new Uint8Array(this.allocatedCapacity), this.lifeDataArray.fill(-999999), this.smokeGeometry = new e.BufferGeometry(), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 3), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("color", this.colorsAttr), this.sizesAttr = new e.BufferAttribute(this.sizesArray, 1), this.sizesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSize", this.sizesAttr), this.opacitiesAttr = new e.BufferAttribute(this.opacitiesArray, 1), this.opacitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aOpacity", this.opacitiesAttr), this.seedsAttr = new e.BufferAttribute(this.seedsArray, 1), this.seedsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSeed", this.seedsAttr), this.lifeDataAttr = new e.BufferAttribute(this.lifeDataArray, 4), this.lifeDataAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aLifeData", this.lifeDataAttr), this.smokeParamsAttr = new e.BufferAttribute(this.smokeParamsArray, 4), this.smokeParamsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSmokeParams", this.smokeParamsAttr), this.isLaunchAttr = new e.BufferAttribute(this.isLaunchArray, 1), this.isLaunchAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aIsLaunch", this.isLaunchAttr), this.smokeUniforms = {
 			uTime: { value: 0 },
 			uGpuSim: { value: +!!this.useGpuSimulation },
 			uWind: { value: this.currentWind },
@@ -11999,7 +12045,7 @@ var Kt = class {
 				new e.Color(0),
 				new e.Color(0)
 			] },
-			uLightIntensities: { value: new Float32Array(Yt) },
+			uLightIntensities: { value: new Float32Array(Jt) },
 			uLightRadii: { value: new Float32Array([
 				650,
 				650,
@@ -12019,17 +12065,131 @@ var Kt = class {
 			vertexColors: !0
 		}), this.smokeMaterial.onBeforeCompile = (e) => {
 			e.uniforms.uTime = this.smokeUniforms.uTime, e.uniforms.uGpuSim = this.smokeUniforms.uGpuSim, e.uniforms.uWind = this.smokeUniforms.uWind, e.uniforms.uActiveLightCount = this.smokeUniforms.uActiveLightCount, e.uniforms.uVolumetricScattering = this.smokeUniforms.uVolumetricScattering, e.uniforms.uLightPositions = this.smokeUniforms.uLightPositions, e.uniforms.uLightColors = this.smokeUniforms.uLightColors, e.uniforms.uLightIntensities = this.smokeUniforms.uLightIntensities, e.uniforms.uLightRadii = this.smokeUniforms.uLightRadii, e.uniforms.uFlashPos = this.smokeUniforms.uFlashPos, e.uniforms.uFlashColor = this.smokeUniforms.uFlashColor, e.uniforms.uFlashIntensity = this.smokeUniforms.uFlashIntensity, e.uniforms.uFlashRadius = this.smokeUniforms.uFlashRadius, e.vertexShader = "\n        uniform float uTime;\n        uniform float uGpuSim;\n        uniform vec3 uWind;\n        attribute vec3 aVelocity;\n        attribute vec4 aLifeData;\n        attribute vec4 aSmokeParams;\n        attribute float aIsLaunch;\n        attribute float aSize;\n        attribute float aOpacity;\n        attribute float aSeed;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying float vGpuIsDead;\n        varying float vLifeProgress;\n      " + e.vertexShader.replace("#include <begin_vertex>", "\n        #include <begin_vertex>\n        vGpuIsDead = 0.0;\n        vLifeProgress = 0.0;\n        if (uGpuSim > 0.5) {\n          float birthTime = aLifeData.x;\n          float life = aLifeData.y;\n          float age = uTime - birthTime;\n\n          if (age < 0.0 || age >= life) {\n            transformed = vec3(0.0, -99999.0, 0.0);\n            vGpuIsDead = 1.0;\n            vOpacity = 0.0;\n            vLifeProgress = 1.0;\n          } else {\n            float driftDelay = aLifeData.z;\n            float seed = aLifeData.w;\n            float growth = aSmokeParams.y;\n            float dragScale = max(0.001, aSmokeParams.z);\n            float buoyancy = aSmokeParams.w;\n\n            float k = max(0.001, dragScale);\n            float dragFactor = (1.0 - exp(-k * age)) / k;\n\n            vec3 calculatedPos = position + aVelocity * dragFactor;\n            calculatedPos.y += (buoyancy / k) * (age - dragFactor);\n\n            float windActive = step(driftDelay, age);\n            float windAge = max(0.0, age - driftDelay);\n            float windShear = 0.78 + 0.44 * seed;\n            calculatedPos.x += uWind.x * windShear * windAge * 0.72;\n            calculatedPos.z += uWind.z * windShear * windAge * 0.72;\n            calculatedPos.y += uWind.y * windAge * 0.50;\n\n            float horizontalWindSpeed = length(uWind.xz);\n            calculatedPos.y += horizontalWindSpeed * 0.25 * windAge * 0.50 * aIsLaunch;\n\n            float turbPhase = seed * 6.2831853;\n            float turbFreq = 1.0 + fract(seed * 13.37) * 0.8;\n            float turbWave = sin(age * turbFreq + turbPhase);\n            float turbWaveZ = cos(age * turbFreq * 1.1 + turbPhase);\n            calculatedPos.x += turbWave * 0.45 * min(age, 2.5);\n            calculatedPos.z += turbWaveZ * 0.45 * min(age, 2.5);\n            calculatedPos.y += turbWave * 0.18 * min(age, 2.5);\n\n            float tRatio = clamp(age / life, 0.0, 1.0);\n            float disp = mix(0.05, 0.35 + 1.2 * tRatio, windActive);\n            float dispAngle = seed * 6.2831853;\n            vec2 dispDir = vec2(cos(dispAngle), sin(dispAngle));\n            calculatedPos.x += dispDir.x * disp * age * 0.18;\n            calculatedPos.z += dispDir.y * disp * age * 0.18;\n\n            transformed = calculatedPos;\n\n            float isDelayActive = step(age, driftDelay) * step(0.001, driftDelay);\n            float growthCurve = pow(tRatio, 0.55);\n            float growthScale = mix(\n              1.0 + growth * growthCurve * 0.45,\n              1.0 + growth * 0.15 * (age / max(0.001, driftDelay)),\n              isDelayActive\n            );\n\n            vWorldPos = transformed;\n            vSeed = seed;\n            vLifeProgress = tRatio;\n\n            float fade = max(0.0, 1.0 - tRatio);\n            float expansionThinned = 1.0 / sqrt(max(1.0, growthScale * 0.25));\n            vOpacity = fade * fade * aOpacity * expansionThinned;\n          }\n        } else {\n          vWorldPos = position;\n          vSeed = aSeed;\n          vOpacity = aOpacity;\n          vLifeProgress = clamp(1.0 - aOpacity * 3.0, 0.0, 1.0);\n        }\n        ").replace("gl_PointSize = size;", "\n        if (uGpuSim > 0.5) {\n          if (vGpuIsDead > 0.5) {\n            gl_PointSize = 0.0;\n          } else {\n            float seed = aLifeData.w;\n            float age = uTime - aLifeData.x;\n            float life = aLifeData.y;\n            float tRatio = clamp(age / life, 0.0, 1.0);\n            float driftDelay = aLifeData.z;\n            float isDelayActive = step(age, driftDelay) * step(0.001, driftDelay);\n            float growthCurve = pow(tRatio, 0.55);\n            float growthScale = mix(\n              1.0 + aSmokeParams.y * growthCurve * 0.45,\n              1.0 + aSmokeParams.y * 0.15 * (age / max(0.001, driftDelay)),\n              isDelayActive\n            );\n            float sizeNoise = (fract(seed * 7.13) - 0.5) * 0.12;\n            gl_PointSize = aSize * growthScale * (1.0 + sizeNoise);\n          }\n        } else {\n          float sizeNoise = (fract(aSeed * 7.13) - 0.5) * 0.12;\n          gl_PointSize = aSize * (1.0 + sizeNoise);\n        }\n        "), e.fragmentShader = "\n        #define MAX_LIGHTS 4\n        uniform float uTime;\n        uniform float uActiveLightCount;\n        uniform float uVolumetricScattering;\n        uniform vec3 uLightPositions[MAX_LIGHTS];\n        uniform vec3 uLightColors[MAX_LIGHTS];\n        uniform float uLightIntensities[MAX_LIGHTS];\n        uniform float uLightRadii[MAX_LIGHTS];\n        uniform vec3 uFlashPos;\n        uniform vec3 uFlashColor;\n        uniform float uFlashIntensity;\n        uniform float uFlashRadius;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying float vGpuIsDead;\n        varying float vLifeProgress;\n      " + e.fragmentShader.replace("#include <map_particle_fragment>", "\n        if (vGpuIsDead > 0.5) discard;\n        #ifdef USE_MAP\n          float angle = vSeed * 6.2831853 + uTime * (0.04 + fract(vSeed * 9.17) * 0.05);\n          vec2 centered = gl_PointCoord - vec2(0.5);\n          float s = sin(angle);\n          float c = cos(angle);\n          vec2 rotated = vec2(\n            centered.x * c - centered.y * s,\n            centered.x * s + centered.y * c\n          );\n\n          // Organic harmonic contour warping that softens as the cloud expands and diffuses\n          float pAngle = atan(rotated.y, rotated.x);\n          float pDist = length(rotated);\n          float warpStrength = mix(1.0, 0.45, vLifeProgress);\n          float warp = (\n            sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.22) * 0.11\n            + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.16) * 0.07\n          ) * warpStrength;\n          vec2 warpedCoord = rotated * (1.0 + warp) + vec2(0.5);\n          vec4 mapTexel = texture2D( map, warpedCoord );\n\n          // Progressive Radial Diffusion: crisp cauliflower at birth, ultra-soft Gaussian veil as it expands\n          float innerEdge = mix(0.36, 0.08, vLifeProgress);\n          float edgeCutoff = smoothstep(0.50, innerEdge, pDist * (1.0 + warp * 0.55));\n\n          // Soft Internal Billowing: gentle internal rolling density (0.80..1.0), never punches holes to 0\n          vec2 billowUv = rotated * 3.6\n            + vec2(vSeed * 17.3, -vSeed * 11.9)\n            + vec2(uTime * 0.20, -uTime * 0.14);\n          float b1 = sin(billowUv.x + sin(billowUv.y * 1.3 + vSeed * 6.2831)) * 0.5 + 0.5;\n          float b2 = cos(billowUv.y * 1.8 - cos(billowUv.x * 1.6 + uTime * 0.30)) * 0.5 + 0.5;\n          float billowNoise = b1 * 0.60 + b2 * 0.40;\n          float billowDensity = mix(0.80, 1.0, billowNoise);\n\n          mapTexel.a *= edgeCutoff * billowDensity;\n          diffuseColor *= mapTexel;\n        #endif\n\n        // Troi dem: khoi khong tu phat sang, co mau tram toi mac dinh\n        vec3 nightAmbient = diffuseColor.rgb * 0.16;\n        vec3 accumulatedDyedColor = vec3(0.0);\n        float totalIllumAccum = 0.0;\n\n        // Pseudo-spherical normal across billboard point sprite\n        vec2 centeredP = gl_PointCoord - vec2(0.5);\n        float r2 = clamp(dot(centeredP, centeredP) * 4.0, 0.0, 1.0);\n        float nz = sqrt(max(0.0, 1.0 - r2));\n        float edgeScattering = pow(1.0 - nz, 1.6) * 0.55;\n        vec3 viewToSmokeDir = normalize(vWorldPos - cameraPosition);\n\n        int activeLights = int(clamp(uActiveLightCount, 0.0, float(MAX_LIGHTS)));\n\n        if (activeLights > 0) {\n          for (int i = 0; i < MAX_LIGHTS; i++) {\n            if (i >= activeLights) {\n              break;\n            }\n            float lIntensity = uLightIntensities[i];\n            if (lIntensity <= 0.001) {\n              continue;\n            }\n\n            vec3 lPos = uLightPositions[i];\n            vec3 lColor = uLightColors[i];\n            float lRadius = max(10.0, uLightRadii[i]);\n\n            vec3 toLight = lPos - vWorldPos;\n            float distToLight = length(toLight);\n            if (distToLight >= lRadius) {\n              continue;\n            }\n\n            float lightAtten = clamp(1.0 - distToLight / lRadius, 0.0, 1.0);\n            lightAtten = lightAtten * lightAtten;\n\n            vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n            float NdotL = clamp(\n              dot(centeredP * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n              0.2,\n              1.25\n            );\n\n            float scatteringTerm = edgeScattering;\n            float phaseFactor = 1.0;\n            if (uVolumetricScattering > 0.5) {\n              vec3 lightDir3D = toLight / max(distToLight, 0.001);\n              // cosTheta: +1 when explosion is behind smoke (silver-lining backlit), -1 when in front\n              float cosTheta = dot(viewToSmokeDir, lightDir3D);\n              float gFwd = 0.52;\n              float hgFwd = (1.0 - gFwd * gFwd) / pow(max(0.08, 1.0 + gFwd * gFwd - 2.0 * gFwd * cosTheta), 1.5);\n              float gBack = -0.25;\n              float hgBack = (1.0 - gBack * gBack) / pow(max(0.08, 1.0 + gBack * gBack - 2.0 * gBack * cosTheta), 1.5);\n              phaseFactor = clamp(0.60 * hgFwd + 0.40 * hgBack, 0.45, 1.65);\n\n              // Self-shadowing optical depth: dense center absorbs backlit energy while ruffled rims glow\n              float rimGlow = pow(1.0 - nz, 1.45) * clamp(hgFwd * 0.42, 0.12, 0.85);\n              float coreTransmittance = mix(1.0, 0.72 + 0.28 * (1.0 - nz), clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));\n              scatteringTerm = rimGlow;\n              NdotL *= coreTransmittance;\n            }\n\n            float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.35;\n\n            // Phan tich do bao hoa mau (color saturation) cua anh sang phao hoa\n            float maxChan = max(lColor.r, max(lColor.g, lColor.b));\n            float minChan = min(lColor.r, min(lColor.g, lColor.b));\n            float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;\n\n            vec3 illuminatedWhite = diffuseColor.rgb * 1.45;\n            float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);\n            vec3 dyedColor = mix(\n              illuminatedWhite,\n              lColor * 1.85,\n              dyeRatio\n            );\n\n            float illumFactor = clamp(lightIllum, 0.0, 1.0);\n            accumulatedDyedColor += dyedColor * illumFactor;\n            accumulatedDyedColor += dyedColor * (max(0.0, lightIllum - 1.0) * 0.35);\n            totalIllumAccum += illumFactor;\n          }\n\n          if (totalIllumAccum > 0.001) {\n            float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);\n            diffuseColor.rgb = mix(\n              nightAmbient,\n              accumulatedDyedColor,\n              blendWeight\n            );\n          } else {\n            diffuseColor.rgb = nightAmbient;\n          }\n        } else if (uFlashIntensity > 0.001) {\n          // Fallback legacy single-light path\n          vec3 toLight = uFlashPos - vWorldPos;\n          float distToFlash = length(toLight);\n          float flashAtten = clamp(1.0 - distToFlash / uFlashRadius, 0.0, 1.0);\n          flashAtten = flashAtten * flashAtten;\n\n          vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n          float NdotL = clamp(\n            dot(centeredP * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n            0.2,\n            1.25\n          );\n\n          float totalIllum = (NdotL + edgeScattering) * flashAtten * uFlashIntensity * 2.5;\n          float maxChan = max(uFlashColor.r, max(uFlashColor.g, uFlashColor.b));\n          float minChan = min(uFlashColor.r, min(uFlashColor.g, uFlashColor.b));\n          float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;\n\n          vec3 illuminatedWhite = diffuseColor.rgb * 1.45;\n          float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);\n          vec3 dyedColor = mix(\n            illuminatedWhite,\n            uFlashColor * 1.85,\n            dyeRatio\n          );\n\n          float illumFactor = clamp(totalIllum, 0.0, 1.0);\n          diffuseColor.rgb = mix(\n            nightAmbient,\n            dyedColor,\n            illumFactor\n          );\n          diffuseColor.rgb += dyedColor * (max(0.0, totalIllum - 1.0) * 0.35);\n        } else {\n          diffuseColor.rgb = nightAmbient;\n        }\n        ").replace("vec4 diffuseColor = vec4( diffuse, opacity );", "\n        vec4 diffuseColor = vec4( diffuse, opacity * vOpacity );\n        ");
-		}, this.smokePoints = new e.Points(this.smokeGeometry, this.smokeMaterial), this.smokePoints.frustumCulled = !1, this.scene.add(this.smokePoints), this.setupEventListeners();
+		}, this.smokePoints = new e.Points(this.smokeGeometry, this.smokeMaterial), this.smokePoints.frustumCulled = !1, this.scene.add(this.smokePoints), this.initMacroCanopyMesh(), this.setupEventListeners();
+	}
+	initMacroCanopyMesh() {
+		let t = this.maxMacroClouds, n = new e.PlaneGeometry(1, 1), r = new e.InstancedBufferGeometry();
+		r.index = n.index, r.attributes.position = n.attributes.position, r.attributes.uv = n.attributes.uv, this.macroCenterArray = new Float32Array(t * 3), this.macroColorArray = new Float32Array(t * 3), this.macroDataArray = new Float32Array(t * 4), this.macroCenterAttr = new e.InstancedBufferAttribute(this.macroCenterArray, 3), this.macroColorAttr = new e.InstancedBufferAttribute(this.macroColorArray, 3), this.macroDataAttr = new e.InstancedBufferAttribute(this.macroDataArray, 4), r.setAttribute("aMacroCenter", this.macroCenterAttr), r.setAttribute("aMacroColor", this.macroColorAttr), r.setAttribute("aMacroData", this.macroDataAttr), r.instanceCount = 0;
+		let i = new e.ShaderMaterial({
+			transparent: !0,
+			depthWrite: !1,
+			depthTest: !0,
+			blending: e.NormalBlending,
+			side: e.DoubleSide,
+			uniforms: {
+				uMap: { value: this.smokeTexture },
+				uTime: this.smokeUniforms.uTime,
+				uActiveLightCount: this.smokeUniforms.uActiveLightCount,
+				uVolumetricScattering: this.smokeUniforms.uVolumetricScattering,
+				uLightPositions: this.smokeUniforms.uLightPositions,
+				uLightColors: this.smokeUniforms.uLightColors,
+				uLightIntensities: this.smokeUniforms.uLightIntensities,
+				uLightRadii: this.smokeUniforms.uLightRadii,
+				uFlashPos: this.smokeUniforms.uFlashPos,
+				uFlashColor: this.smokeUniforms.uFlashColor,
+				uFlashIntensity: this.smokeUniforms.uFlashIntensity,
+				uFlashRadius: this.smokeUniforms.uFlashRadius
+			},
+			vertexShader: "\n        attribute vec3 aMacroCenter;\n        attribute vec3 aMacroColor;\n        attribute vec4 aMacroData;\n\n        varying vec2 vUv;\n        varying vec3 vColor;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n\n        void main() {\n          vUv = uv;\n          vColor = aMacroColor;\n          vOpacity = aMacroData.y;\n          vSeed = aMacroData.w;\n\n          // Camera-facing spherical billboard with true per-pixel world position across the quad\n          vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);\n          vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);\n          float rot = aMacroData.z;\n          float c = cos(rot);\n          float s = sin(rot);\n          vec2 rotPos = vec2(\n            position.x * c - position.y * s,\n            position.x * s + position.y * c\n          );\n          vec3 worldPos = aMacroCenter + (camRight * rotPos.x + camUp * rotPos.y) * aMacroData.x;\n          vWorldPos = worldPos;\n          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);\n        }\n      ",
+			fragmentShader: "\n        #define MAX_LIGHTS 4\n        uniform sampler2D uMap;\n        uniform float uTime;\n        uniform float uActiveLightCount;\n        uniform float uVolumetricScattering;\n        uniform vec3 uLightPositions[MAX_LIGHTS];\n        uniform vec3 uLightColors[MAX_LIGHTS];\n        uniform float uLightIntensities[MAX_LIGHTS];\n        uniform float uLightRadii[MAX_LIGHTS];\n        uniform vec3 uFlashPos;\n        uniform vec3 uFlashColor;\n        uniform float uFlashIntensity;\n        uniform float uFlashRadius;\n\n        varying vec2 vUv;\n        varying vec3 vColor;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n\n        void main() {\n          if (vOpacity <= 0.001) discard;\n\n          vec2 centered = vUv - vec2(0.5);\n          float pDist = length(centered);\n          if (pDist >= 0.5) discard;\n\n          // Ultra-soft warped radial veil so quad boundaries are completely invisible\n          float pAngle = atan(centered.y, centered.x);\n          float warp = (\n            sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.12) * 0.08\n            + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.09) * 0.05\n          );\n          vec2 warpedUv = centered * (1.0 + warp) + vec2(0.5);\n          vec4 tex = texture2D(uMap, clamp(warpedUv, 0.0, 1.0));\n\n          float radialVeil = smoothstep(0.49, 0.06, pDist * (1.0 + warp * 0.45));\n          vec2 billowUv = centered * 2.8 + vec2(vSeed * 17.3, -vSeed * 11.9) + vec2(uTime * 0.11, -uTime * 0.08);\n          float b1 = sin(billowUv.x + sin(billowUv.y * 1.3 + vSeed * 6.2831)) * 0.5 + 0.5;\n          float b2 = cos(billowUv.y * 1.7 - cos(billowUv.x * 1.5 + uTime * 0.18)) * 0.5 + 0.5;\n          float billowDensity = mix(0.76, 1.0, b1 * 0.6 + b2 * 0.4);\n\n          float alpha = tex.a * radialVeil * billowDensity * vOpacity;\n          if (alpha <= 0.001) discard;\n\n          vec3 baseRgb = vColor * tex.rgb;\n          vec3 nightAmbient = baseRgb * 0.14;\n          vec3 accumulatedDyedColor = vec3(0.0);\n          float totalIllumAccum = 0.0;\n\n          float r2 = clamp(dot(centered, centered) * 4.0, 0.0, 1.0);\n          float nz = sqrt(max(0.0, 1.0 - r2));\n          float edgeScattering = pow(1.0 - nz, 1.5) * 0.52;\n          vec3 viewToSmokeDir = normalize(vWorldPos - cameraPosition);\n\n          int activeLights = int(clamp(uActiveLightCount, 0.0, float(MAX_LIGHTS)));\n          for (int i = 0; i < MAX_LIGHTS; i++) {\n            if (i >= activeLights) break;\n            float lIntensity = uLightIntensities[i];\n            if (lIntensity <= 0.001) continue;\n\n            vec3 lPos = uLightPositions[i];\n            vec3 lColor = uLightColors[i];\n            float lRadius = max(10.0, uLightRadii[i] * 1.15);\n\n            vec3 toLight = lPos - vWorldPos;\n            float distToLight = length(toLight);\n            if (distToLight >= lRadius) continue;\n\n            float lightAtten = clamp(1.0 - distToLight / lRadius, 0.0, 1.0);\n            lightAtten = lightAtten * lightAtten;\n\n            vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n            float NdotL = clamp(\n              dot(centered * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n              0.2,\n              1.25\n            );\n\n            float scatteringTerm = edgeScattering;\n            float phaseFactor = 1.0;\n            if (uVolumetricScattering > 0.5) {\n              vec3 lightDir3D = toLight / max(distToLight, 0.001);\n              float cosTheta = dot(viewToSmokeDir, lightDir3D);\n              float gFwd = 0.52;\n              float hgFwd = (1.0 - gFwd * gFwd) / pow(max(0.08, 1.0 + gFwd * gFwd - 2.0 * gFwd * cosTheta), 1.5);\n              float gBack = -0.25;\n              float hgBack = (1.0 - gBack * gBack) / pow(max(0.08, 1.0 + gBack * gBack - 2.0 * gBack * cosTheta), 1.5);\n              phaseFactor = clamp(0.60 * hgFwd + 0.40 * hgBack, 0.45, 1.65);\n\n              float rimGlow = pow(1.0 - nz, 1.45) * clamp(hgFwd * 0.42, 0.12, 0.85);\n              float coreTransmittance = mix(1.0, 0.72 + 0.28 * (1.0 - nz), clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));\n              scatteringTerm = rimGlow;\n              NdotL *= coreTransmittance;\n            }\n\n            float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.25;\n\n            float maxChan = max(lColor.r, max(lColor.g, lColor.b));\n            float minChan = min(lColor.r, min(lColor.g, lColor.b));\n            float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;\n\n            vec3 illuminatedWhite = baseRgb * 1.45;\n            float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);\n            vec3 dyedColor = mix(illuminatedWhite, lColor * 1.80, dyeRatio);\n\n            float illumFactor = clamp(lightIllum, 0.0, 1.0);\n            accumulatedDyedColor += dyedColor * illumFactor;\n            accumulatedDyedColor += dyedColor * (max(0.0, lightIllum - 1.0) * 0.32);\n            totalIllumAccum += illumFactor;\n          }\n\n          vec3 finalRgb = nightAmbient;\n          if (totalIllumAccum > 0.001) {\n            float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);\n            vec3 avgDyed = accumulatedDyedColor / max(totalIllumAccum, 1.0);\n            finalRgb = mix(nightAmbient, avgDyed, blendWeight);\n          }\n\n          if (uFlashIntensity > 0.001) {\n            vec3 toFlash = uFlashPos - vWorldPos;\n            float fDist = length(toFlash);\n            float fRad = max(10.0, uFlashRadius * 1.15);\n            if (fDist < fRad) {\n              float fAtten = clamp(1.0 - fDist / fRad, 0.0, 1.0);\n              fAtten = fAtten * fAtten * uFlashIntensity * 1.2;\n              finalRgb += mix(baseRgb, uFlashColor * 1.4, 0.65) * fAtten;\n            }\n          }\n\n          gl_FragColor = vec4(finalRgb, alpha);\n        }\n      "
+		});
+		this.macroCanopyGeometry = r, this.macroCanopyMaterial = i, this.macroCanopyMesh = new e.Mesh(r, i), this.macroCanopyMesh.frustumCulled = !1, this.macroCanopyMesh.renderOrder = -2, this.macroCanopyMesh.layers.enable(1), this.scene.add(this.macroCanopyMesh);
+	}
+	getMacroWindDispersion() {
+		let e = n.SMOKE?.macroCanopy?.windDisperseFactor ?? .18, t = Math.hypot(this.currentWind.x, this.currentWind.z), r = Math.max(0, t / 10);
+		return {
+			opacityFactor: Math.max(.65, 1 - r * e * .85),
+			lifeFactor: Math.max(.55, 1 - r * e * 1.15),
+			decayRate: Math.min(1.55, 1 + r * e * 1.25)
+		};
+	}
+	isMacroCloudSaturated(e, t = n.SMOKE?.macroCanopy) {
+		if (!e || e.isSaturated) return !0;
+		let r = t?.maxAbsorbs ?? 30, i = t?.maxAbsorbLifeRatio ?? .65, a = t?.maxScale ?? 225, o = this.getMacroWindDispersion(), s = (t?.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * o.opacityFactor, c = (t?.maxLife ?? 32) * this.lifespanMultiplier;
+		return e.absorbedCount >= r || e.life > 0 && e.age / e.life >= i || e.life >= c * .99 || e.targetScale >= a * .96 && e.targetOpacity >= s * .94 ? (e.isSaturated = !0, !0) : !1;
+	}
+	promoteToMacroCloud(e, t, r, i, a, o, s, c, l = 1, u = "general") {
+		let d = n.SMOKE?.macroCanopy;
+		if (!this.macroCanopyEnabled || !d || d.enabled === !1 || this.quality === "off") return !1;
+		let f = u === "burstTrail" ? "burstTrail" : "general", p = this.getMacroWindDispersion(), m = (d.mergeRadius ?? 75) * l, h = m * m, g = d.maxScale ?? 225, _ = (d.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * p.opacityFactor, v = (d.maxLife ?? 32) * this.lifespanMultiplier, y = null, b = h, x = 0;
+		for (let n = 0; n < this.macroClouds.length; n++) {
+			let i = this.macroClouds[n];
+			if (i.pool === f && x++, this.isMacroCloudSaturated(i, d)) continue;
+			let a = e - i.x, o = t - i.y, s = r - i.z, c = a * a + o * o + s * s;
+			c < b && (b = c, y = i);
+		}
+		if (y) {
+			let n = (d.absorbLinearGrowthFactor ?? .14) * i, l = d.absorbScaleWeight ?? 2.4;
+			return y.targetScale = Math.min(g, Math.cbrt(y.targetScale * y.targetScale * y.targetScale + i * i * i * l) + n), y.targetOpacity = Math.min(_, 1 - (1 - y.targetOpacity) * (1 - Math.min(.45, a * .22))), y.targetR += (o - y.targetR) * .22, y.targetG += (s - y.targetG) * .22, y.targetB += (c - y.targetB) * .22, y.targetX += (e - y.targetX) * .12, y.targetY += (t - y.targetY) * .12, y.targetZ += (r - y.targetZ) * .12, y.life = Math.min(v, y.life + 2.2 * this.lifespanMultiplier * p.lifeFactor), y.absorbedCount += 1, this.isMacroCloudSaturated(y, d), this.macroPromotionCount++, !0;
+		}
+		let S = f === "burstTrail" ? this.maxBurstTrailMacroClouds : this.maxGeneralMacroClouds;
+		if (x >= S || this.macroClouds.length >= this.maxMacroClouds) return !1;
+		let C = d.baseScaleMin ?? 48, w = d.baseScaleMax ?? 62, T = Math.max(C, Math.min(w, i > 0 ? i * 1.12 : C)), E = Math.min(_, (d.baseOpacity ?? .11) * Math.min(1.3, Math.max(.5, this.density)) * p.opacityFactor), D = d.lifeMin ?? 18, O = d.lifeMax ?? 26, k = (D + Math.random() * (O - D)) * this.lifespanMultiplier;
+		return this.macroClouds.push({
+			pool: f,
+			x: e,
+			y: t,
+			z: r,
+			targetX: e,
+			targetY: t,
+			targetZ: r,
+			scale: T * .92,
+			targetScale: T,
+			opacity: E,
+			targetOpacity: E,
+			r: o,
+			g: s,
+			b: c,
+			targetR: o,
+			targetG: s,
+			targetB: c,
+			age: 0,
+			life: k,
+			fadeInSec: d.fadeInSec ?? 1.4,
+			rotation: Math.random() * Math.PI * 2,
+			rotSpeed: (Math.random() - .5) * .06,
+			seed: Math.random(),
+			absorbedCount: 0,
+			isSaturated: !1
+		}), this.macroPromotionCount++, !0;
+	}
+	tryAbsorbChildIntoMacroCloud(e, t, r, i, a, o, s, c, l, u, d, f, p, m, h) {
+		let g = n.SMOKE?.macroCanopy;
+		if (!this.macroCanopyEnabled || !g || g.enabled === !1 || this.macroClouds.length === 0) return !1;
+		let _ = g.absorbRadiusFactor ?? .52, v = g.minAbsorbRadius ?? 42, y = null, b = Infinity;
+		for (let e = 0; e < this.macroClouds.length; e++) {
+			let n = this.macroClouds[e];
+			if (this.isMacroCloudSaturated(n, g)) continue;
+			let a = Math.max(v, n.scale * _), o = t - n.x, s = r - n.y, c = i - n.z, l = o * o + s * s + c * c;
+			l <= a * a && l < b && (b = l, y = n);
+		}
+		if (!y) return !1;
+		let x = this.getMacroWindDispersion(), S = g.maxScale ?? 225, C = (g.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * x.opacityFactor, w = (g.maxLife ?? 32) * this.lifespanMultiplier, T = g.absorbScaleWeight ?? 2.4, E = (g.absorbLinearGrowthFactor ?? .14) * a, D = g.absorbOpacityStep ?? .14, O = (g.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * x.lifeFactor;
+		return y.targetScale = Math.min(S, Math.cbrt(y.targetScale * y.targetScale * y.targetScale + a * a * a * T) + E), y.targetOpacity = Math.min(C, 1 - (1 - y.targetOpacity) * (1 - Math.min(.45, o * D))), y.targetR += (s - y.targetR) * .12, y.targetG += (c - y.targetG) * .12, y.targetB += (l - y.targetB) * .12, y.targetX += (t - y.targetX) * .05, y.targetY += (r - y.targetY) * .05, y.targetZ += (i - y.targetZ) * .05, y.life = Math.min(w, y.life + O), y.absorbedCount += 1, this.isMacroCloudSaturated(y, g), this.slotContributed[e] = 1, !0;
+	}
+	updateMacroCanopy(t) {
+		if (!this.macroCanopyGeometry) return;
+		let r = n.SMOKE?.macroCanopy, i = this.getMacroWindDispersion(), a = r?.windFactorMin ?? .32, o = r?.windFactorMax ?? .5, s = r?.baseScaleMin ?? 48, c = r?.maxScale ?? 225, l = Math.max(1, c - s), u = r?.buoyancy ?? .1, d = Math.min(1, t * 1.1), f = 0;
+		for (let n = 0; n < this.macroClouds.length; n++) {
+			let p = this.macroClouds[n];
+			if (p.age += t * i.decayRate, p.age >= p.life) continue;
+			this.isMacroCloudSaturated(p, r);
+			let m = Math.min(1, Math.max(0, (p.scale - s) / l)), h = o + (a - o) * m, g = .9 + .2 * p.seed, _ = this.currentWind.x * g * h * t, v = (u + this.currentWind.y * .35) * t, y = this.currentWind.z * g * h * t;
+			p.targetX += _, p.targetY += v, p.targetZ += y, p.x += (p.targetX - p.x) * d, p.y += (p.targetY - p.y) * d, p.z += (p.targetZ - p.z) * d, p.scale += (p.targetScale - p.scale) * d, p.opacity += (p.targetOpacity - p.opacity) * d, p.r += (p.targetR - p.r) * d, p.g += (p.targetG - p.g) * d, p.b += (p.targetB - p.b) * d, p.rotation += p.rotSpeed * t;
+			let b = Math.min(1, Math.max(0, p.age / p.life)), x = e.MathUtils.smoothstep(p.age, 0, p.fadeInSec), S = 1 + .65 * b ** .65, C = 1 / Math.sqrt(S), w = Math.max(0, 1 - b) ** 1.85, T = p.opacity * x * w * C, E = Math.min(c * 1.15, p.scale * S), D = f * 3, O = f * 4;
+			this.macroCenterArray[D] = p.x, this.macroCenterArray[D + 1] = p.y, this.macroCenterArray[D + 2] = p.z, this.macroColorArray[D] = p.r, this.macroColorArray[D + 1] = p.g, this.macroColorArray[D + 2] = p.b, this.macroDataArray[O] = E, this.macroDataArray[O + 1] = T, this.macroDataArray[O + 2] = p.rotation, this.macroDataArray[O + 3] = p.seed, f !== n && (this.macroClouds[f] = p), f++;
+		}
+		this.macroClouds.length = f, this.macroCanopyGeometry.instanceCount = f, f > 0 && (this.macroCenterAttr.needsUpdate = !0, this.macroColorAttr.needsUpdate = !0, this.macroDataAttr.needsUpdate = !0), this.macroCanopyMesh.visible = f > 0;
 	}
 	setMultiLights(e = []) {
 		let t = (n.SMOKE?.qualityMaxLights ?? {
 			low: 1,
 			medium: 2,
-			high: Yt,
-			unlimited: Yt
-		})[this.quality] ?? Yt, r = Math.min(t, Math.min(Yt, e.length));
+			high: Jt,
+			unlimited: Jt
+		})[this.quality] ?? Jt, r = Math.min(t, Math.min(Jt, e.length));
 		this.smokeUniforms.uActiveLightCount.value = r;
-		for (let t = 0; t < Yt; t++) if (t < r) {
+		for (let t = 0; t < Jt; t++) if (t < r) {
 			let n = e[t];
 			n.position && this.smokeUniforms.uLightPositions.value[t].copy(n.position), n.color && this.smokeUniforms.uLightColors.value[t].copy(n.color), this.smokeUniforms.uLightIntensities.value[t] = Math.max(0, Number(n.intensity) || 0), this.smokeUniforms.uLightRadii.value[t] = Math.max(10, Number(n.radius) || 450);
 		} else this.smokeUniforms.uLightIntensities.value[t] = 0;
@@ -12052,7 +12212,7 @@ var Kt = class {
 		}));
 	}
 	updateCapacities() {
-		let e = this.unlimited ? qt.unlimited : qt[this.quality] ?? qt.medium, t = typeof e == "number" ? Math.round(e * .25) : e?.launch ?? 450, n = typeof e == "number" ? Math.round(e * .75) : e?.aerial ?? 1350;
+		let e = this.unlimited ? Kt.unlimited : Kt[this.quality] ?? Kt.medium, t = typeof e == "number" ? Math.round(e * .25) : e?.launch ?? 450, n = typeof e == "number" ? Math.round(e * .75) : e?.aerial ?? 1350;
 		if (this.maxPuffs = {
 			launch: t,
 			aerial: n,
@@ -12085,48 +12245,85 @@ var Kt = class {
 		let a = 1 / Math.max(1, r), o = Math.max(-2047, Math.min(2047, Math.floor(e * a))) + 2048, s = Math.max(-2047, Math.min(2047, Math.floor(t * a))) + 2048, c = Math.max(-2047, Math.min(2047, Math.floor(n * a))) + 2048;
 		return (i & 3) * 68719476736 + o * 16777216 + s * 4096 + c;
 	}
-	trySpatialMergeGpu(e, t, r, i, a, o, s = {}) {
-		let c = n.SMOKE?.spatialCoalescence;
-		if (!c || !this.spatialCoalescenceEnabled || s.disableCoalescence) return !1;
-		let l = t === "launch", u = l ? 1 : s.isSmokeTrail ? 2 : 0, d = l ? c.launchCellSize ?? 9 : s.isSmokeTrail ? c.trailCellSize ?? 7 : c.aerialCellSize ?? 15, f = this.computeSpatialCellKey(e.x, e.y, e.z, d, u), p = this.spatialHash.get(f);
-		if (p === void 0) return !1;
-		let m = +!!l;
-		if (this.slotCategory[p] !== m) return this.spatialHash.delete(f), !1;
-		let h = p * 4, g = this.lifeDataArray[h], _ = this.lifeDataArray[h + 1], v = this.currentTime - g, y = c.mergeWindowSec ?? 5.5, b = c.maxMerges ?? 6;
-		if (g < 0 || _ <= 0 || v < 0 || v >= _ || v > y || this.slotMergeCount[p] >= b) return this.spatialHash.delete(f), !1;
-		let x = p * 3, S = Math.max(.001, this.smokeParamsArray[h + 2] || 1), C = this.smokeParamsArray[h + 3] || 0, w = this.lifeDataArray[h + 2] || 0, T = this.lifeDataArray[h + 3] || .5, E = (1 - Math.exp(-S * v)) / S, D = Math.max(0, v - w), O = .78 + .44 * T, k = this.positionsArray[x] + this.velocitiesArray[x] * E + this.currentWind.x * O * D * .72, A = this.positionsArray[x + 1] + this.velocitiesArray[x + 1] * E + C / S * (v - E) + this.currentWind.y * D * .5, j = this.positionsArray[x + 2] + this.velocitiesArray[x + 2] * E + this.currentWind.z * O * D * .72, M = e.x - k, N = e.y - A, P = e.z - j, F = d * 1.15;
-		if (M * M + N * N + P * P > F * F) return !1;
-		let I = this.sizesArray[p], L = c.volumeWeight ?? .65, ee = c.maxMergedScale ?? 42, R = Math.min(ee, Math.cbrt(I * I * I + r * r * r * L));
-		this.sizesArray[p] = R, this.smokeParamsArray[h] = R;
-		let z = this.opacitiesArray[p], B = c.opacityWeight ?? .45, te = c.maxMergedOpacity ?? .34, ne = Math.min(te, 1 - (1 - z) * (1 - Math.min(.95, i * B)));
-		this.opacitiesArray[p] = ne;
-		let V = this.slotMergeCount[p], H = 1 / (V + 2);
-		this.colorsArray[x] += (o.r - this.colorsArray[x]) * H, this.colorsArray[x + 1] += (o.g - this.colorsArray[x + 1]) * H, this.colorsArray[x + 2] += (o.b - this.colorsArray[x + 2]) * H;
-		let re = c.lifeExtendFactor ?? .12, ie = c.maxLifeMultiplier ?? 1.45, U = this.slotBaseLife[p] > 0 ? this.slotBaseLife[p] : _, ae = Math.min(U * ie, _ + a * re);
-		if (ae > _ + .001) {
-			this.lifeDataArray[h + 1] = ae;
-			let e = n.SMOKE?.zeroPopping?.reclaimProgress ?? .88, t = Math.floor(this.currentTime / Xt), r = g + ae * e, i = Math.floor(r / Xt), a = t + Math.max(1, Math.min(255, i - t)), o = this.slotExpiryBucket[p];
+	trySpatialMergeGpu(e, t, r, i, a, o, s = {}, c = 1) {
+		let l = n.SMOKE?.spatialCoalescence;
+		if (!l || !this.spatialCoalescenceEnabled || s.disableCoalescence) return !1;
+		let u = t === "launch", d = u ? 1 : s.isSmokeTrail ? 2 : 0, f = u ? l.launchCellSize ?? 9 : s.isSmokeTrail ? l.trailCellSize ?? 7 : l.aerialCellSize ?? 15, p = this.computeSpatialCellKey(e.x, e.y, e.z, f, d), m = this.spatialHash.get(p);
+		if (m === void 0) return !1;
+		let h = +!!u;
+		if (this.slotCategory[m] !== h) return this.spatialHash.delete(p), !1;
+		let g = m * 4, _ = this.lifeDataArray[g], v = this.lifeDataArray[g + 1], y = this.currentTime - _, b = l.mergeWindowSec ?? 5.5, x = l.mergeWindowRatio ?? .78, S = Math.max(b, v * x), C = l.maxMerges ?? 36;
+		if (_ < 0 || v <= 0 || y < 0 || y >= v || y > S || this.slotDissolving[m] === 1 || this.slotMergeCount[m] >= C) return this.spatialHash.delete(p), !1;
+		let w = m * 3, T = Math.max(.001, this.smokeParamsArray[g + 2] || 1), E = this.smokeParamsArray[g + 3] || 0, D = this.lifeDataArray[g + 2] || 0, O = this.lifeDataArray[g + 3] || .5, k = (1 - Math.exp(-T * y)) / T, A = Math.max(0, y - D), j = .78 + .44 * O, M = this.positionsArray[w] + this.velocitiesArray[w] * k + this.currentWind.x * j * A * .72, N = this.positionsArray[w + 1] + this.velocitiesArray[w + 1] * k + E / T * (y - k) + this.currentWind.y * A * .5, P = this.positionsArray[w + 2] + this.velocitiesArray[w + 2] * k + this.currentWind.z * j * A * .72, F = e.x - M, I = e.y - N, L = e.z - P, ee = f * 1.15 * c;
+		if (F * F + I * I + L * L > ee * ee) return !1;
+		let R = this.sizesArray[m], z = l.volumeWeight ?? .65, te = l.maxMergedScale ?? 42, B = Math.min(te, Math.cbrt(R * R * R + r * r * r * z));
+		this.sizesArray[m] = B, this.smokeParamsArray[g] = B;
+		let ne = this.opacitiesArray[m], V = l.opacityWeight ?? .45, H = l.maxMergedOpacity ?? .34, re = Math.min(H, 1 - (1 - ne) * (1 - Math.min(.95, i * V)));
+		this.opacitiesArray[m] = re;
+		let ie = this.slotMergeCount[m], U = 1 / (ie + 2);
+		this.colorsArray[w] += (o.r - this.colorsArray[w]) * U, this.colorsArray[w + 1] += (o.g - this.colorsArray[w + 1]) * U, this.colorsArray[w + 2] += (o.b - this.colorsArray[w + 2]) * U;
+		let ae = l.lifeExtendFactor ?? .12, oe = l.maxLifeMultiplier ?? 1.45, W = this.slotBaseLife[m] > 0 ? this.slotBaseLife[m] : v, se = Math.min(W * oe, v + a * ae);
+		if (se > v + .001) {
+			this.lifeDataArray[g + 1] = se;
+			let e = n.SMOKE?.zeroPopping?.reclaimProgress ?? .88, t = Math.floor(this.currentTime / Yt), r = _ + se * e, i = Math.floor(r / Yt), a = t + Math.max(1, Math.min(255, i - t)), o = this.slotExpiryBucket[m];
 			if (o !== a && o > this.lastSweptBucket) {
-				let e = o & Qt, t = a & Qt;
-				this.expiryBuckets[e] > 0 && this.expiryBuckets[e]--, this.expiryBuckets[t]++, l ? (this.launchExpiryBuckets[e] > 0 && this.launchExpiryBuckets[e]--, this.launchExpiryBuckets[t]++) : (this.aerialExpiryBuckets[e] > 0 && this.aerialExpiryBuckets[e]--, this.aerialExpiryBuckets[t]++), this.slotExpiryBucket[p] = a;
+				let e = o & Zt, t = a & Zt;
+				this.expiryBuckets[e] > 0 && this.expiryBuckets[e]--, this.expiryBuckets[t]++, u ? (this.launchExpiryBuckets[e] > 0 && this.launchExpiryBuckets[e]--, this.launchExpiryBuckets[t]++) : (this.aerialExpiryBuckets[e] > 0 && this.aerialExpiryBuckets[e]--, this.aerialExpiryBuckets[t]++), this.slotExpiryBucket[m] = a;
 			}
-			let s = g + ae;
+			let s = _ + se;
 			s > this.maxAliveExpiryTime && (this.maxAliveExpiryTime = s);
 		}
-		return this.slotMergeCount[p] = V + 1, this.markGpuIndexDirty(p), !0;
+		this.slotMergeCount[m] = ie + 1, this.markGpuIndexDirty(m);
+		let ce = n.SMOKE?.macroCanopy;
+		if (!u && this.macroCanopyEnabled && ce?.enabled !== !1 && (this.slotMergeCount[m] >= (ce?.promoteMinMerges ?? 5) || B >= (ce?.promoteMinScale ?? 44))) {
+			let e = this.slotOriginType[m] === 1 || s.isSmokeTrail || s.isBurstSmoke || s.category === "burst" ? "burstTrail" : "general";
+			this.promoteToMacroCloud(M, N, P, B, re, this.colorsArray[w], this.colorsArray[w + 1], this.colorsArray[w + 2], 1, e);
+		}
+		return !0;
+	}
+	consolidateMidAirGpu() {
+		let e = n.SMOKE?.spatialCoalescence;
+		if (!this.spatialCoalescenceEnabled || !e || e.midAirEnabled === !1) return 0;
+		let t = Math.min(this.gpuParticleCount, this.getActiveGpuCapacity());
+		if (t < 1 || t < 2 && this.macroClouds.length === 0) return 0;
+		let r = e.midAirMinAgeSec ?? 1.4, i = e.midAirCellScale ?? 1.35, a = Math.max(.05, e.midAirDissolveSec ?? 1.15), o = n.SMOKE?.zeroPopping?.reclaimProgress ?? .88, s = Math.floor(this.currentTime / Yt);
+		this.midAirHash.clear();
+		let c = 0;
+		for (let n = 0; n < t; n++) {
+			if (this.slotContributed[n] === 1 || this.slotCategory[n] === 1) continue;
+			let t = n * 4, l = this.lifeDataArray[t], u = this.lifeDataArray[t + 1];
+			if (l < 0 || u <= 0) continue;
+			let d = this.currentTime - l;
+			if (d < r || d >= u) continue;
+			let f = d / u;
+			if (f >= .82) continue;
+			let p = (e.aerialCellSize ?? 18) * i, m = n * 3, h = Math.max(.001, this.smokeParamsArray[t + 2] || 1), g = this.smokeParamsArray[t + 3] || 0, _ = this.lifeDataArray[t + 2] || 0, v = this.lifeDataArray[t + 3] || .5, y = (1 - Math.exp(-h * d)) / h, b = Math.max(0, d - _), x = .78 + .44 * v, S = this.positionsArray[m] + this.velocitiesArray[m] * y + this.currentWind.x * x * b * .72, C = this.positionsArray[m + 1] + this.velocitiesArray[m + 1] * y + g / h * (d - y) + this.currentWind.y * b * .5, w = this.positionsArray[m + 2] + this.velocitiesArray[m + 2] * y + this.currentWind.z * x * b * .72;
+			if (this.macroClouds.length > 0 && this.tryAbsorbChildIntoMacroCloud(n, S, C, w, this.sizesArray[n], this.opacitiesArray[n], this.colorsArray[m], this.colorsArray[m + 1], this.colorsArray[m + 2], d, f, _, a, o, s)) {
+				c++, this.midAirMergeCount++;
+				continue;
+			}
+			let T = this.computeSpatialCellKey(S, C, w, p, 0), E = this.midAirHash.get(T);
+			if (E === void 0) {
+				this.midAirHash.set(T, n);
+				continue;
+			}
+			let D = E * 3, O = Math.cbrt(this.sizesArray[E] ** 3 + this.sizesArray[n] ** 3), k = Math.max(this.opacitiesArray[E], this.opacitiesArray[n]), A = (this.colorsArray[D] + this.colorsArray[m]) * .5, j = (this.colorsArray[D + 1] + this.colorsArray[m + 1]) * .5, M = (this.colorsArray[D + 2] + this.colorsArray[m + 2]) * .5, N = this.slotOriginType[E] === 1 || this.slotOriginType[n] === 1 ? "burstTrail" : "general";
+			this.promoteToMacroCloud(S, C, w, O, k, A, j, M, 1, N) && (this.slotContributed[E] = 1, this.slotContributed[n] = 1, this.midAirHash.delete(T), c++, this.midAirMergeCount++);
+		}
+		return c;
 	}
 	sweepExpiryBuckets() {
-		let e = Math.floor(this.currentTime / Xt);
+		let e = Math.floor(this.currentTime / Yt);
 		if (e < this.lastSweptBucket) {
 			this.expiryBuckets.fill(0), this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets.fill(0), this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = e;
 			return;
 		}
 		let t = e - this.lastSweptBucket;
 		if (!(t <= 0)) {
-			if (t >= Zt) this.expiryBuckets.fill(0), this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets.fill(0), this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = e;
+			if (t >= Xt) this.expiryBuckets.fill(0), this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets.fill(0), this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = e;
 			else {
 				for (let t = this.lastSweptBucket + 1; t <= e; t++) {
-					let e = t & Qt, n = this.launchExpiryBuckets[e];
+					let e = t & Zt, n = this.launchExpiryBuckets[e];
 					n > 0 && (this.liveLaunchGpuCount = Math.max(0, this.liveLaunchGpuCount - n), this.launchExpiryBuckets[e] = 0);
 					let r = this.aerialExpiryBuckets[e];
 					r > 0 && (this.liveAerialGpuCount = Math.max(0, this.liveAerialGpuCount - r), this.aerialExpiryBuckets[e] = 0);
@@ -12313,53 +12510,56 @@ var Kt = class {
 			let e = this.getActiveGpuCapacity(), n = this.getGpuPartition(a);
 			if (e <= 0 || n.capacity <= 0) return;
 			this.sweepExpiryBuckets();
-			let s = a === "launch", l = i.color || $t, u = (i.scale ?? o.trailBaseScale) * this.density, d = (i.opacity ?? o.trailOpacity) * this.density;
-			if (this.spatialCoalescenceEnabled && !i.disableCoalescence && e >= 64 && this.trySpatialMergeGpu(t, a, u, d, c, l, i)) return;
-			let f = o?.spatialCoalescence, p = o?.coalescenceEnabled !== !1 && i.isNucleus === !1 && !i.disableCoalescence && e >= 64, m = (f?.satelliteMaxLife ?? 6.5) * this.lifespanMultiplier, h = p ? Math.min(m, c * (f?.satelliteLifeRatio ?? .24)) : c, g = o?.zeroPopping, _ = !g || g.enabled !== !1, v = g?.reclaimProgress ?? .88;
-			if (_ && !s && e >= 64 && this.liveAerialGpuCount >= n.capacity) return;
-			let y = s || i.category === "burst" || i.isNucleus ? 2 : 1, b = -1, x = -1, S = -1, C = Math.min(24, e), w = this.gpuCursor % e;
-			for (let t = 0; t < C; t++) {
-				let n = (w + t) % e, r = n * 4, i = this.lifeDataArray[r], a = this.lifeDataArray[r + 1], o = this.currentTime - i;
-				if (i < 0 || a <= 0 || o >= a) {
-					b = n;
-					break;
-				}
-				if (o / a >= v && x === -1) x = n;
-				else if (!_) {
-					let e = this.priorityArray[n];
-					(y > e && S === -1 || y === e && e < 2 && S === -1) && (S = n);
-				}
-			}
-			if (b === -1 && x !== -1 ? b = x : b === -1 && !_ && S !== -1 ? b = S : b === -1 && s && e >= 64 && this.gpuParticleCount < e && (b = this.gpuParticleCount), b === -1) {
-				this.gpuCursor = (w + C) % e;
+			let s = a === "launch", l = i.color || Qt, u = (i.scale ?? o.trailBaseScale) * this.density, d = (i.opacity ?? o.trailOpacity) * this.density, f = o?.overflowCascade, p = !f || f.enabled !== !1, m = f?.retentionFloor ?? .8, h = !s && e >= 64 ? this.getOccupancyPressure("aerial") : 0, g = p && !s && e >= 64 && h >= m, _ = g ? f?.stage1MergeRadiusScale ?? 1.5 : 1;
+			if (this.spatialCoalescenceEnabled && !i.disableCoalescence && (!i.isSmokeTrail || g) && (!i.skipSpawnMerge || g) && e >= 64 && this.trySpatialMergeGpu(t, a, u, d, c, l, i, _)) return;
+			let v = o?.spatialCoalescence, y = o?.coalescenceEnabled !== !1 && i.isNucleus === !1 && !i.disableCoalescence && e >= 64, b = (v?.satelliteMaxLife ?? 6.5) * this.lifespanMultiplier, x = y ? Math.min(b, c * (v?.satelliteLifeRatio ?? .24)) : c, S = o?.zeroPopping, C = !S || S.enabled !== !1, w = g ? f?.stage1ReclaimProgress ?? .8 : S?.reclaimProgress ?? .88, T = f?.macroAbsorptionRadiusScale ?? 1.5, E = !!(i.isSmokeTrail || i.isBurstSmoke || i.category === "burst"), D = E ? "burstTrail" : "general";
+			if (C && !s && e >= 64 && this.liveAerialGpuCount >= n.capacity) {
+				p && this.promoteToMacroCloud(t.x, t.y, t.z, u, d, l.r, l.g, l.b, T, D) && this.overflowMacroAbsorbCount++;
 				return;
 			}
-			let T = b, E = this.slotExpiryBucket[T];
-			if (E > this.lastSweptBucket) {
-				let e = E & Qt;
-				this.expiryBuckets[e] > 0 && this.expiryBuckets[e]--, this.slotCategory[T] === 1 ? (this.launchExpiryBuckets[e] > 0 && this.launchExpiryBuckets[e]--, this.liveLaunchGpuCount = Math.max(0, this.liveLaunchGpuCount - 1)) : (this.aerialExpiryBuckets[e] > 0 && this.aerialExpiryBuckets[e]--, this.liveAerialGpuCount = Math.max(0, this.liveAerialGpuCount - 1)), this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
+			let O = s || i.category === "burst" || i.isNucleus ? 2 : 1, k = -1, A = -1, j = -1, M = Math.min(24, e), N = this.gpuCursor % e;
+			for (let t = 0; t < M; t++) {
+				let n = (N + t) % e, r = n * 4, i = this.lifeDataArray[r], a = this.lifeDataArray[r + 1], o = this.currentTime - i;
+				if (i < 0 || a <= 0 || o >= a) {
+					k = n;
+					break;
+				}
+				if (o / a >= w && A === -1) A = n;
+				else if (!C) {
+					let e = this.priorityArray[n];
+					(O > e && j === -1 || O === e && e < 2 && j === -1) && (j = n);
+				}
 			}
-			let D = T * 3, O = T * 4;
-			this.positionsArray[D] = t.x, this.positionsArray[D + 1] = t.y, this.positionsArray[D + 2] = t.z, this.velocitiesArray[D] = r.x, this.velocitiesArray[D + 1] = r.y, this.velocitiesArray[D + 2] = r.z;
-			let k = i.color || $t;
-			this.colorsArray[D] = k.r, this.colorsArray[D + 1] = k.g, this.colorsArray[D + 2] = k.b;
-			let A = (i.scale ?? o.trailBaseScale) * this.density, j = (i.opacity ?? o.trailOpacity) * this.density, M = i.seed ?? Math.random();
-			this.sizesArray[T] = A, this.opacitiesArray[T] = j, this.seedsArray[T] = M, this.lifeDataArray[O] = this.currentTime, this.lifeDataArray[O + 1] = h, this.lifeDataArray[O + 2] = i.driftDelay ?? 0, this.lifeDataArray[O + 3] = M;
-			let N = !!i.isNucleus, P = i.growth ?? o.trailGrowth, F = N ? Math.max(1, Number(i.nucleusBoost ?? o.coalescenceExpansionBoost ?? 1.5)) : 1, I = N ? P * F : P, L = i.drag ?? o.trailDrag, ee = i.buoyancy ?? o.trailBuoyancy;
-			if (this.smokeParamsArray[O] = A, this.smokeParamsArray[O + 1] = I, this.smokeParamsArray[O + 2] = L, this.smokeParamsArray[O + 3] = ee, this.isLaunchArray[T] = +!!s, this.priorityArray[T] = y, this.slotCategory[T] = +!!s, this.slotMergeCount[T] = 0, this.slotBaseLife[T] = h, N && this.spatialCoalescenceEnabled && !i.disableCoalescence && e >= 64) {
-				let e = s ? 1 : i.isSmokeTrail ? 2 : 0, n = s ? f?.launchCellSize ?? 9 : i.isSmokeTrail ? f?.trailCellSize ?? 7 : f?.aerialCellSize ?? 15, r = this.computeSpatialCellKey(t.x, t.y, t.z, n, e);
-				this.spatialHash.set(r, T);
+			if (k === -1 && A !== -1 ? k = A : k === -1 && !C && j !== -1 ? k = j : k === -1 && s && e >= 64 && this.gpuParticleCount < e && (k = this.gpuParticleCount), k === -1) {
+				this.gpuCursor = (N + M) % e, p && !s && this.promoteToMacroCloud(t.x, t.y, t.z, u, d, l.r, l.g, l.b, T, D) && this.overflowMacroAbsorbCount++;
+				return;
 			}
-			let R = Math.floor(this.currentTime / Xt), z = this.currentTime + h * v, B = Math.floor(z / Xt), te = R + Math.max(1, Math.min(255, B - R)), ne = te & Qt;
-			this.expiryBuckets[ne]++, s ? (this.launchExpiryBuckets[ne]++, this.liveLaunchGpuCount++) : (this.aerialExpiryBuckets[ne]++, this.liveAerialGpuCount++), this.slotExpiryBucket[T] = te, this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
-			let V = this.currentTime + h;
-			V > this.maxAliveExpiryTime && (this.maxAliveExpiryTime = V), this.markGpuIndexDirty(T);
-			let H = (T + 1) % e;
-			H < w && (this.gpuDirtyWrapped = !0), this.gpuCursor = H, this.gpuParticleCount < e && (this.gpuParticleCount = Math.min(e, Math.max(this.gpuParticleCount, T + 1))), this.activePuffCount = this.gpuParticleCount, s ? this.activeLaunchCount = Math.min(n.capacity, this.activeLaunchCount + 1) : this.activeAerialCount = Math.min(n.capacity, this.activeAerialCount + 1);
+			let P = k, F = this.slotExpiryBucket[P];
+			if (F > this.lastSweptBucket) {
+				let e = F & Zt;
+				this.expiryBuckets[e] > 0 && this.expiryBuckets[e]--, this.slotCategory[P] === 1 ? (this.launchExpiryBuckets[e] > 0 && this.launchExpiryBuckets[e]--, this.liveLaunchGpuCount = Math.max(0, this.liveLaunchGpuCount - 1)) : (this.aerialExpiryBuckets[e] > 0 && this.aerialExpiryBuckets[e]--, this.liveAerialGpuCount = Math.max(0, this.liveAerialGpuCount - 1)), this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
+			}
+			let I = P * 3, L = P * 4;
+			this.positionsArray[I] = t.x, this.positionsArray[I + 1] = t.y, this.positionsArray[I + 2] = t.z, this.velocitiesArray[I] = r.x, this.velocitiesArray[I + 1] = r.y, this.velocitiesArray[I + 2] = r.z;
+			let ee = i.color || Qt;
+			this.colorsArray[I] = ee.r, this.colorsArray[I + 1] = ee.g, this.colorsArray[I + 2] = ee.b;
+			let R = g ? f?.stage1ScaleBoost ?? 1.32 : 1, z = (i.scale ?? o.trailBaseScale) * this.density * R, te = (i.opacity ?? o.trailOpacity) * this.density, B = i.seed ?? Math.random();
+			this.sizesArray[P] = z, this.opacitiesArray[P] = te, this.seedsArray[P] = B, this.lifeDataArray[L] = this.currentTime, this.lifeDataArray[L + 1] = x, this.lifeDataArray[L + 2] = i.driftDelay ?? 0, this.lifeDataArray[L + 3] = B;
+			let ne = !!i.isNucleus, V = i.growth ?? o.trailGrowth, H = ne ? Math.max(1, Number(i.nucleusBoost ?? o.coalescenceExpansionBoost ?? 1.5)) : 1, re = ne ? V * H : V, ie = i.drag ?? o.trailDrag, U = i.buoyancy ?? o.trailBuoyancy;
+			if (this.smokeParamsArray[L] = z, this.smokeParamsArray[L + 1] = re, this.smokeParamsArray[L + 2] = ie, this.smokeParamsArray[L + 3] = U, this.isLaunchArray[P] = +!!s, this.priorityArray[P] = O, this.slotCategory[P] = +!!s, this.slotOriginType[P] = +!!E, this.slotMergeCount[P] = 0, this.slotDissolving[P] = 0, this.slotBaseLife[P] = x, ne && this.spatialCoalescenceEnabled && !i.disableCoalescence && e >= 64) {
+				let e = s ? 1 : i.isSmokeTrail ? 2 : 0, n = s ? v?.launchCellSize ?? 9 : i.isSmokeTrail ? v?.trailCellSize ?? 7 : v?.aerialCellSize ?? 15, r = this.computeSpatialCellKey(t.x, t.y, t.z, n, e);
+				this.spatialHash.set(r, P);
+			}
+			let ae = Math.floor(this.currentTime / Yt), oe = this.currentTime + x * w, W = Math.floor(oe / Yt), se = ae + Math.max(1, Math.min(255, W - ae)), ce = se & Zt;
+			this.expiryBuckets[ce]++, s ? (this.launchExpiryBuckets[ce]++, this.liveLaunchGpuCount++) : (this.aerialExpiryBuckets[ce]++, this.liveAerialGpuCount++), this.slotExpiryBucket[P] = se, this.liveGpuCount = this.liveLaunchGpuCount + this.liveAerialGpuCount;
+			let G = this.currentTime + x;
+			G > this.maxAliveExpiryTime && (this.maxAliveExpiryTime = G), this.markGpuIndexDirty(P);
+			let K = (P + 1) % e;
+			K < N && (this.gpuDirtyWrapped = !0), this.gpuCursor = K, this.gpuParticleCount < e && (this.gpuParticleCount = Math.min(e, Math.max(this.gpuParticleCount, P + 1))), this.activePuffCount = this.gpuParticleCount, s ? this.activeLaunchCount = Math.min(n.capacity, this.activeLaunchCount + 1) : this.activeAerialCount = Math.min(n.capacity, this.activeAerialCount + 1);
 			return;
 		}
 		let l = this.maxPuffs[a] ?? 0, u = a === "launch" ? this.activeLaunchCount : this.activeAerialCount;
-		if (l === 0 || u >= l || this.puffs.length >= Jt) return;
+		if (l === 0 || u >= l || this.puffs.length >= qt) return;
 		let d = i.growth ?? o.trailGrowth, f = !!i.isHaze, p = o.hazeChance ?? .22, m = !!(i.isNucleus === void 0 ? i.isHazePromoter === void 0 ? Math.random() < p : i.isHazePromoter : i.isNucleus), h = !f && m, g = i.nucleusBoost ?? o.coalescenceExpansionBoost ?? 3.5;
 		this.puffs.push({
 			category: a,
@@ -12414,18 +12614,18 @@ var Kt = class {
 	}
 	onBurst(t = {}) {
 		if (this.quality === "off") return;
-		let r = n.SMOKE, i = en.set(t.position?.x ?? 0, t.position?.y ?? 160, t.position?.z ?? 0), a = e.MathUtils.clamp(t.intensity ?? .5, .1, 1), o = t.burstRadius ? t.burstRadius : 38 + a * 22;
+		let r = n.SMOKE, i = $t.set(t.position?.x ?? 0, t.position?.y ?? 160, t.position?.z ?? 0), a = e.MathUtils.clamp(t.intensity ?? .5, .1, 1), o = t.burstRadius ? t.burstRadius : 38 + a * 22;
 		if (this.puffs.length > 0) {
 			let e = o * (r.blastImpulseRadiusMultiplier ?? 1.5), t = (r.blastImpulseScale ?? 22) * a;
 			for (let n = 0; n < this.puffs.length; n++) {
 				let r = this.puffs[n], a = r.position.distanceTo(i);
 				if (a < e && a > .05) {
 					let n = 1 - a / e, o = n * n * t;
-					Z.copy(r.position).sub(i).normalize(), r.velocity.addScaledVector(Z, o), r.velocity.lengthSq() > 1225 && r.velocity.normalize().multiplyScalar(35);
+					nn.copy(r.position).sub(i).normalize(), r.velocity.addScaledVector(nn, o), r.velocity.lengthSq() > 1225 && r.velocity.normalize().multiplyScalar(35);
 				}
 			}
 		}
-		let s = $t;
+		let s = Qt;
 		if (t.hasCustomSmokeColor !== void 0) {
 			if (t.hasCustomSmokeColor) {
 				let n = t.smokeColorHex ?? t.smokeColor ?? t.colorHex;
@@ -12433,42 +12633,44 @@ var Kt = class {
 			}
 		} else t.hasCustomColor && t.colorHex !== void 0 && (s = new e.Color(t.colorHex));
 		if (!(t.hasBurstSmoke || t.burstSmoke || t["burst-smoke"] || Array.isArray(t.effects) && t.effects.some((e) => (typeof e == "object" && e ? e.type || e.key : e) === "burst-smoke"))) return;
-		let c = .85 + Math.random() * .55, l = .58 + Math.random() * .42, u = .85 + Math.random() * .55, d = Math.random() * Math.PI * 2, f = (Math.random() - .5) * Math.PI * .65, p = tn.set(Math.cos(f) * Math.cos(d), Math.sin(f), Math.cos(f) * Math.sin(d)).normalize(), m = Math.random() * Math.PI * 2, h = o * (.24 + .1 * a), g = this.getOccupancyPressure("aerial"), _ = this.computeSpawnLod(g);
+		let c = .85 + Math.random() * .55, l = .58 + Math.random() * .42, u = .85 + Math.random() * .55, d = Math.random() * Math.PI * 2, f = (Math.random() - .5) * Math.PI * .65, p = en.set(Math.cos(f) * Math.cos(d), Math.sin(f), Math.cos(f) * Math.sin(d)).normalize(), m = Math.random() * Math.PI * 2, h = o * (.08 + .04 * a), g = this.getOccupancyPressure("aerial"), _ = this.computeSpawnLod(g);
 		if (!_.allowCore) return;
-		let v = this.unlimited ? 4 : this.quality === "high" ? 3 : this.quality === "low" ? 1 : 2, y = _.allowLobes ? v : Math.max(1, Math.round(v * Math.max(.5, _.lodScale)));
+		let v = this.unlimited ? 6 : this.quality === "high" ? 5 : this.quality === "low" ? 2 : 3, y = _.allowLobes ? v : Math.max(1, Math.round(v * Math.max(.5, _.lodScale)));
 		for (let e = 0; e < y; e++) {
 			let t = e === 0;
-			nn.set((Math.random() - .5) * 5 * c, (Math.random() - .5) * 3.8 * l, (Math.random() - .5) * 5 * u), rn.copy(i).add(nn), Q.copy(nn).normalize().multiplyScalar(1.6 + Math.random() * 2.4);
+			tn.set((Math.random() - .5) * 3.2 * c, (Math.random() - .5) * 2.4 * l, (Math.random() - .5) * 3.2 * u), rn.copy(i).add(tn), Q.copy(tn).normalize().multiplyScalar(.4 + Math.random() * .8);
 			let n = r.burstLifeMin + Math.random() * (r.burstLifeMax - r.burstLifeMin), a = r.burstDragMin + Math.random() * (r.burstDragMax - r.burstDragMin), o = r.burstBuoyancyMin + Math.random() * (r.burstBuoyancyMax - r.burstBuoyancyMin);
 			this.spawnPuff(rn, Q, {
 				category: "aerial",
+				isBurstSmoke: !0,
 				isNucleus: t,
 				nucleusBoost: 1.4,
 				life: n,
-				scale: (r.burstBaseScale * .75 + Math.random() * 2) * _.scaleBoost,
-				growth: r.burstGrowth * .48 + Math.random() * .5,
+				scale: (r.burstBaseScale * 1.05 + Math.random() * 2.2) * _.scaleBoost,
+				growth: r.burstGrowth * .52 + Math.random() * .5,
 				drag: a,
 				buoyancy: o,
 				seed: e * .23 % 1,
-				opacity: (r.burstOpacity * .9 + Math.random() * .05) * _.opacityScale,
+				opacity: (r.burstOpacity * .95 + Math.random() * .04) * _.opacityScale,
 				color: s
 			});
 		}
 		let b = this.unlimited ? 8 : this.quality === "high" ? 6 : this.quality === "low" ? 3 : 4, x = this.unlimited || this.quality === "high" ? 2 : 1, S = _.allowLobes ? Math.max(2, Math.round(b * _.lodScale)) : 0, C = _.lodScale < .65 ? Math.max(1, x - 1) : x;
 		for (let e = 0; e < S; e++) {
 			let t = e / S * Math.PI * 2 + (Math.random() - .5) * .5, n = (Math.random() - .5) * Math.PI * .75;
-			Z.set(Math.cos(n) * Math.cos(t), Math.sin(n), Math.cos(n) * Math.sin(t)).normalize();
-			let a = Math.sin(t * 2 + m) * .25 + Math.cos(t * 3 - m * .5) * .16 + Math.sin(n * 2.5) * .14, o = Math.max(0, Z.dot(p)), d = o ** 1.6 * .4, f = Math.max(0, -Z.dot(p)) * .22, g = h * Math.max(.55, .82 + a + d - f);
-			nn.set(Z.x * g * c, Z.y * g * l, Z.z * g * u);
-			let v = o > .6 ? .95 + Math.random() * .25 : .62 + Math.random() * .28;
-			an.copy(i).add(nn);
+			nn.set(Math.cos(n) * Math.cos(t), Math.sin(n), Math.cos(n) * Math.sin(t)).normalize();
+			let a = Math.sin(t * 2 + m) * .25 + Math.cos(t * 3 - m * .5) * .16 + Math.sin(n * 2.5) * .14, o = Math.max(0, nn.dot(p)), d = o ** 1.6 * .4, f = Math.max(0, -nn.dot(p)) * .22, g = h * Math.max(.55, .82 + a + d - f);
+			tn.set(nn.x * g * c, nn.y * g * l, nn.z * g * u);
+			let v = o > .6 ? 1.15 + Math.random() * .25 : .88 + Math.random() * .26;
+			an.copy(i).add(tn);
 			let y = Math.random();
 			for (let e = 0; e < C; e++) {
 				let t = e === 0;
-				on.set((Math.random() - .5) * 5 * c, (Math.random() - .5) * 3.6 * l, (Math.random() - .5) * 5 * u), rn.copy(an).add(on), Q.copy(nn).normalize().multiplyScalar(3.2 + Math.random() * 4.5), Q.x += (Math.random() - .5) * 1.5, Q.y += .5 + Math.random() * 1.5, Q.z += (Math.random() - .5) * 1.5;
+				on.set((Math.random() - .5) * 3 * c, (Math.random() - .5) * 2.2 * l, (Math.random() - .5) * 3 * u), rn.copy(an).add(on), Q.copy(tn).normalize().multiplyScalar(.5 + Math.random() * .8), Q.x += (Math.random() - .5) * .6, Q.y += .25 + Math.random() * .6, Q.z += (Math.random() - .5) * .6;
 				let n = r.burstLifeMin + Math.random() * (r.burstLifeMax - r.burstLifeMin), i = r.burstDragMin + Math.random() * (r.burstDragMax - r.burstDragMin), a = r.burstBuoyancyMin + Math.random() * (r.burstBuoyancyMax - r.burstBuoyancyMin);
 				this.spawnPuff(rn, Q, {
 					category: "aerial",
+					isBurstSmoke: !0,
 					isNucleus: t,
 					nucleusBoost: 1.5,
 					life: n,
@@ -12485,9 +12687,9 @@ var Kt = class {
 		let w = this.unlimited ? 10 : this.quality === "high" ? 7 : this.quality === "low" ? 2 : 4, T = _.allowTufts ? Math.max(1, Math.round(w * _.lodScale)) : 0;
 		for (let e = 0; e < T; e++) {
 			let e = Math.random() * Math.PI * 2, t = (Math.random() - .5) * Math.PI * .8;
-			Z.set(Math.cos(t) * Math.cos(e), Math.sin(t), Math.cos(t) * Math.sin(e)).normalize();
+			nn.set(Math.cos(t) * Math.cos(e), Math.sin(t), Math.cos(t) * Math.sin(e)).normalize();
 			let n = h * (.82 + Math.random() * .42);
-			rn.set(i.x + Z.x * n * c, i.y + Z.y * n * l, i.z + Z.z * n * u), Q.copy(Z).multiplyScalar(3.5 + Math.random() * 4.5);
+			rn.set(i.x + nn.x * n * c, i.y + nn.y * n * l, i.z + nn.z * n * u), Q.copy(nn).multiplyScalar(3.5 + Math.random() * 4.5);
 			let a = r.burstLifeMin * .8 + Math.random() * 4, o = r.burstDragMin + Math.random() * .8, d = r.burstBuoyancyMin + Math.random() * .3;
 			this.spawnPuff(rn, Q, {
 				isNucleus: !1,
@@ -12505,11 +12707,11 @@ var Kt = class {
 			let e = this.unlimited ? 14 : this.quality === "high" ? 9 : this.quality === "low" ? 3 : 6, t = Math.max(1, Math.round(e * _.lodScale));
 			for (let e = 0; e < t; e++) {
 				let t = Math.random() * Math.PI * 2, n = (Math.random() - .5) * Math.PI * .85;
-				Z.set(Math.cos(n) * Math.cos(t), Math.sin(n), Math.cos(n) * Math.sin(t)).normalize();
+				nn.set(Math.cos(n) * Math.cos(t), Math.sin(n), Math.cos(n) * Math.sin(t)).normalize();
 				let a = o * (.28 + Math.random() * .16), d = this.quality === "low" ? 2 : 3;
 				for (let t = 1; t <= d; t++) {
 					let n = t / d, o = a * (n * .75 + .25 * Math.random());
-					rn.set(i.x + Z.x * o * c, i.y + Z.y * o * l, i.z + Z.z * o * u), Q.copy(Z).multiplyScalar((3.4 + Math.random() * 3.8) * (1.15 - n * .35)), Q.x += (Math.random() - .5) * 1.2, Q.y += .4 + Math.random() * 1, Q.z += (Math.random() - .5) * 1.2;
+					rn.set(i.x + nn.x * o * c, i.y + nn.y * o * l, i.z + nn.z * o * u), Q.copy(nn).multiplyScalar((3.4 + Math.random() * 3.8) * (1.15 - n * .35)), Q.x += (Math.random() - .5) * 1.2, Q.y += .4 + Math.random() * 1, Q.z += (Math.random() - .5) * 1.2;
 					let f = r.burstLifeMin * .85 + Math.random() * 3.5, p = r.burstDragMin + Math.random() * .6, m = r.burstBuoyancyMin + Math.random() * .25;
 					this.spawnPuff(rn, Q, {
 						isNucleus: !1,
@@ -12557,16 +12759,18 @@ var Kt = class {
 		}
 		if (this.currentTime += t, this.useGpuSimulation) {
 			this.smokeUniforms.uTime.value = this.currentTime, this.sweepExpiryBuckets(), this.updateWindVectors(), this.smokeUniforms.uWind && this.smokeUniforms.uWind.value.copy(this.currentWind);
-			let e = this.getActiveGpuCapacity();
+			let e = n.SMOKE?.spatialCoalescence?.midAirIntervalSec ?? .5;
+			this.midAirConsolidationTimer += t, this.midAirConsolidationTimer >= e && (this.midAirConsolidationTimer = 0, this.consolidateMidAirGpu()), this.updateMacroCanopy(t);
+			let r = this.getActiveGpuCapacity();
 			if (this.gpuParticleCount > 0 && this.currentTime > this.maxAliveExpiryTime) {
-				this.gpuParticleCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.expiryBuckets.fill(0), this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket.fill(-1), this.slotMergeCount.fill(0), this.slotBaseLife.fill(0), this.spatialHash.clear(), this.lastSweptBucket = Math.floor(this.currentTime / Xt), this.maxAliveExpiryTime = -Infinity, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.smokeGeometry.setDrawRange(0, 0);
+				this.gpuParticleCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.expiryBuckets.fill(0), this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket.fill(-1), this.slotMergeCount.fill(0), this.slotDissolving.fill(0), this.slotBaseLife.fill(0), this.spatialHash.clear(), this.midAirHash.clear(), this.midAirConsolidationTimer = 0, this.lastSweptBucket = Math.floor(this.currentTime / Yt), this.maxAliveExpiryTime = -Infinity, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.smokeGeometry.setDrawRange(0, 0);
 				return;
 			}
 			if (this.gpuDirtyMin !== -1) {
-				let t = this.gpuDirtyWrapped ? 0 : this.gpuDirtyMin, n = this.gpuDirtyWrapped ? e : this.gpuDirtyMax - this.gpuDirtyMin + 1;
-				this.positionsAttr.needsUpdate = !0, this.velocitiesAttr.needsUpdate = !0, this.colorsAttr.needsUpdate = !0, this.sizesAttr.needsUpdate = !0, this.opacitiesAttr.needsUpdate = !0, this.seedsAttr.needsUpdate = !0, this.lifeDataAttr.needsUpdate = !0, this.smokeParamsAttr.needsUpdate = !0, this.isLaunchAttr.needsUpdate = !0, this.positionsAttr.updateRange && (this.positionsAttr.updateRange.offset = t * 3, this.positionsAttr.updateRange.count = n * 3), this.velocitiesAttr.updateRange && (this.velocitiesAttr.updateRange.offset = t * 3, this.velocitiesAttr.updateRange.count = n * 3), this.colorsAttr.updateRange && (this.colorsAttr.updateRange.offset = t * 3, this.colorsAttr.updateRange.count = n * 3), this.sizesAttr.updateRange && (this.sizesAttr.updateRange.offset = t, this.sizesAttr.updateRange.count = n), this.opacitiesAttr.updateRange && (this.opacitiesAttr.updateRange.offset = t, this.opacitiesAttr.updateRange.count = n), this.seedsAttr.updateRange && (this.seedsAttr.updateRange.offset = t, this.seedsAttr.updateRange.count = n), this.lifeDataAttr.updateRange && (this.lifeDataAttr.updateRange.offset = t * 4, this.lifeDataAttr.updateRange.count = n * 4), this.smokeParamsAttr.updateRange && (this.smokeParamsAttr.updateRange.offset = t * 4, this.smokeParamsAttr.updateRange.count = n * 4), this.isLaunchAttr.updateRange && (this.isLaunchAttr.updateRange.offset = t, this.isLaunchAttr.updateRange.count = n), this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1;
+				let e = this.gpuDirtyWrapped ? 0 : this.gpuDirtyMin, t = this.gpuDirtyWrapped ? r : this.gpuDirtyMax - this.gpuDirtyMin + 1;
+				this.positionsAttr.needsUpdate = !0, this.velocitiesAttr.needsUpdate = !0, this.colorsAttr.needsUpdate = !0, this.sizesAttr.needsUpdate = !0, this.opacitiesAttr.needsUpdate = !0, this.seedsAttr.needsUpdate = !0, this.lifeDataAttr.needsUpdate = !0, this.smokeParamsAttr.needsUpdate = !0, this.isLaunchAttr.needsUpdate = !0, this.positionsAttr.updateRange && (this.positionsAttr.updateRange.offset = e * 3, this.positionsAttr.updateRange.count = t * 3), this.velocitiesAttr.updateRange && (this.velocitiesAttr.updateRange.offset = e * 3, this.velocitiesAttr.updateRange.count = t * 3), this.colorsAttr.updateRange && (this.colorsAttr.updateRange.offset = e * 3, this.colorsAttr.updateRange.count = t * 3), this.sizesAttr.updateRange && (this.sizesAttr.updateRange.offset = e, this.sizesAttr.updateRange.count = t), this.opacitiesAttr.updateRange && (this.opacitiesAttr.updateRange.offset = e, this.opacitiesAttr.updateRange.count = t), this.seedsAttr.updateRange && (this.seedsAttr.updateRange.offset = e, this.seedsAttr.updateRange.count = t), this.lifeDataAttr.updateRange && (this.lifeDataAttr.updateRange.offset = e * 4, this.lifeDataAttr.updateRange.count = t * 4), this.smokeParamsAttr.updateRange && (this.smokeParamsAttr.updateRange.offset = e * 4, this.smokeParamsAttr.updateRange.count = t * 4), this.isLaunchAttr.updateRange && (this.isLaunchAttr.updateRange.offset = e, this.isLaunchAttr.updateRange.count = t), this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1;
 			}
-			this.smokeGeometry.setDrawRange(0, Math.min(this.gpuParticleCount, e));
+			this.smokeGeometry.setDrawRange(0, Math.min(this.gpuParticleCount, r));
 			return;
 		}
 		let r = performance.now() / 1e3;
@@ -12643,7 +12847,7 @@ var Kt = class {
 		p > 0 ? (this.smokeGeometry.getAttribute("position").needsUpdate = !0, this.smokeGeometry.getAttribute("color").needsUpdate = !0, this.smokeGeometry.getAttribute("aSize").needsUpdate = !0, this.smokeGeometry.getAttribute("aOpacity").needsUpdate = !0, this.smokeGeometry.getAttribute("aSeed").needsUpdate = !0, this.smokeGeometry.setDrawRange(0, p)) : this.smokeGeometry.setDrawRange(0, 0);
 	}
 	clear() {
-		if (this.puffs = [], this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = Math.floor(this.currentTime / Xt), this.expiryBuckets && this.expiryBuckets.fill(0), this.launchExpiryBuckets && this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets && this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket && this.slotExpiryBucket.fill(-1), this.slotCategory && this.slotCategory.fill(0), this.slotMergeCount && this.slotMergeCount.fill(0), this.slotBaseLife && this.slotBaseLife.fill(0), this.spatialHash && this.spatialHash.clear(), this.lifeDataArray && this.lifeDataArray.fill(-999999), this.isLaunchArray && this.isLaunchArray.fill(0), this.priorityArray && this.priorityArray.fill(0), this.smokeGeometry) {
+		if (this.puffs = [], this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = Math.floor(this.currentTime / Yt), this.expiryBuckets && this.expiryBuckets.fill(0), this.launchExpiryBuckets && this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets && this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket && this.slotExpiryBucket.fill(-1), this.slotCategory && this.slotCategory.fill(0), this.slotOriginType && this.slotOriginType.fill(0), this.slotMergeCount && this.slotMergeCount.fill(0), this.slotDissolving && this.slotDissolving.fill(0), this.slotBaseLife && this.slotBaseLife.fill(0), this.spatialHash && this.spatialHash.clear(), this.midAirHash && this.midAirHash.clear(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0, this.macroClouds && (this.macroClouds.length = 0), this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroCanopyGeometry && (this.macroCanopyGeometry.instanceCount = 0), this.macroCanopyMesh && (this.macroCanopyMesh.visible = !1), this.lifeDataArray && this.lifeDataArray.fill(-999999), this.isLaunchArray && this.isLaunchArray.fill(0), this.priorityArray && this.priorityArray.fill(0), this.smokeGeometry) {
 			this.smokeGeometry.setDrawRange(0, 0);
 			let e = this.smokeGeometry.getAttribute("position");
 			e && (e.needsUpdate = !0);
@@ -13734,4 +13938,4 @@ function pn(e, t = $.DYNAMICS) {
 		summary: `Effect preview for ${e}.`
 	};
 }
-export { R as AVAILABLE_CHILD_PRESETS, j as AVAILABLE_DYNAMICS, F as AVAILABLE_EFFECT_TAGS, M as AVAILABLE_MODIFIERS, A as AVAILABLE_SHAPES, m as AtmosphereManager, t as BASE_BURST_PROFILE, T as BurstEffectProcessor, k as BurstParticleFactory, w as BurstShapeGenerator, U as COLOR_PALETTES, be as CometEntity, Kt as CometSystem, z as DEFAULT_SECOND_BURST_CHILD_CONFIG, B as DEFAULT_SECOND_BURST_CONFIG, un as EFFECT_PREVIEW_METADATA, f as EventBus, n as FIREWORK_CONFIG, st as FireworkSystem, vt as InstancedCometRenderer, Ce as InstancedShellRenderer, u as LAUNCH_ZONE_CONFIG, s as LAYER_DEFAULT, c as LAYER_REFLECTION, l as LAYER_WATER, r as PARAMETER_DESCRIPTORS, I as PRESET_TEMPLATES, $ as PREVIEW_CATEGORIES, oe as ProceduralShellGenerator, ce as ShellEntity, ie as ShellPresetFactory, ln as ShowEventDispatcher, cn as SkyLightReactionSystem, sn as SmokeSystem, g as TEXT_GLYPHS, ae as TIER_BUDGETS, N as TIMED_EFFECT_TAGS, P as TOGGLE_MODIFIER_TAGS, b as TextGlyphAtlas, ft as TrailSystem, h as atmosphereManager, G as createStarHeadMaterial, pn as getEffectPreview, i as getParameterDescriptor, L as getTemplateForPreset, p as globalEventBus, y as layoutWord, a as normalizeParameter, o as normalizePresetParameters, dn as normalizePreviewKey, W as proceduralShellGenerator, d as renderingConfig, ee as resolveFireworkComposition, V as resolveSecondBurstConfig, _ as sanitizeText, v as splitCommentIntoWords };
+export { R as AVAILABLE_CHILD_PRESETS, j as AVAILABLE_DYNAMICS, F as AVAILABLE_EFFECT_TAGS, M as AVAILABLE_MODIFIERS, A as AVAILABLE_SHAPES, m as AtmosphereManager, t as BASE_BURST_PROFILE, T as BurstEffectProcessor, k as BurstParticleFactory, w as BurstShapeGenerator, U as COLOR_PALETTES, ye as CometEntity, Gt as CometSystem, z as DEFAULT_SECOND_BURST_CHILD_CONFIG, te as DEFAULT_SECOND_BURST_CONFIG, un as EFFECT_PREVIEW_METADATA, f as EventBus, n as FIREWORK_CONFIG, ot as FireworkSystem, _t as InstancedCometRenderer, Se as InstancedShellRenderer, u as LAUNCH_ZONE_CONFIG, s as LAYER_DEFAULT, c as LAYER_REFLECTION, l as LAYER_WATER, r as PARAMETER_DESCRIPTORS, I as PRESET_TEMPLATES, $ as PREVIEW_CATEGORIES, oe as ProceduralShellGenerator, ce as ShellEntity, ie as ShellPresetFactory, ln as ShowEventDispatcher, cn as SkyLightReactionSystem, sn as SmokeSystem, g as TEXT_GLYPHS, ae as TIER_BUDGETS, N as TIMED_EFFECT_TAGS, P as TOGGLE_MODIFIER_TAGS, b as TextGlyphAtlas, dt as TrailSystem, h as atmosphereManager, G as createStarHeadMaterial, pn as getEffectPreview, i as getParameterDescriptor, L as getTemplateForPreset, p as globalEventBus, y as layoutWord, a as normalizeParameter, o as normalizePresetParameters, dn as normalizePreviewKey, W as proceduralShellGenerator, d as renderingConfig, ee as resolveFireworkComposition, V as resolveSecondBurstConfig, _ as sanitizeText, v as splitCommentIntoWords };
