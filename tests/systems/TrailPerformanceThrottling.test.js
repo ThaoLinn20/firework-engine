@@ -131,8 +131,8 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
 
     expect(trailSystem.trailParticles.length).toBeGreaterThan(0);
     const trailP = trailSystem.trailParticles[0];
-    // Chrysanthemum sparks retain rich lingering duration (> 0.8s) for full visual trails
-    expect(trailP.life).toBeGreaterThan(0.8);
+    // Chrysanthemum sparks retain lingering duration (> 0.35s) under 0.5x proportional trail scaling
+    expect(trailP.life).toBeGreaterThan(0.35);
   });
 
   it('should execute direct scalar kinematics without throwing exceptions', () => {
@@ -222,7 +222,11 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
     const lightLoadTrailsPerStar = trailSystem.trailParticles.length;
     expect(lightLoadTrailsPerStar).toBeGreaterThanOrEqual(3);
 
-    // Heavy barrage load: 6000 active stars (> startBurstCount 1800, trailLoadRatio > 0.45)
+    // Heavy barrage load: trailLoadRatio = 0.75 (> 0.45) relative to configured adaptive thresholds
+    const adaptiveCfg = FIREWORK_CONFIG.SYSTEM.trailAdaptiveThrottling;
+    const heavyCount = Math.ceil(
+      adaptiveCfg.startBurstCount + (adaptiveCfg.fullBurstCount - adaptiveCfg.startBurstCount) * 0.75
+    );
     trailSystem.clear();
     const heavyList = [createFastStar()];
     const dummyDormant = BurstParticleFactory.createParticle({
@@ -236,7 +240,7 @@ describe('Trail Performance Zero-Allocation Optimization', () => {
         effectType: 'no-trail'
       }
     });
-    for (let i = 1; i < 6000; i++) {
+    for (let i = 1; i < heavyCount; i++) {
       heavyList.push(dummyDormant);
     }
     fireworkSystem.burstParticles = heavyList;

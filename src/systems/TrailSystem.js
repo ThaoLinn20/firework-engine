@@ -157,7 +157,7 @@ export class TrailSystem {
     };
 
     this.trailMaterial = new THREE.PointsMaterial({
-      size: 8.5,
+      size: 8,
       color: 0xffffff,
       vertexColors: true,
       transparent: true,
@@ -184,15 +184,11 @@ export class TrailSystem {
           uniform float uGpuSim;
           varying vec4 vGpuTrailColor;
           varying float vGpuIsDead;
-          varying float vGpuLifeRatio;
-          varying float vGpuIsLaunch;
         ` + shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
           #include <begin_vertex>
           vGpuIsDead = 0.0;
-          vGpuLifeRatio = 0.0;
-          vGpuIsLaunch = 0.0;
           if (uGpuSim > 0.5) {
             float birthTime = aParams.x;
             float life = aParams.y;
@@ -220,42 +216,27 @@ export class TrailSystem {
                 transformed = calculatedPos;
 
                 float lifeRatio = clamp(age / life, 0.0, 1.0);
-                vGpuLifeRatio = lifeRatio;
                 float invR = max(0.0, 1.0 - lifeRatio);
                 float mode = aEffectParams.x;
-                vGpuIsLaunch = (mode > 3.5 && mode < 4.5) ? 1.0 : 0.0;
 
                 float decay = (mode == 3.0)
                   ? pow(invR, 1.6)
-                  : ((vGpuIsLaunch > 0.5) ? pow(invR, 1.65) : (invR * invR * sqrt(invR)));
-                float alphaBase = (mode == 3.0) ? 1.0 : ((vGpuIsLaunch > 0.5) ? 0.62 : 0.75);
+                  : (invR * invR * sqrt(invR));
+                float alphaBase = (mode == 3.0) ? 1.0 : 0.75;
                 float alpha = decay * aBaseColor.a * alphaBase;
                 vec3 c = aBaseColor.rgb;
 
                 if (mode == 0.0) {
-                  if (lifeRatio < 0.12) {
-                    float flashT = (1.0 - lifeRatio / 0.12) * 0.25;
-                    c.r += (max(c.r, 1.02) - c.r) * flashT;
-                    c.g += (max(c.g, 0.98) - c.g) * (flashT * 0.85);
-                    c.b += (max(c.b, 0.92) - c.b) * (flashT * 0.65);
-                  } else if (lifeRatio > 0.35) {
-                    float coolT = (lifeRatio - 0.35) / 0.65;
-                    c.r += (0.98 - c.r) * (coolT * 0.55);
-                    c.g += (0.48 - c.g) * (coolT * 0.65);
-                    c.b += (0.08 - c.b) * (coolT * 0.85);
-                  }
-                } else if (vGpuIsLaunch > 0.5) {
-                  // Launch comet tail: balanced warm incandescent plume without triggering glare washout
-                  if (lifeRatio < 0.24) {
-                    float flashT = (1.0 - lifeRatio / 0.24) * 0.36;
-                    c.r += (max(c.r, 1.02) - c.r) * flashT;
-                    c.g += (max(c.g, 0.98) - c.g) * (flashT * 0.90);
-                    c.b += (max(c.b, 0.90) - c.b) * (flashT * 0.76);
-                  } else if (lifeRatio > 0.58) {
-                    float coolT = (lifeRatio - 0.58) / 0.42;
-                    c.r += (0.96 - c.r) * (coolT * 0.45);
-                    c.g += (0.44 - c.g) * (coolT * 0.55);
-                    c.b += (0.08 - c.b) * (coolT * 0.75);
+                  if (lifeRatio < 0.15) {
+                    float flashT = (1.0 - lifeRatio / 0.15) * 0.35;
+                    c.r += (max(c.r, 1.05) - c.r) * flashT;
+                    c.g += (max(c.g, 1.02) - c.g) * (flashT * 0.857);
+                    c.b += (max(c.b, 1.0) - c.b) * (flashT * 0.714);
+                  } else if (lifeRatio > 0.65) {
+                    float coolT = (lifeRatio - 0.65) / 0.35;
+                    c.r += (0.95 - c.r) * (coolT * 0.5);
+                    c.g += (0.38 - c.g) * (coolT * 0.6);
+                    c.b += (0.05 - c.b) * (coolT * 0.8);
                   }
                 } else if (mode == 1.0) {
                   float timeMs = uTime * 1000.0 + aEffectParams.y;
@@ -289,12 +270,6 @@ export class TrailSystem {
           if (uGpuSim > 0.5 && vGpuIsDead > 0.5) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             gl_PointSize = 0.0;
-          } else if (uGpuSim > 0.5 && vGpuIsLaunch > 0.5) {
-            // Fuller glowing plume behind launching shell head, tapering down into fine embers
-            gl_PointSize = size * mix(1.22, 0.86, vGpuLifeRatio);
-          } else if (uGpuSim > 0.5) {
-            // Keep individual burst trail embers fine while lateral dispersion widens the plume
-            gl_PointSize = size * mix(0.85, 1.20, vGpuLifeRatio);
           } else {
             gl_PointSize = size;
           }
@@ -307,7 +282,6 @@ export class TrailSystem {
           uniform float uEdgeSoftness;
           uniform float uGpuSim;
           varying vec4 vGpuTrailColor;
-          varying float vGpuIsLaunch;
         ` + shader.fragmentShader.replace(
           '#include <color_fragment>',
           `
@@ -329,23 +303,27 @@ export class TrailSystem {
           float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));
           float edgeDamp = mix(1.0, 0.70, whiteness);
 
-          // Fine soft ember sparks for bursts; fuller hot incandescent core for launch trails
-          float normDist = clamp(dist / max(0.001, uEdgeSoftness), 0.0, 1.0);
-          float softHalo;
-          float emberCore;
-          vec3 emberRgb;
-          if (uGpuSim > 0.5 && vGpuIsLaunch > 0.5) {
-            softHalo = pow(1.0 - normDist, 2.0) * 0.34 * edgeDamp;
-            emberCore = exp(-normDist * normDist * 8.5) * 0.66;
-            emberRgb = mix(baseRgb, vec3(1.0, 0.96, 0.88), emberCore * 0.55);
+          vec4 stop0 = vec4(1.0, 1.0, 1.0, 1.0);
+          vec4 stop1 = vec4(baseRgb, 0.3 * edgeDamp);
+          vec4 stop2 = vec4(baseRgb, 0.13 * edgeDamp);
+          vec4 stop3 = vec4(baseRgb, 0.0);
+          
+          float outerStart = min(0.32, uEdgeSoftness * 0.45);
+          vec4 gradientColor;
+          if (dist < 0.024) {
+              gradientColor = stop0;
+          } else if (dist < min(0.125, outerStart)) {
+              float t = (dist - 0.024) / max(0.001, min(0.125, outerStart) - 0.024);
+              gradientColor = mix(stop0, stop1, t);
+          } else if (dist < outerStart) {
+              float t = (dist - min(0.125, outerStart)) / max(0.001, outerStart - min(0.125, outerStart));
+              gradientColor = mix(stop1, stop2, t);
           } else {
-            softHalo = pow(1.0 - normDist, 2.2) * 0.38 * edgeDamp;
-            emberCore = exp(-normDist * normDist * 10.0) * 0.52;
-            emberRgb = mix(baseRgb, vec3(1.0, 0.96, 0.88), emberCore * 0.50);
+              float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);
+              gradientColor = mix(stop2, stop3, t);
           }
-          float finalAlpha = clamp(emberCore + softHalo, 0.0, 1.0);
-
-          diffuseColor = vec4(emberRgb, finalAlpha * baseAlpha);
+          
+          diffuseColor = vec4(gradientColor.rgb, gradientColor.a * baseAlpha);
           `
         );
       }
@@ -443,8 +421,7 @@ export class TrailSystem {
     dragScale = 1.0,
     shimmer = false,
     phase = null,
-    exactColor = false,
-    isLaunchTrail = false
+    exactColor = false
   ) {
     const useFireworkColor = Math.random() < 0.75;
     if (exactColor) {
@@ -495,9 +472,7 @@ export class TrailSystem {
       this.paramsArray[p4 + 2] = gravityScale;
       this.paramsArray[p4 + 3] = dragScale;
 
-      const effectMode = strobe
-        ? 1.0
-        : (shimmer ? 2.0 : (exactColor ? 3.0 : (isLaunchTrail ? 4.0 : 0.0)));
+      const effectMode = strobe ? 1.0 : (shimmer ? 2.0 : (exactColor ? 3.0 : 0.0));
       const pPhase = phase !== null ? phase : Math.random() * 1000;
       const strobeFreq = 90 + Math.random() * 90;
       const dutyRatio = 0.25 + Math.random() * 0.2;

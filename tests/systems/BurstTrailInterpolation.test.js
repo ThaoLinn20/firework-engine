@@ -120,4 +120,70 @@ describe('Burst Trail Trajectory Segment Interpolation', () => {
     expect(spawnedParticles.length).toBe(1);
     expect(spawnedParticles[0].pos.x).toBeCloseTo(particle.position.x, 3);
   });
+
+  it('should scale burst trail lifetime linearly with particle maxLife relative to BURST.baseLife', () => {
+    const baseLife = FIREWORK_CONFIG.BURST.baseLife;
+    const makeBurstStar = (maxLife) => BurstParticleFactory.createParticle({
+      position: new THREE.Vector3(0, 200, 0),
+      velocity: new THREE.Vector3(5, 0, 0),
+      color: new THREE.Color(0xffd700),
+      baseColor: new THREE.Color(0xffd700),
+      maxLife,
+      effectType: 'crysanthemum-trail',
+      effectState: {
+        effectType: 'crysanthemum-trail'
+      }
+    });
+
+    const shortStar = makeBurstStar(baseLife * 0.4);
+    const baseStar = makeBurstStar(baseLife);
+    const longStar = makeBurstStar(baseLife * 2.0);
+
+    fireworkSystem.burstParticles = [shortStar];
+    fireworkSystem.updateBurstParticles(0.016);
+    const shortTrailLife = spawnedParticles[0].life;
+
+    spawnedParticles = [];
+    fireworkSystem.burstParticles = [baseStar];
+    fireworkSystem.updateBurstParticles(0.016);
+    const baseTrailLife = spawnedParticles[0].life;
+
+    spawnedParticles = [];
+    fireworkSystem.burstParticles = [longStar];
+    fireworkSystem.updateBurstParticles(0.016);
+    const longTrailLife = spawnedParticles[0].life;
+
+    expect(shortTrailLife / baseTrailLife).toBeCloseTo(0.4, 1);
+    expect(longTrailLife / baseTrailLife).toBeCloseTo(2.0, 1);
+  });
+
+  it('should assign subtle per-particle trailLifeJitter within [0.88, 1.12] to avoid uniform tail lengths', () => {
+    vi.restoreAllMocks();
+    const baseLife = FIREWORK_CONFIG.BURST.baseLife;
+    const stars = Array.from({ length: 20 }, () => BurstParticleFactory.createParticle({
+      position: new THREE.Vector3(0, 200, 0),
+      velocity: new THREE.Vector3(5, 0, 0),
+      color: new THREE.Color(0xffd700),
+      baseColor: new THREE.Color(0xffd700),
+      maxLife: baseLife,
+      effectType: 'crysanthemum-trail',
+      effectState: {
+        effectType: 'crysanthemum-trail'
+      }
+    }));
+
+    fireworkSystem.burstParticles = stars;
+    fireworkSystem.updateBurstParticles(0.016);
+
+    const jitters = stars
+      .map((s) => s.trailLifeJitter)
+      .filter((v) => v !== undefined);
+    expect(jitters.length).toBeGreaterThan(0);
+    for (const j of jitters) {
+      expect(j).toBeGreaterThanOrEqual(0.88);
+      expect(j).toBeLessThanOrEqual(1.12);
+    }
+    const uniqueCount = new Set(jitters).size;
+    expect(uniqueCount).toBeGreaterThan(1);
+  });
 });

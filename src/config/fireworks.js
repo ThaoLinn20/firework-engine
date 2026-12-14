@@ -38,8 +38,8 @@ export const FIREWORK_CONFIG = {
     // Tự động nới bước nội suy vệt đuôi khi số lượng đầu hạt nổ đồng thời lớn để tránh tràn vòng đệm GPU
     trailAdaptiveThrottling: {
       enabled: true,
-      startBurstCount: 1800,
-      fullBurstCount: 7500,
+      startBurstCount: 3500,
+      fullBurstCount: 12000,
       maxStrideMultiplier: 3.2,
       minSpawnChanceMultiplier: 0.42
     },
