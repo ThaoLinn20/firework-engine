@@ -5656,5 +5656,155 @@ export class FireworkSystem {
 
     // Update global burst particles
     this.updateBurstParticles(deltaTime);
+
+    // Feed live glowing firework particle lights (rising shells + stable burst star centroids) to Hạt khói siêu to
+    this.updateSmokeParticleLights(shells, deltaTime);
+  }
+
+  updateSmokeParticleLights(shells = [], deltaTime = 0) {
+    if (
+      !this.smokeSystem
+      || typeof this.smokeSystem.setParticleLights !== 'function'
+    ) {
+      return;
+    }
+    const pLightCfg = FIREWORK_CONFIG.SMOKE?.macroCanopy?.particleLighting;
+    if (
+      pLightCfg?.enabled === false
+      || !this.smokeSystem.macroClouds
+      || this.smokeSystem.macroClouds.length === 0
+    ) {
+      this.smokeSystem.setParticleLights([], deltaTime);
+      return;
+    }
+
+    const maxLights = Math.min(8, pLightCfg?.maxLights ?? 8);
+    if (!this._scratchSmokeParticleLights) {
+      this._scratchSmokeParticleLights = Array.from({ length: 8 }, () => ({
+        x: 0,
+        y: 0,
+        z: 0,
+        radius: 0,
+        r: 1,
+        g: 1,
+        b: 1,
+        intensity: 0
+      }));
+      this._scratchBurstClusters = Array.from({ length: 8 }, () => ({
+        key: null,
+        sumX: 0,
+        sumY: 0,
+        sumZ: 0,
+        sumR: 0,
+        sumG: 0,
+        sumB: 0,
+        sumWeight: 0,
+        count: 0
+      }));
+      this._scratchSmokeLightsOut = [];
+    }
+
+    const pool = this._scratchSmokeParticleLights;
+    const out = this._scratchSmokeLightsOut;
+    out.length = 0;
+    let count = 0;
+    const launchRadius = pLightCfg?.launchLightRadius ?? 72.0;
+    const launchIntensity = pLightCfg?.launchLightIntensity ?? 1.55;
+    const burstRadius = pLightCfg?.burstClusterRadius ?? 95.0;
+    const burstIntensity = pLightCfg?.burstClusterIntensity ?? 1.35;
+
+    // Priority 1: Active rising launching shells illuminate nearby launch & aerial Hạt khói siêu to
+    for (let i = 0; i < shells.length && count < maxLights; i++) {
+      const s = shells[i];
+      if (!s || !s.mesh || !s.mesh.position) continue;
+      const slot = pool[count++];
+      slot.x = s.mesh.position.x;
+      slot.y = s.mesh.position.y;
+      slot.z = s.mesh.position.z;
+      slot.radius = launchRadius;
+      if (s.color) {
+        slot.r = Math.max(0.25, s.color.r);
+        slot.g = Math.max(0.25, s.color.g);
+        slot.b = Math.max(0.25, s.color.b);
+      } else {
+        slot.r = 1.0;
+        slot.g = 0.85;
+        slot.b = 0.55;
+      }
+      slot.intensity = launchIntensity;
+      out.push(slot);
+    }
+
+    // Priority 2: Stable shellId centroid clustering (eliminates frame-to-frame stride index flickering)
+    const bpLen = this.burstParticles.length;
+    if (bpLen > 0 && count < maxLights) {
+      const remaining = maxLights - count;
+      const clusters = this._scratchBurstClusters;
+      let clusterCount = 0;
+      const sampleStep = Math.max(1, Math.floor(bpLen / 160));
+
+      for (let i = 0; i < bpLen; i += sampleStep) {
+        const p = this.burstParticles[i];
+        if (!p || !p.position || p.age >= p.maxLife) continue;
+        const lifeFrac = 1.0 - Math.min(1.0, p.age / Math.max(0.05, p.maxLife));
+        if (lifeFrac <= 0.08) continue;
+        const col = p.color || p.baseColor;
+        if (!col) continue;
+        const lum = col.r + col.g + col.b;
+        if (lum <= 0.05) continue;
+
+        const key = p.shellId ?? 'default';
+        let cluster = null;
+        for (let c = 0; c < clusterCount; c++) {
+          if (clusters[c].key === key) {
+            cluster = clusters[c];
+            break;
+          }
+        }
+        if (!cluster) {
+          if (clusterCount >= remaining) {
+            continue;
+          }
+          cluster = clusters[clusterCount++];
+          cluster.key = key;
+          cluster.sumX = 0;
+          cluster.sumY = 0;
+          cluster.sumZ = 0;
+          cluster.sumR = 0;
+          cluster.sumG = 0;
+          cluster.sumB = 0;
+          cluster.sumWeight = 0;
+          cluster.count = 0;
+        }
+
+        const w = Math.sqrt(lifeFrac);
+        cluster.sumX += p.position.x * w;
+        cluster.sumY += p.position.y * w;
+        cluster.sumZ += p.position.z * w;
+        cluster.sumR += Math.min(1.0, col.r) * w;
+        cluster.sumG += Math.min(1.0, col.g) * w;
+        cluster.sumB += Math.min(1.0, col.b) * w;
+        cluster.sumWeight += w;
+        cluster.count += 1;
+      }
+
+      for (let c = 0; c < clusterCount && count < maxLights; c++) {
+        const cl = clusters[c];
+        if (cl.sumWeight <= 0.001) continue;
+        const invW = 1.0 / cl.sumWeight;
+        const slot = pool[count++];
+        slot.x = cl.sumX * invW;
+        slot.y = cl.sumY * invW;
+        slot.z = cl.sumZ * invW;
+        slot.radius = burstRadius;
+        slot.r = cl.sumR * invW;
+        slot.g = cl.sumG * invW;
+        slot.b = cl.sumB * invW;
+        slot.intensity = burstIntensity * Math.min(1.0, cl.sumWeight / Math.max(1, cl.count));
+        out.push(slot);
+      }
+    }
+
+    this.smokeSystem.setParticleLights(out, deltaTime);
   }
 }

@@ -958,4 +958,95 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(smokeSystem.macroDisturbances.length).toBe(0);
     expect(smokeSystem.macroDisturbanceMetaUniform[0].y).toBe(0);
   });
+
+  it('should promote launch smoke into a dedicated ground-lifted launch macro pool with compact scale', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+    smokeSystem.setMacroCanopyMode('always');
+
+    const mc = FIREWORK_CONFIG.SMOKE.macroCanopy;
+    const launchCfg = mc.launch;
+
+    // Spawn clustered launch smoke at mortar level (y = -48) to trigger launch macro promotion
+    for (let i = 0; i < launchCfg.promoteMinMerges + 2; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(0, -48, 0),
+        new THREE.Vector3(0, 4, 0),
+        { category: 'launch', isNucleus: i === 0, scale: 12, opacity: 0.22, life: 4.5 }
+      );
+    }
+
+    const launchClouds = smokeSystem.macroClouds.filter((c) => c.pool === 'launch');
+    expect(launchClouds.length).toBe(1);
+    const lc = launchClouds[0];
+    expect(lc.targetScale).toBeGreaterThanOrEqual(launchCfg.baseScaleMin);
+    expect(lc.targetScale).toBeLessThanOrEqual(launchCfg.maxScale);
+    // Ground clearance lift prevents clipping below ground/waterline
+    expect(lc.y).toBeGreaterThanOrEqual(
+      launchCfg.groundFloorY + lc.scale * launchCfg.groundClearanceScaleFactor - 0.01
+    );
+    expect(lc.targetY).toBeGreaterThanOrEqual(
+      launchCfg.groundFloorY + lc.targetScale * launchCfg.groundClearanceScaleFactor - 0.01
+    );
+  });
+
+  it('should feed local firework particle lights into Hạt khói siêu to shader uniforms and reset on clear', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    const pLightCfg = FIREWORK_CONFIG.SMOKE.macroCanopy.particleLighting;
+    expect(smokeSystem.macroCanopyMaterial.uniforms.uParticleLightPos.value.length).toBe(pLightCfg.maxLights);
+
+    smokeSystem.setParticleLights([
+      { x: 10, y: 120, z: -5, radius: 80, r: 1.0, g: 0.4, b: 0.1, intensity: 1.4 },
+      { x: -15, y: -35, z: 8, radius: 65, r: 0.2, g: 0.8, b: 1.0, intensity: 1.2 }
+    ]);
+
+    expect(smokeSystem.macroParticleLightCountUniform.value).toBe(2);
+    expect(smokeSystem.macroParticleLightPosUniform[0].x).toBe(10);
+    expect(smokeSystem.macroParticleLightPosUniform[0].w).toBe(80);
+    expect(smokeSystem.macroParticleLightColorUniform[1].z).toBeCloseTo(1.0, 4);
+    expect(smokeSystem.macroParticleLightColorUniform[1].w).toBeCloseTo(1.2, 4);
+
+    smokeSystem.clear();
+    expect(smokeSystem.macroParticleLightCountUniform.value).toBe(0);
+    expect(smokeSystem.macroParticleLightPosUniform[0].w).toBe(0);
+  });
+
+  it('should temporally smooth smoke light color and intensity transitions without abrupt flickering', () => {
+    smokeSystem.setQuality('high');
+    smokeSystem.clear();
+
+    const lightCfg = FIREWORK_CONFIG.SMOKE.lighting;
+    expect(smokeSystem.smokeUniforms.uSmokeTintStrength.value).toBe(lightCfg.tintStrength);
+    expect(smokeSystem.smokeUniforms.uSmokeProximityExponent.value).toBe(lightCfg.proximityExponent);
+    expect(smokeSystem.macroCanopyMaterial.uniforms.uSmokeTintStrength).toBe(
+      smokeSystem.smokeUniforms.uSmokeTintStrength
+    );
+
+    // Seed initial red light synchronously
+    smokeSystem.setMultiLights([
+      { position: new THREE.Vector3(0, 150, 0), color: new THREE.Color(1, 0, 0), intensity: 1.5, radius: 300 }
+    ]);
+    expect(smokeSystem.smokeUniforms.uLightColors.value[0].r).toBeCloseTo(1.0, 3);
+
+    // Abruptly switch incoming light at same spot to pure blue with dt = 0.05s -> color lerps smoothly
+    smokeSystem.setMultiLights(
+      [
+        { position: new THREE.Vector3(2, 150, 0), color: new THREE.Color(0, 0, 1), intensity: 1.5, radius: 300 }
+      ],
+      0.05
+    );
+    const midR = smokeSystem.smokeUniforms.uLightColors.value[0].r;
+    const midB = smokeSystem.smokeUniforms.uLightColors.value[0].b;
+    expect(midR).toBeGreaterThan(0.5);
+    expect(midR).toBeLessThan(0.95);
+    expect(midB).toBeGreaterThan(0.05);
+    expect(midB).toBeLessThan(0.5);
+
+    // Removing the light with dt = 0.05s decays intensity smoothly instead of snapping to 0
+    smokeSystem.setMultiLights([], 0.05);
+    expect(smokeSystem.smokeUniforms.uLightIntensities.value[0]).toBeGreaterThan(0.5);
+    expect(smokeSystem.smokeUniforms.uLightIntensities.value[0]).toBeLessThan(1.5);
+  });
 });

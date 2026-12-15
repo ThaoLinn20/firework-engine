@@ -126,7 +126,10 @@ export class SmokeSystem {
     this.macroCanopyEnabled = this.macroCanopyMode !== 'off';
     this.maxGeneralMacroClouds = macroCfg?.maxClouds ?? 30;
     this.maxBurstTrailMacroClouds = macroCfg?.maxBurstTrailClouds ?? 45;
-    this.maxMacroClouds = this.maxGeneralMacroClouds + this.maxBurstTrailMacroClouds;
+    this.maxLaunchMacroClouds = macroCfg?.maxLaunchClouds ?? 18;
+    this.maxMacroClouds = this.maxGeneralMacroClouds
+      + this.maxBurstTrailMacroClouds
+      + this.maxLaunchMacroClouds;
     this.macroClouds = [];
     this.macroPromotionCount = 0;
     this.overflowMacroAbsorbCount = 0;
@@ -308,8 +311,20 @@ export class SmokeSystem {
       },
       uFlashRadius: {
         value: 650.0
+      },
+      uSmokeTintStrength: {
+        value: FIREWORK_CONFIG.SMOKE?.lighting?.tintStrength ?? 0.28
+      },
+      uSmokeProximityExponent: {
+        value: FIREWORK_CONFIG.SMOKE?.lighting?.proximityExponent ?? 2.8
       }
     };
+
+    // Pre-allocated slot match scratch flags for zero-allocation temporal light smoothing
+    this._matchedMultiSlotFlags = new Uint8Array(MAX_SMOKE_LIGHTS);
+    this._matchedMultiInFlags = new Uint8Array(MAX_SMOKE_LIGHTS);
+    this._matchedParticleSlotFlags = new Uint8Array(8);
+    this._matchedParticleInFlags = new Uint8Array(8);
 
     this.smokeMaterial = new THREE.PointsMaterial({
       map: this.smokeTexture,
@@ -335,6 +350,8 @@ export class SmokeSystem {
       shader.uniforms.uFlashColor = this.smokeUniforms.uFlashColor;
       shader.uniforms.uFlashIntensity = this.smokeUniforms.uFlashIntensity;
       shader.uniforms.uFlashRadius = this.smokeUniforms.uFlashRadius;
+      shader.uniforms.uSmokeTintStrength = this.smokeUniforms.uSmokeTintStrength;
+      shader.uniforms.uSmokeProximityExponent = this.smokeUniforms.uSmokeProximityExponent;
 
       shader.vertexShader = `
         uniform float uTime;
@@ -473,6 +490,8 @@ export class SmokeSystem {
         uniform vec3 uFlashColor;
         uniform float uFlashIntensity;
         uniform float uFlashRadius;
+        uniform float uSmokeTintStrength;
+        uniform float uSmokeProximityExponent;
         varying float vOpacity;
         varying float vSeed;
         varying vec3 vWorldPos;
@@ -522,7 +541,8 @@ export class SmokeSystem {
 
         // Troi dem: khoi khong tu phat sang, co mau tram toi mac dinh
         vec3 nightAmbient = diffuseColor.rgb * 0.16;
-        vec3 accumulatedDyedColor = vec3(0.0);
+        vec3 weightedTintSum = vec3(0.0);
+        float totalTintWeight = 0.0;
         float totalIllumAccum = 0.0;
 
         // Pseudo-spherical normal across billboard point sprite
@@ -584,31 +604,31 @@ export class SmokeSystem {
             }
 
             float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.35;
-
-            // Phan tich do bao hoa mau (color saturation) cua anh sang phao hoa
-            float maxChan = max(lColor.r, max(lColor.g, lColor.b));
-            float minChan = min(lColor.r, min(lColor.g, lColor.b));
-            float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;
-
-            vec3 illuminatedWhite = diffuseColor.rgb * 1.45;
-            float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);
-            vec3 dyedColor = mix(
-              illuminatedWhite,
-              lColor * 1.85,
-              dyeRatio
-            );
-
             float illumFactor = clamp(lightIllum, 0.0, 1.0);
-            accumulatedDyedColor += dyedColor * illumFactor;
-            accumulatedDyedColor += dyedColor * (max(0.0, lightIllum - 1.0) * 0.35);
-            totalIllumAccum += illumFactor;
+
+            // Proximity-dominant weighting: nearest light dominates smoke tint smoothly without hard switching
+            float proxWeight = pow(max(0.001, lightAtten), uSmokeProximityExponent) * max(0.05, illumFactor);
+            weightedTintSum += lColor * proxWeight;
+            totalTintWeight += proxWeight;
+            totalIllumAccum += lightIllum;
           }
 
           if (totalIllumAccum > 0.001) {
             float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);
+            vec3 dominantTint = totalTintWeight > 0.0001
+              ? (weightedTintSum / totalTintWeight)
+              : vec3(1.0);
+            // White-dominant smoke illuminated with a subtle tint from the nearest firework
+            vec3 illuminatedWhite = diffuseColor.rgb * 1.48;
+            vec3 softlyTinted = mix(
+              illuminatedWhite,
+              illuminatedWhite * (vec3(0.45) + dominantTint * 0.95),
+              uSmokeTintStrength
+            );
+            float energyBoost = 0.88 + min(totalIllumAccum, 1.8) * 0.24;
             diffuseColor.rgb = mix(
               nightAmbient,
-              accumulatedDyedColor,
+              softlyTinted * energyBoost,
               blendWeight
             );
           } else {
@@ -697,7 +717,9 @@ export class SmokeSystem {
     const mc = FIREWORK_CONFIG.SMOKE?.macroCanopy;
     const shapeCfg = mc?.shape || {};
     const distCfg = mc?.disturbance || {};
+    const pLightCfg = mc?.particleLighting || {};
     const maxDisturbances = 8;
+    const maxParticleLights = 8;
 
     this.macroDisturbances = [];
     this.macroDisturbancePosUniform = Array.from(
@@ -706,6 +728,15 @@ export class SmokeSystem {
     );
     this.macroDisturbanceMetaUniform = Array.from(
       { length: maxDisturbances },
+      () => new THREE.Vector4(0, 0, 0, 0)
+    );
+    this.macroParticleLightCountUniform = { value: 0.0 };
+    this.macroParticleLightPosUniform = Array.from(
+      { length: maxParticleLights },
+      () => new THREE.Vector4(0, 0, 0, 0)
+    );
+    this.macroParticleLightColorUniform = Array.from(
+      { length: maxParticleLights },
       () => new THREE.Vector4(0, 0, 0, 0)
     );
 
@@ -756,7 +787,13 @@ export class SmokeSystem {
         },
         uDisturbanceUvPush: { value: distCfg.uvPushStrength ?? 0.24 },
         uDisturbancePos: { value: this.macroDisturbancePosUniform },
-        uDisturbanceMeta: { value: this.macroDisturbanceMetaUniform }
+        uDisturbanceMeta: { value: this.macroDisturbanceMetaUniform },
+        uParticleLightCount: this.macroParticleLightCountUniform,
+        uParticleLightDye: { value: pLightCfg.dyeStrength ?? 1.95 },
+        uParticleLightPos: { value: this.macroParticleLightPosUniform },
+        uParticleLightColor: { value: this.macroParticleLightColorUniform },
+        uSmokeTintStrength: this.smokeUniforms.uSmokeTintStrength,
+        uSmokeProximityExponent: this.smokeUniforms.uSmokeProximityExponent
       },
       vertexShader: /* glsl */ `
         attribute vec3 aMacroCenter;
@@ -812,6 +849,7 @@ export class SmokeSystem {
       fragmentShader: /* glsl */ `
         #define MAX_LIGHTS 4
         #define MAX_DISTURBANCES 8
+        #define MAX_PARTICLE_LIGHTS 8
         uniform sampler2D uMap;
         uniform float uTime;
         uniform float uActiveLightCount;
@@ -824,11 +862,19 @@ export class SmokeSystem {
         uniform vec3 uFlashColor;
         uniform float uFlashIntensity;
         uniform float uFlashRadius;
+        uniform float uSmokeTintStrength;
+        uniform float uSmokeProximityExponent;
         uniform vec2 uShapeParams;
         uniform vec2 uEdgeCarve;
         uniform float uDisturbanceUvPush;
         uniform vec4 uDisturbancePos[MAX_DISTURBANCES];
         uniform vec4 uDisturbanceMeta[MAX_DISTURBANCES];
+        uniform float uParticleLightCount;
+        uniform float uParticleLightDye;
+        uniform vec4 uParticleLightPos[MAX_PARTICLE_LIGHTS];
+        uniform vec4 uParticleLightColor[MAX_PARTICLE_LIGHTS];
+        uniform float uSmokeTintStrength;
+        uniform float uSmokeProximityExponent;
 
         varying vec2 vUv;
         varying vec3 vColor;
@@ -929,7 +975,8 @@ export class SmokeSystem {
 
           vec3 baseRgb = vColor * tex.rgb;
           vec3 nightAmbient = baseRgb * 0.14;
-          vec3 accumulatedDyedColor = vec3(0.0);
+          vec3 weightedTintSum = vec3(0.0);
+          float totalTintWeight = 0.0;
           float totalIllumAccum = 0.0;
 
           float r2 = clamp(dot(centered, centered) * 4.0, 0.0, 1.0);
@@ -979,26 +1026,52 @@ export class SmokeSystem {
             }
 
             float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.25;
-
-            float maxChan = max(lColor.r, max(lColor.g, lColor.b));
-            float minChan = min(lColor.r, min(lColor.g, lColor.b));
-            float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;
-
-            vec3 illuminatedWhite = baseRgb * 1.45;
-            float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);
-            vec3 dyedColor = mix(illuminatedWhite, lColor * 1.80, dyeRatio);
-
             float illumFactor = clamp(lightIllum, 0.0, 1.0);
-            accumulatedDyedColor += dyedColor * illumFactor;
-            accumulatedDyedColor += dyedColor * (max(0.0, lightIllum - 1.0) * 0.32);
-            totalIllumAccum += illumFactor;
+            float proxWeight = pow(max(0.001, lightAtten), uSmokeProximityExponent) * max(0.05, illumFactor);
+            weightedTintSum += lColor * proxWeight;
+            totalTintWeight += proxWeight;
+            totalIllumAccum += lightIllum;
+          }
+
+          // Local firework particle illumination (rising launch shells + stable burst star centroids)
+          int activeParticleLights = int(clamp(uParticleLightCount, 0.0, float(MAX_PARTICLE_LIGHTS)));
+          for (int pIdx = 0; pIdx < MAX_PARTICLE_LIGHTS; pIdx++) {
+            if (pIdx >= activeParticleLights) break;
+            vec4 plPos = uParticleLightPos[pIdx];
+            vec4 plCol = uParticleLightColor[pIdx];
+            float plIntensity = plCol.w;
+            if (plIntensity <= 0.001 || plPos.w <= 1.0) continue;
+
+            vec3 toPl = plPos.xyz - vWorldPos;
+            float distPl = length(toPl);
+            if (distPl >= plPos.w) continue;
+
+            float plAtten = clamp(1.0 - distPl / plPos.w, 0.0, 1.0);
+            plAtten = plAtten * plAtten;
+            float plNdotL = clamp(nz * 0.65 + 0.35 + edgeScattering * 0.85, 0.25, 1.4);
+            float plIllum = plNdotL * plAtten * plIntensity * uParticleLightDye;
+            float plFactor = clamp(plIllum, 0.0, 1.0);
+
+            float proxWeight = pow(max(0.001, plAtten), uSmokeProximityExponent) * max(0.05, plFactor) * 1.15;
+            weightedTintSum += plCol.rgb * proxWeight;
+            totalTintWeight += proxWeight;
+            totalIllumAccum += plIllum;
           }
 
           vec3 finalRgb = nightAmbient;
           if (totalIllumAccum > 0.001) {
             float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);
-            vec3 avgDyed = accumulatedDyedColor / max(totalIllumAccum, 1.0);
-            finalRgb = mix(nightAmbient, avgDyed, blendWeight);
+            vec3 dominantTint = totalTintWeight > 0.0001
+              ? (weightedTintSum / totalTintWeight)
+              : vec3(1.0);
+            vec3 illuminatedWhite = baseRgb * 1.48;
+            vec3 softlyTinted = mix(
+              illuminatedWhite,
+              illuminatedWhite * (vec3(0.45) + dominantTint * 0.95),
+              uSmokeTintStrength
+            );
+            float energyBoost = 0.88 + min(totalIllumAccum, 1.8) * 0.24;
+            finalRgb = mix(nightAmbient, softlyTinted * energyBoost, blendWeight);
           }
 
           if (uFlashIntensity > 0.001) {
@@ -1007,8 +1080,9 @@ export class SmokeSystem {
             float fRad = max(10.0, uFlashRadius * 1.15);
             if (fDist < fRad) {
               float fAtten = clamp(1.0 - fDist / fRad, 0.0, 1.0);
-              fAtten = fAtten * fAtten * uFlashIntensity * 1.2;
-              finalRgb += mix(baseRgb, uFlashColor * 1.4, 0.65) * fAtten;
+              fAtten = fAtten * fAtten * uFlashIntensity * 1.0;
+              vec3 flashWhite = mix(baseRgb * 1.35, uFlashColor * 1.35, uSmokeTintStrength);
+              finalRgb += flashWhite * fAtten * 0.45;
             }
           }
 
@@ -1042,14 +1116,18 @@ export class SmokeSystem {
   isMacroCloudSaturated(cloud, mc = FIREWORK_CONFIG.SMOKE?.macroCanopy) {
     if (!cloud) return true;
     if (cloud.isSaturated) return true;
+    const isLaunchPool = cloud.pool === 'launch';
+    const launchCfg = mc?.launch;
     const maxAbsorbs = mc?.maxAbsorbs ?? 30;
     const maxAbsorbLifeRatio = mc?.maxAbsorbLifeRatio ?? 0.65;
-    const maxScale = mc?.maxScale ?? 225.0;
+    const maxScale = isLaunchPool ? (launchCfg?.maxScale ?? 95.0) : (mc?.maxScale ?? 225.0);
     const wind = this.getMacroWindDispersion();
-    const maxOpacity = (mc?.maxOpacity ?? 0.24)
+    const baseMaxOpacity = isLaunchPool ? (launchCfg?.maxOpacity ?? 0.26) : (mc?.maxOpacity ?? 0.24);
+    const maxOpacity = baseMaxOpacity
       * Math.min(1.35, Math.max(0.5, this.density))
       * wind.opacityFactor;
-    const maxLife = (mc?.maxLife ?? 32.0) * this.lifespanMultiplier;
+    const maxLife = (isLaunchPool ? (launchCfg?.maxLife ?? 24.0) : (mc?.maxLife ?? 32.0))
+      * this.lifespanMultiplier;
 
     if (
       cloud.absorbedCount >= maxAbsorbs
@@ -1132,7 +1210,10 @@ export class SmokeSystem {
     const enterOcc = pg?.enterOccupancy ?? 0.38;
     const exitOcc = pg?.exitOccupancy ?? 0.20;
     const exitHoldSec = Math.max(0.0, pg?.exitHoldSec ?? 2.0);
-    const occupancy = this.getOccupancyPressure('aerial');
+    const occupancy = Math.max(
+      this.getOccupancyPressure('aerial'),
+      this.getOccupancyPressure('launch')
+    );
 
     if (this._macroSpawnRateEma >= enterRate || occupancy >= enterOcc) {
       this._macroAutoGateActive = true;
@@ -1151,7 +1232,9 @@ export class SmokeSystem {
   }
 
   applyMacroCloudGrowth(cloud, donorScale, mc, growthMultiplier = 1.0) {
-    const maxScale = mc?.maxScale ?? 225.0;
+    const maxScale = cloud.pool === 'launch'
+      ? (mc?.launch?.maxScale ?? 95.0)
+      : (mc?.maxScale ?? 225.0);
     const scaleWeight = (mc?.absorbScaleWeight ?? 1.0) * growthMultiplier;
     const linearFactor = (mc?.absorbLinearGrowthFactor ?? 0.035) * growthMultiplier;
     const sizeDamp = Math.min(1.0, donorScale / Math.max(1.0, cloud.targetScale));
@@ -1165,19 +1248,31 @@ export class SmokeSystem {
     );
   }
 
-  tryInterceptSpawnIntoMacroCloud(x, y, z, donorScale, donorOpacity, r, g, b) {
+  tryInterceptSpawnIntoMacroCloud(x, y, z, donorScale, donorOpacity, r, g, b, isLaunchSpawn = false) {
     const mc = FIREWORK_CONFIG.SMOKE?.macroCanopy;
     if (!mc || mc.enabled === false || this.macroClouds.length === 0) {
       return false;
     }
+    if (isLaunchSpawn && mc.launch?.enabled === false) {
+      return false;
+    }
     const pg = mc.pressureGate;
-    const radiusFactor = pg?.interceptRadiusFactor ?? 0.55;
-    const minRadius = pg?.interceptMinRadius ?? 38.0;
+    const launchCfg = mc.launch;
+    const radiusFactor = isLaunchSpawn
+      ? (launchCfg?.absorbRadiusFactor ?? 0.55)
+      : (pg?.interceptRadiusFactor ?? 0.55);
+    const minRadius = isLaunchSpawn
+      ? (launchCfg?.minAbsorbRadius ?? 22.0)
+      : (pg?.interceptMinRadius ?? 38.0);
 
     let targetCloud = null;
     let bestDistSq = Infinity;
     for (let m = 0; m < this.macroClouds.length; m++) {
       const cloud = this.macroClouds[m];
+      const isCloudLaunch = cloud.pool === 'launch';
+      if (isCloudLaunch !== isLaunchSpawn) {
+        continue;
+      }
       if (this.isMacroCloudSaturated(cloud, mc)) {
         continue;
       }
@@ -1197,10 +1292,12 @@ export class SmokeSystem {
     }
 
     const wind = this.getMacroWindDispersion();
-    const maxOpacity = (mc.maxOpacity ?? 0.24)
+    const baseMaxOpacity = isLaunchSpawn ? (launchCfg?.maxOpacity ?? 0.26) : (mc.maxOpacity ?? 0.24);
+    const maxOpacity = baseMaxOpacity
       * Math.min(1.35, Math.max(0.5, this.density))
       * wind.opacityFactor;
-    const maxLife = (mc.maxLife ?? 32.0) * this.lifespanMultiplier;
+    const maxLife = (isLaunchSpawn ? (launchCfg?.maxLife ?? 24.0) : (mc.maxLife ?? 32.0))
+      * this.lifespanMultiplier;
     const interceptGrowthScale = mc.interceptGrowthScale ?? 0.45;
     const opacityStep = mc.absorbOpacityStep ?? 0.14;
     const lifeBonus = (mc.absorbLifeBonusSec ?? 0.85) * this.lifespanMultiplier * wind.lifeFactor;
@@ -1225,15 +1322,24 @@ export class SmokeSystem {
       return false;
     }
 
-    const normalizedPool = pool === 'burstTrail' ? 'burstTrail' : 'general';
+    const normalizedPool = pool === 'launch'
+      ? 'launch'
+      : (pool === 'burstTrail' ? 'burstTrail' : 'general');
+    const isLaunchPool = normalizedPool === 'launch';
+    const launchCfg = mc.launch;
+    if (isLaunchPool && launchCfg?.enabled === false) {
+      return false;
+    }
+
     const wind = this.getMacroWindDispersion();
-    const mergeRadius = (mc.mergeRadius ?? 75.0) * radiusScale;
+    const mergeRadius = (isLaunchPool ? (launchCfg?.mergeRadius ?? 36.0) : (mc.mergeRadius ?? 75.0))
+      * radiusScale;
     const mergeRadiusSq = mergeRadius * mergeRadius;
-    const maxScale = mc.maxScale ?? 225.0;
-    const maxOpacity = (mc.maxOpacity ?? 0.24)
+    const maxOpacity = (isLaunchPool ? (launchCfg?.maxOpacity ?? 0.26) : (mc.maxOpacity ?? 0.24))
       * Math.min(1.35, Math.max(0.5, this.density))
       * wind.opacityFactor;
-    const maxLife = (mc.maxLife ?? 32.0) * this.lifespanMultiplier;
+    const maxLife = (isLaunchPool ? (launchCfg?.maxLife ?? 24.0) : (mc.maxLife ?? 32.0))
+      * this.lifespanMultiplier;
 
     let nearest = null;
     let nearestDistSq = mergeRadiusSq;
@@ -1242,6 +1348,9 @@ export class SmokeSystem {
       const cloud = this.macroClouds[i];
       if (cloud.pool === normalizedPool) {
         poolCount++;
+      }
+      if ((cloud.pool === 'launch') !== isLaunchPool) {
+        continue;
       }
       if (this.isMacroCloudSaturated(cloud, mc)) continue;
       const dx = x - cloud.x;
@@ -1266,6 +1375,13 @@ export class SmokeSystem {
       nearest.targetX += (x - nearest.targetX) * 0.12;
       nearest.targetY += (y - nearest.targetY) * 0.12;
       nearest.targetZ += (z - nearest.targetZ) * 0.12;
+      if (isLaunchPool) {
+        const floorY = launchCfg?.groundFloorY ?? -46.0;
+        const clearance = nearest.targetScale * (launchCfg?.groundClearanceScaleFactor ?? 0.34);
+        if (nearest.targetY < floorY + clearance) {
+          nearest.targetY = floorY + clearance;
+        }
+      }
       nearest.life = Math.min(maxLife, nearest.life + 2.2 * this.lifespanMultiplier * wind.lifeFactor);
       nearest.absorbedCount += 1;
       this.isMacroCloudSaturated(nearest, mc);
@@ -1273,34 +1389,42 @@ export class SmokeSystem {
       return true;
     }
 
-    const poolCap = normalizedPool === 'burstTrail'
-      ? this.maxBurstTrailMacroClouds
-      : this.maxGeneralMacroClouds;
+    const poolCap = isLaunchPool
+      ? this.maxLaunchMacroClouds
+      : (normalizedPool === 'burstTrail' ? this.maxBurstTrailMacroClouds : this.maxGeneralMacroClouds);
     if (poolCount >= poolCap || this.macroClouds.length >= this.maxMacroClouds) {
       return false;
     }
 
-    const baseScaleMin = mc.baseScaleMin ?? 48.0;
-    const baseScaleMax = mc.baseScaleMax ?? 62.0;
+    const baseScaleMin = isLaunchPool ? (launchCfg?.baseScaleMin ?? 22.0) : (mc.baseScaleMin ?? 48.0);
+    const baseScaleMax = isLaunchPool ? (launchCfg?.baseScaleMax ?? 32.0) : (mc.baseScaleMax ?? 62.0);
     const initScale = Math.max(
       baseScaleMin,
       Math.min(baseScaleMax, (donorScale > 0 ? donorScale * 1.12 : baseScaleMin))
     );
     const baseOp = Math.min(
       maxOpacity,
-      (mc.baseOpacity ?? 0.11) * Math.min(1.3, Math.max(0.5, this.density)) * wind.opacityFactor
+      (isLaunchPool ? (launchCfg?.baseOpacity ?? 0.13) : (mc.baseOpacity ?? 0.11))
+        * Math.min(1.3, Math.max(0.5, this.density))
+        * wind.opacityFactor
     );
-    const lifeMin = mc.lifeMin ?? 18.0;
-    const lifeMax = mc.lifeMax ?? 26.0;
+    const lifeMin = isLaunchPool ? (launchCfg?.lifeMin ?? 12.0) : (mc.lifeMin ?? 18.0);
+    const lifeMax = isLaunchPool ? (launchCfg?.lifeMax ?? 18.0) : (mc.lifeMax ?? 26.0);
     const life = (lifeMin + Math.random() * (lifeMax - lifeMin)) * this.lifespanMultiplier;
+    let initY = y;
+    if (isLaunchPool) {
+      const floorY = launchCfg?.groundFloorY ?? -46.0;
+      const clearance = initScale * (launchCfg?.groundClearanceScaleFactor ?? 0.34);
+      initY = Math.max(initY, floorY + clearance);
+    }
 
     this.macroClouds.push({
       pool: normalizedPool,
       x,
-      y,
+      y: initY,
       z,
       targetX: x,
-      targetY: y,
+      targetY: initY,
       targetZ: z,
       scale: initScale * 0.92,
       targetScale: initScale,
@@ -1314,7 +1438,7 @@ export class SmokeSystem {
       targetB: b,
       age: 0,
       life,
-      fadeInSec: mc.fadeInSec ?? 1.4,
+      fadeInSec: isLaunchPool ? (launchCfg?.fadeInSec ?? 1.5) : (mc.fadeInSec ?? 1.4),
       rotation: (Math.random() - 0.5) * 2.0 * (mc.shape?.maxTiltRad ?? 0.36),
       rotSpeed: (Math.random() - 0.5) * 0.025,
       seed: Math.random(),
@@ -1340,20 +1464,29 @@ export class SmokeSystem {
     driftDelay,
     dissolveSec,
     reclaimProgress,
-    currentBucket
+    currentBucket,
+    isLaunchChild = false
   ) {
     const mc = FIREWORK_CONFIG.SMOKE?.macroCanopy;
     if (!this.isMacroCanopyActive() || !mc || mc.enabled === false || this.macroClouds.length === 0) {
       return false;
     }
 
-    const absorbRadiusFactor = mc.absorbRadiusFactor ?? 0.52;
-    const minAbsorbRadius = mc.minAbsorbRadius ?? 42.0;
+    const launchCfg = mc.launch;
+    const absorbRadiusFactor = isLaunchChild
+      ? (launchCfg?.absorbRadiusFactor ?? 0.55)
+      : (mc.absorbRadiusFactor ?? 0.52);
+    const minAbsorbRadius = isLaunchChild
+      ? (launchCfg?.minAbsorbRadius ?? 22.0)
+      : (mc.minAbsorbRadius ?? 42.0);
     let targetCloud = null;
     let bestDistSq = Infinity;
 
     for (let m = 0; m < this.macroClouds.length; m++) {
       const cloud = this.macroClouds[m];
+      if ((cloud.pool === 'launch') !== isLaunchChild) {
+        continue;
+      }
       if (this.isMacroCloudSaturated(cloud, mc)) {
         continue;
       }
@@ -1373,10 +1506,11 @@ export class SmokeSystem {
     }
 
     const wind = this.getMacroWindDispersion();
-    const maxOpacity = (mc.maxOpacity ?? 0.24)
+    const maxOpacity = (isLaunchChild ? (launchCfg?.maxOpacity ?? 0.26) : (mc.maxOpacity ?? 0.24))
       * Math.min(1.35, Math.max(0.5, this.density))
       * wind.opacityFactor;
-    const maxLife = (mc.maxLife ?? 32.0) * this.lifespanMultiplier;
+    const maxLife = (isLaunchChild ? (launchCfg?.maxLife ?? 24.0) : (mc.maxLife ?? 32.0))
+      * this.lifespanMultiplier;
     const opacityStep = mc.absorbOpacityStep ?? 0.14;
     const lifeBonus = (mc.absorbLifeBonusSec ?? 0.85) * this.lifespanMultiplier * wind.lifeFactor;
 
@@ -1568,18 +1702,32 @@ export class SmokeSystem {
       }
       this.isMacroCloudSaturated(cloud, mc);
 
+      const isLaunchCloud = cloud.pool === 'launch';
+      const launchCfg = mc?.launch;
+      const cloudBaseMin = isLaunchCloud ? (launchCfg?.baseScaleMin ?? 22.0) : baseScaleMin;
+      const cloudMaxScale = isLaunchCloud ? (launchCfg?.maxScale ?? 95.0) : maxScale;
+      const cloudSpan = Math.max(1.0, cloudMaxScale - cloudBaseMin);
+      const cloudBuoyancy = isLaunchCloud ? (launchCfg?.buoyancy ?? 0.55) : buoyancy;
+
       // Size-Dependent Wind Inertia: larger Hạt khói siêu to carries more inertia and drifts slower,
       // so faster downwind child smoke (~0.72x wind) naturally catches up and merges into it.
-      const sizeRatio = Math.min(1.0, Math.max(0.0, (cloud.scale - baseScaleMin) / scaleSpan));
+      const sizeRatio = Math.min(1.0, Math.max(0.0, (cloud.scale - cloudBaseMin) / cloudSpan));
       const cloudWindFactor = windFactorMax + (windFactorMin - windFactorMax) * sizeRatio;
       const windShear = 0.90 + 0.20 * cloud.seed;
       const dxWind = this.currentWind.x * windShear * cloudWindFactor * deltaTime;
-      const dyWind = (buoyancy + this.currentWind.y * 0.35) * deltaTime;
+      const dyWind = (cloudBuoyancy + this.currentWind.y * 0.35) * deltaTime;
       const dzWind = this.currentWind.z * windShear * cloudWindFactor * deltaTime;
 
       cloud.targetX += dxWind;
       cloud.targetY += dyWind;
       cloud.targetZ += dzWind;
+      if (isLaunchCloud) {
+        const floorY = launchCfg?.groundFloorY ?? -46.0;
+        const clearance = cloud.scale * (launchCfg?.groundClearanceScaleFactor ?? 0.34);
+        if (cloud.targetY < floorY + clearance) {
+          cloud.targetY = floorY + clearance;
+        }
+      }
       cloud.x += (cloud.targetX - cloud.x) * stateLerpRate;
       cloud.y += (cloud.targetY - cloud.y) * stateLerpRate;
       cloud.z += (cloud.targetZ - cloud.z) * stateLerpRate;
@@ -1601,7 +1749,7 @@ export class SmokeSystem {
       const expansionThinned = 1.0 / Math.sqrt(naturalGrowth);
       const fadeOut = Math.pow(Math.max(0.0, 1.0 - t), 1.85);
       const effectiveOpacity = cloud.opacity * fadeIn * fadeOut * expansionThinned;
-      const effectiveScale = Math.min(maxScale * 1.15, cloud.scale * naturalGrowth);
+      const effectiveScale = Math.min(cloudMaxScale * 1.15, cloud.scale * naturalGrowth);
 
       const p3 = writeIdx * 3;
       const p4 = writeIdx * 4;
@@ -1634,7 +1782,165 @@ export class SmokeSystem {
     this.macroCanopyMesh.visible = writeIdx > 0;
   }
 
-  setMultiLights(lights = []) {
+  setParticleLights(lights = [], deltaTime = 0) {
+    if (
+      !this.macroParticleLightCountUniform
+      || !this.macroParticleLightPosUniform
+      || !this.macroParticleLightColorUniform
+    ) {
+      return;
+    }
+    const pLightCfg = FIREWORK_CONFIG.SMOKE?.macroCanopy?.particleLighting;
+    if (pLightCfg?.enabled === false) {
+      this.macroParticleLightCountUniform.value = 0.0;
+      return;
+    }
+    const maxSlots = Math.min(
+      this.macroParticleLightPosUniform.length,
+      pLightCfg?.maxLights ?? 8
+    );
+    const inCount = Math.min(maxSlots, Array.isArray(lights) ? lights.length : 0);
+
+    // Synchronous path (tests / clear / dt <= 0): direct write
+    if (!(deltaTime > 0)) {
+      this.macroParticleLightCountUniform.value = inCount;
+      for (let i = 0; i < this.macroParticleLightPosUniform.length; i++) {
+        if (i < inCount && lights[i]) {
+          const l = lights[i];
+          this.macroParticleLightPosUniform[i].set(
+            l.x ?? l.position?.x ?? 0,
+            l.y ?? l.position?.y ?? 0,
+            l.z ?? l.position?.z ?? 0,
+            l.radius ?? 80.0
+          );
+          this.macroParticleLightColorUniform[i].set(
+            l.r ?? l.color?.r ?? 1.0,
+            l.g ?? l.color?.g ?? 0.9,
+            l.b ?? l.color?.b ?? 0.7,
+            l.intensity ?? 1.0
+          );
+        } else {
+          this.macroParticleLightPosUniform[i].set(0, 0, 0, 0);
+          this.macroParticleLightColorUniform[i].set(0, 0, 0, 0);
+        }
+      }
+      return;
+    }
+
+    // Temporal EMA smoothing with spatial nearest-slot matching (zero allocation, zero flicker)
+    const lightCfg = FIREWORK_CONFIG.SMOKE?.lighting;
+    const posAlpha = 1.0 - Math.exp(-(lightCfg?.lightPosLerpRate ?? 8.0) * deltaTime);
+    const colAlpha = 1.0 - Math.exp(-(lightCfg?.lightColorLerpRate ?? 4.5) * deltaTime);
+    const attackAlpha = 1.0 - Math.exp(-(lightCfg?.lightIntensityAttackRate ?? 10.0) * deltaTime);
+    const decayAlpha = 1.0 - Math.exp(-(lightCfg?.lightIntensityDecayRate ?? 3.0) * deltaTime);
+    const matchRad = lightCfg?.slotMatchRadius ?? 90.0;
+    const matchRadSq = matchRad * matchRad;
+
+    const slotMatched = this._matchedParticleSlotFlags;
+    const inMatched = this._matchedParticleInFlags;
+    slotMatched.fill(0);
+    inMatched.fill(0);
+
+    for (let j = 0; j < inCount; j++) {
+      const l = lights[j];
+      if (!l) continue;
+      const lx = l.x ?? l.position?.x ?? 0;
+      const ly = l.y ?? l.position?.y ?? 0;
+      const lz = l.z ?? l.position?.z ?? 0;
+      let bestSlot = -1;
+      let bestDistSq = matchRadSq;
+      for (let i = 0; i < maxSlots; i++) {
+        if (slotMatched[i] || this.macroParticleLightColorUniform[i].w <= 0.002) continue;
+        const p = this.macroParticleLightPosUniform[i];
+        const dx = lx - p.x;
+        const dy = ly - p.y;
+        const dz = lz - p.z;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestSlot = i;
+        }
+      }
+      if (bestSlot !== -1) {
+        slotMatched[bestSlot] = 1;
+        inMatched[j] = 1;
+        const p = this.macroParticleLightPosUniform[bestSlot];
+        const c = this.macroParticleLightColorUniform[bestSlot];
+        const tInt = Math.max(0, l.intensity ?? 1.0);
+        const intAlpha = tInt >= c.w ? attackAlpha : decayAlpha;
+        p.x += (lx - p.x) * posAlpha;
+        p.y += (ly - p.y) * posAlpha;
+        p.z += (lz - p.z) * posAlpha;
+        p.w += ((l.radius ?? 80.0) - p.w) * posAlpha;
+        c.x += ((l.r ?? l.color?.r ?? 1.0) - c.x) * colAlpha;
+        c.y += ((l.g ?? l.color?.g ?? 0.9) - c.y) * colAlpha;
+        c.z += ((l.b ?? l.color?.b ?? 0.7) - c.z) * colAlpha;
+        c.w += (tInt - c.w) * intAlpha;
+      }
+    }
+
+    for (let j = 0; j < inCount; j++) {
+      if (inMatched[j] || !lights[j]) continue;
+      const l = lights[j];
+      let targetSlot = -1;
+      let lowestInt = Infinity;
+      for (let i = 0; i < maxSlots; i++) {
+        if (slotMatched[i]) continue;
+        const w = this.macroParticleLightColorUniform[i].w;
+        if (w <= 0.002) {
+          targetSlot = i;
+          break;
+        }
+        if (w < lowestInt) {
+          lowestInt = w;
+          targetSlot = i;
+        }
+      }
+      if (targetSlot !== -1) {
+        slotMatched[targetSlot] = 1;
+        const p = this.macroParticleLightPosUniform[targetSlot];
+        const c = this.macroParticleLightColorUniform[targetSlot];
+        const lx = l.x ?? l.position?.x ?? 0;
+        const ly = l.y ?? l.position?.y ?? 0;
+        const lz = l.z ?? l.position?.z ?? 0;
+        const lr = l.r ?? l.color?.r ?? 1.0;
+        const lg = l.g ?? l.color?.g ?? 0.9;
+        const lb = l.b ?? l.color?.b ?? 0.7;
+        const tInt = Math.max(0, l.intensity ?? 1.0);
+        if (c.w <= 0.002) {
+          p.set(lx, ly, lz, l.radius ?? 80.0);
+          c.set(lr, lg, lb, tInt * attackAlpha);
+        } else {
+          p.x += (lx - p.x) * posAlpha;
+          p.y += (ly - p.y) * posAlpha;
+          p.z += (lz - p.z) * posAlpha;
+          p.w += ((l.radius ?? 80.0) - p.w) * posAlpha;
+          c.x += (lr - c.x) * colAlpha;
+          c.y += (lg - c.y) * colAlpha;
+          c.z += (lb - c.z) * colAlpha;
+          c.w += (tInt - c.w) * (tInt >= c.w ? attackAlpha : decayAlpha);
+        }
+      }
+    }
+
+    let highestActive = 0;
+    for (let i = 0; i < maxSlots; i++) {
+      const c = this.macroParticleLightColorUniform[i];
+      if (!slotMatched[i]) {
+        c.w *= (1.0 - decayAlpha);
+        if (c.w <= 0.002) {
+          c.w = 0.0;
+          this.macroParticleLightPosUniform[i].w = 0.0;
+        }
+      }
+      if (c.w > 0.002) {
+        highestActive = i + 1;
+      }
+    }
+    this.macroParticleLightCountUniform.value = highestActive;
+  }
+
+  setMultiLights(lights = [], deltaTime = 0) {
     const qualityLimits = FIREWORK_CONFIG.SMOKE?.qualityMaxLights ?? {
       low: 1,
       medium: 2,
@@ -1642,44 +1948,156 @@ export class SmokeSystem {
       unlimited: MAX_SMOKE_LIGHTS
     };
     const maxLightsByQuality = qualityLimits[this.quality] ?? MAX_SMOKE_LIGHTS;
-    const count = Math.min(
-      maxLightsByQuality,
-      Math.min(MAX_SMOKE_LIGHTS, lights.length)
-    );
-    this.smokeUniforms.uActiveLightCount.value = count;
+    const maxSlots = Math.min(maxLightsByQuality, MAX_SMOKE_LIGHTS);
+    const inCount = Math.min(maxSlots, Array.isArray(lights) ? lights.length : 0);
 
-    for (let i = 0; i < MAX_SMOKE_LIGHTS; i++) {
-      if (i < count) {
-        const light = lights[i];
-        if (light.position) {
-          this.smokeUniforms.uLightPositions.value[i].copy(light.position);
+    // Synchronous path (tests / dt <= 0): direct write for deterministic assertions
+    if (!(deltaTime > 0)) {
+      this.smokeUniforms.uActiveLightCount.value = inCount;
+
+      for (let i = 0; i < MAX_SMOKE_LIGHTS; i++) {
+        if (i < inCount) {
+          const light = lights[i];
+          if (light.position) {
+            this.smokeUniforms.uLightPositions.value[i].copy(light.position);
+          }
+          if (light.color) {
+            this.smokeUniforms.uLightColors.value[i].copy(light.color);
+          }
+          this.smokeUniforms.uLightIntensities.value[i] = Math.max(
+            0,
+            Number(light.intensity) || 0
+          );
+          this.smokeUniforms.uLightRadii.value[i] = Math.max(
+            10,
+            Number(light.radius) || 450
+          );
+        } else {
+          this.smokeUniforms.uLightIntensities.value[i] = 0.0;
         }
-        if (light.color) {
-          this.smokeUniforms.uLightColors.value[i].copy(light.color);
+      }
+
+      if (inCount > 0) {
+        const primary = lights[0];
+        if (primary.position) {
+          this.smokeUniforms.uFlashPos.value.copy(primary.position);
         }
-        this.smokeUniforms.uLightIntensities.value[i] = Math.max(
-          0,
-          Number(light.intensity) || 0
-        );
-        this.smokeUniforms.uLightRadii.value[i] = Math.max(
-          10,
-          Number(light.radius) || 450
-        );
+        if (primary.color) {
+          this.smokeUniforms.uFlashColor.value.copy(primary.color);
+        }
+        this.smokeUniforms.uFlashIntensity.value = primary.intensity || 0.0;
+        this.smokeUniforms.uFlashRadius.value = primary.radius || 650.0;
       } else {
-        this.smokeUniforms.uLightIntensities.value[i] = 0.0;
+        this.smokeUniforms.uFlashIntensity.value = 0.0;
+      }
+      return;
+    }
+
+    // Temporal EMA smoothing with spatial nearest-slot matching
+    const lightCfg = FIREWORK_CONFIG.SMOKE?.lighting;
+    const posAlpha = 1.0 - Math.exp(-(lightCfg?.lightPosLerpRate ?? 8.0) * deltaTime);
+    const colAlpha = 1.0 - Math.exp(-(lightCfg?.lightColorLerpRate ?? 4.5) * deltaTime);
+    const attackAlpha = 1.0 - Math.exp(-(lightCfg?.lightIntensityAttackRate ?? 10.0) * deltaTime);
+    const decayAlpha = 1.0 - Math.exp(-(lightCfg?.lightIntensityDecayRate ?? 3.0) * deltaTime);
+    const matchRad = lightCfg?.slotMatchRadius ?? 90.0;
+    const matchRadSq = matchRad * matchRad;
+
+    const slotMatched = this._matchedMultiSlotFlags;
+    const inMatched = this._matchedMultiInFlags;
+    slotMatched.fill(0);
+    inMatched.fill(0);
+
+    const positions = this.smokeUniforms.uLightPositions.value;
+    const colors = this.smokeUniforms.uLightColors.value;
+    const intensities = this.smokeUniforms.uLightIntensities.value;
+    const radii = this.smokeUniforms.uLightRadii.value;
+
+    for (let j = 0; j < inCount; j++) {
+      const light = lights[j];
+      if (!light || !light.position) continue;
+      let bestSlot = -1;
+      let bestDistSq = matchRadSq;
+      for (let i = 0; i < maxSlots; i++) {
+        if (slotMatched[i] || intensities[i] <= 0.002) continue;
+        const dSq = positions[i].distanceToSquared(light.position);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestSlot = i;
+        }
+      }
+      if (bestSlot !== -1) {
+        slotMatched[bestSlot] = 1;
+        inMatched[j] = 1;
+        const tInt = Math.max(0, Number(light.intensity) || 0);
+        const intAlpha = tInt >= intensities[bestSlot] ? attackAlpha : decayAlpha;
+        positions[bestSlot].lerp(light.position, posAlpha);
+        if (light.color) {
+          colors[bestSlot].lerp(light.color, colAlpha);
+        }
+        intensities[bestSlot] += (tInt - intensities[bestSlot]) * intAlpha;
+        radii[bestSlot] += (Math.max(10, Number(light.radius) || 450) - radii[bestSlot]) * posAlpha;
       }
     }
 
-    if (count > 0) {
-      const primary = lights[0];
-      if (primary.position) {
-        this.smokeUniforms.uFlashPos.value.copy(primary.position);
+    for (let j = 0; j < inCount; j++) {
+      if (inMatched[j] || !lights[j]) continue;
+      const light = lights[j];
+      let targetSlot = -1;
+      let lowestInt = Infinity;
+      for (let i = 0; i < maxSlots; i++) {
+        if (slotMatched[i]) continue;
+        if (intensities[i] <= 0.002) {
+          targetSlot = i;
+          break;
+        }
+        if (intensities[i] < lowestInt) {
+          lowestInt = intensities[i];
+          targetSlot = i;
+        }
       }
-      if (primary.color) {
-        this.smokeUniforms.uFlashColor.value.copy(primary.color);
+      if (targetSlot !== -1) {
+        slotMatched[targetSlot] = 1;
+        const tInt = Math.max(0, Number(light.intensity) || 0);
+        const tRad = Math.max(10, Number(light.radius) || 450);
+        if (intensities[targetSlot] <= 0.002) {
+          if (light.position) positions[targetSlot].copy(light.position);
+          if (light.color) colors[targetSlot].copy(light.color);
+          intensities[targetSlot] = tInt * attackAlpha;
+          radii[targetSlot] = tRad;
+        } else {
+          if (light.position) positions[targetSlot].lerp(light.position, posAlpha);
+          if (light.color) colors[targetSlot].lerp(light.color, colAlpha);
+          intensities[targetSlot] += (tInt - intensities[targetSlot]) * (tInt >= intensities[targetSlot] ? attackAlpha : decayAlpha);
+          radii[targetSlot] += (tRad - radii[targetSlot]) * posAlpha;
+        }
       }
-      this.smokeUniforms.uFlashIntensity.value = primary.intensity || 0.0;
-      this.smokeUniforms.uFlashRadius.value = primary.radius || 650.0;
+    }
+
+    let highestActive = 0;
+    let strongestIdx = -1;
+    let strongestVal = 0;
+    for (let i = 0; i < MAX_SMOKE_LIGHTS; i++) {
+      if (i >= maxSlots || !slotMatched[i]) {
+        intensities[i] *= (1.0 - decayAlpha);
+        if (intensities[i] <= 0.002) {
+          intensities[i] = 0.0;
+        }
+      }
+      if (intensities[i] > 0.002) {
+        highestActive = i + 1;
+        if (intensities[i] > strongestVal) {
+          strongestVal = intensities[i];
+          strongestIdx = i;
+        }
+      }
+    }
+    this.smokeUniforms.uActiveLightCount.value = highestActive;
+
+    if (strongestIdx !== -1) {
+      this.smokeUniforms.uFlashPos.value.copy(positions[strongestIdx]);
+      this.smokeUniforms.uFlashColor.value.copy(colors[strongestIdx]);
+      this.smokeUniforms.uFlashIntensity.value = intensities[strongestIdx];
+      this.smokeUniforms.uFlashRadius.value = radii[strongestIdx];
     } else {
       this.smokeUniforms.uFlashIntensity.value = 0.0;
     }
@@ -1978,18 +2396,28 @@ export class SmokeSystem {
     this.markGpuIndexDirty(slotIdx);
 
     const mc = FIREWORK_CONFIG.SMOKE?.macroCanopy;
+    const launchCfg = mc?.launch;
+    const canPromoteLaunch = isLaunchCat && launchCfg?.enabled !== false;
+    const promoteMinMerges = isLaunchCat
+      ? (launchCfg?.promoteMinMerges ?? 4)
+      : (mc?.promoteMinMerges ?? 5);
+    const promoteMinScale = isLaunchCat
+      ? (launchCfg?.promoteMinScale ?? 24.0)
+      : (mc?.promoteMinScale ?? 44.0);
     if (
-      !isLaunchCat
+      (!isLaunchCat || canPromoteLaunch)
       && this.isMacroCanopyActive()
       && mc?.enabled !== false
       && (
-        this.slotMergeCount[slotIdx] >= (mc?.promoteMinMerges ?? 5)
-        || nextScale >= (mc?.promoteMinScale ?? 44.0)
+        this.slotMergeCount[slotIdx] >= promoteMinMerges
+        || nextScale >= promoteMinScale
       )
     ) {
-      const targetPool = (this.slotOriginType[slotIdx] === 1 || options.isSmokeTrail || options.isBurstSmoke || options.category === 'burst')
-        ? 'burstTrail'
-        : 'general';
+      const targetPool = isLaunchCat
+        ? 'launch'
+        : ((this.slotOriginType[slotIdx] === 1 || options.isSmokeTrail || options.isBurstSmoke || options.category === 'burst')
+          ? 'burstTrail'
+          : 'general');
       this.promoteToMacroCloud(
         estX,
         estY,
@@ -2043,7 +2471,8 @@ export class SmokeSystem {
       }
 
       const isLaunchCat = this.slotCategory[i] === 1;
-      if (isLaunchCat) {
+      const launchMacroEnabled = FIREWORK_CONFIG.SMOKE?.macroCanopy?.launch?.enabled !== false;
+      if (isLaunchCat && !launchMacroEnabled) {
         continue;
       }
 
@@ -2055,7 +2484,8 @@ export class SmokeSystem {
       }
 
       const age = this.currentTime - birthTime;
-      if (age < minAge || age >= curLife) {
+      const effectiveMinAge = isLaunchCat ? minAge * 0.65 : minAge;
+      if (age < effectiveMinAge || age >= curLife) {
         continue;
       }
 
@@ -2064,7 +2494,7 @@ export class SmokeSystem {
         continue;
       }
 
-      const cellSize = (sc.aerialCellSize ?? 18.0) * cellScale;
+      const cellSize = (isLaunchCat ? (sc.launchCellSize ?? 10.0) : (sc.aerialCellSize ?? 18.0)) * cellScale;
 
       const p3 = i * 3;
       const dragScale = Math.max(0.001, this.smokeParamsArray[p4 + 2] || 1.0);
@@ -2104,7 +2534,8 @@ export class SmokeSystem {
           driftDelay,
           dissolveSec,
           reclaimProgress,
-          currentBucket
+          currentBucket,
+          isLaunchCat
         )
       ) {
         mergedThisPass++;
@@ -2112,14 +2543,14 @@ export class SmokeSystem {
         continue;
       }
 
-      // Priority 2: When 2+ mature aerial puffs gather in the same cell, spawn/feed a Hạt khói siêu to
+      // Priority 2: When 2+ mature puffs gather in the same cell, spawn/feed a Hạt khói siêu to
       // smoothly on CPU while leaving both GPU puffs 100% untouched to expand and fade out naturally.
       const cellKey = this.computeSpatialCellKey(
         estX,
         estY,
         estZ,
         cellSize,
-        0
+        isLaunchCat ? 1 : 0
       );
 
       const hostIdx = this.midAirHash.get(cellKey);
@@ -2137,9 +2568,11 @@ export class SmokeSystem {
       const avgG = (this.colorsArray[h3 + 1] + this.colorsArray[p3 + 1]) * 0.5;
       const avgB = (this.colorsArray[h3 + 2] + this.colorsArray[p3 + 2]) * 0.5;
 
-      const targetPool = (this.slotOriginType[hostIdx] === 1 || this.slotOriginType[i] === 1)
-        ? 'burstTrail'
-        : 'general';
+      const targetPool = isLaunchCat
+        ? 'launch'
+        : ((this.slotOriginType[hostIdx] === 1 || this.slotOriginType[i] === 1)
+          ? 'burstTrail'
+          : 'general');
 
       if (
         this.promoteToMacroCloud(
@@ -2559,9 +2992,7 @@ export class SmokeSystem {
       this.sweepExpiryBuckets();
 
       const isLaunchCat = category === 'launch';
-      if (!isLaunchCat) {
-        this._macroSpawnAccumulator += 1;
-      }
+      this._macroSpawnAccumulator += 1;
       const pColorPre = options.color || DEFAULT_SMOKE_COLOR;
       const baseScalePre = (options.scale ?? cfg.trailBaseScale) * this.density;
       const baseOpacityPre = (options.opacity ?? cfg.trailOpacity) * this.density;
@@ -2569,8 +3000,7 @@ export class SmokeSystem {
       // Spawn-time Interception in heavy-smoke auto mode: absorb incoming small puffs directly
       // into an existing nearby non-saturated Hạt khói siêu to at 0 GPU slot cost (replaces small puffs smoothly).
       if (
-        !isLaunchCat
-        && !options.disableCoalescence
+        !options.disableCoalescence
         && this.macroCanopyMode === 'auto'
         && this._macroAutoGateActive
         && this.macroClouds.length > 0
@@ -2582,7 +3012,8 @@ export class SmokeSystem {
           baseOpacityPre,
           pColorPre.r,
           pColorPre.g,
-          pColorPre.b
+          pColorPre.b,
+          isLaunchCat
         )
       ) {
         this.macroSpawnInterceptCount++;
@@ -3959,6 +4390,7 @@ export class SmokeSystem {
       this.macroDisturbances.length = 0;
     }
     this.updateMacroDisturbances(0);
+    this.setParticleLights([]);
     this.macroPromotionCount = 0;
     this.overflowMacroAbsorbCount = 0;
     this.macroSpawnInterceptCount = 0;

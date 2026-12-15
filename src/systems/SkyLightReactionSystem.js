@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { globalEventBus } from '../core/EventBus.js';
+import { FIREWORK_CONFIG } from '../config/fireworks.js';
 
 export class SkyLightReactionSystem {
   constructor(
@@ -118,14 +119,19 @@ export class SkyLightReactionSystem {
       const flashPeak = Math.exp(-7.5 * reaction.age) * reaction.intensity * 1.6;
       const starFuel = Math.pow(Math.max(0.0, 1.0 - tStar), 1.2);
       let starRadiance = reaction.intensity * 0.9 * starFuel;
+      let smokeStarRadiance = starRadiance;
 
       if (reaction.isStrobe) {
         const strobePhase = Math.sin(reaction.age * 36.0);
         const strobeMultiplier = strobePhase > 0.0 ? 1.4 : 0.2;
+        const strobeSmokeDamping = FIREWORK_CONFIG.SMOKE?.lighting?.strobeSmokeDamping ?? 0.12;
+        const smokeStrobeMul = 1.0 + (strobeMultiplier - 1.0) * strobeSmokeDamping;
         starRadiance *= strobeMultiplier;
+        smokeStarRadiance *= smokeStrobeMul;
       }
 
       const localIntensity = flashPeak + starRadiance;
+      const smokeLocalIntensity = flashPeak + smokeStarRadiance;
       const lightRadius = THREE.MathUtils.lerp(
         180.0,
         420.0,
@@ -136,17 +142,17 @@ export class SkyLightReactionSystem {
         ? reaction.color.clone().lerp(reaction.color2, tStar)
         : reaction.color;
 
-      if (localIntensity > 0.005) {
+      if (smokeLocalIntensity > 0.005) {
         activeSmokeLights.push({
           position: reaction.position,
           color: lightColor,
           intensity: THREE.MathUtils.clamp(
-            localIntensity * 1.35,
+            smokeLocalIntensity * 1.35,
             0.0,
             1.8
           ),
           radius: lightRadius,
-          weight: localIntensity
+          weight: smokeLocalIntensity
         });
       }
 
@@ -181,7 +187,7 @@ export class SkyLightReactionSystem {
 
     if (this.smokeSystem) {
       if (typeof this.smokeSystem.setMultiLights === 'function') {
-        this.smokeSystem.setMultiLights(activeSmokeLights);
+        this.smokeSystem.setMultiLights(activeSmokeLights, deltaTime);
       } else if (typeof this.smokeSystem.setBurstFlash === 'function') {
         if (activeSmokeLights.length > 0) {
           this.smokeSystem.setBurstFlash(
@@ -335,7 +341,7 @@ export class SkyLightReactionSystem {
 
     if (this.smokeSystem) {
       if (typeof this.smokeSystem.setMultiLights === 'function') {
-        this.smokeSystem.setMultiLights(activeSmokeLights);
+        this.smokeSystem.setMultiLights(activeSmokeLights, deltaTime);
       } else if (typeof this.smokeSystem.setBurstFlash === 'function') {
         if (activeSmokeLights.length > 0) {
           this.smokeSystem.setBurstFlash(

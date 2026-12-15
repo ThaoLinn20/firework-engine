@@ -697,6 +697,28 @@ export const FIREWORK_CONFIG = {
       enabled: true,
       maxClouds: 30,
       maxBurstTrailClouds: 45,
+      maxLaunchClouds: 18,
+      // Cau hinh rieng cho Hat khoi sieu to phat sinh tu khoi launch sat be phong (nho gon hon, nang nhe de tranh lun dat)
+      launch: {
+        enabled: true,
+        promoteMinMerges: 4,
+        promoteMinScale: 24.0,
+        mergeRadius: 36.0,
+        baseScaleMin: 22.0,
+        baseScaleMax: 32.0,
+        maxScale: 95.0,
+        baseOpacity: 0.13,
+        maxOpacity: 0.26,
+        lifeMin: 12.0,
+        lifeMax: 18.0,
+        maxLife: 24.0,
+        fadeInSec: 1.5,
+        buoyancy: 0.55,
+        groundFloorY: -46.0,
+        groundClearanceScaleFactor: 0.34,
+        absorbRadiusFactor: 0.55,
+        minAbsorbRadius: 22.0
+      },
       promoteMinMerges: 5,
       promoteMinScale: 44.0,
       mergeRadius: 75.0,
@@ -765,6 +787,16 @@ export const FIREWORK_CONFIG = {
         launchStrength: 0.72,
         launchMinStepDist: 10.0,
         uvPushStrength: 0.24
+      },
+      // Anh sang cuc bo tu cac hat phao dang chay (dau phao launch + cum sao burst/comet) chieu len Hat khoi sieu to
+      particleLighting: {
+        enabled: true,
+        maxLights: 8,
+        launchLightRadius: 72.0,
+        launchLightIntensity: 1.55,
+        burstClusterRadius: 95.0,
+        burstClusterIntensity: 1.35,
+        dyeStrength: 1.95
       }
     },
     // Cơ chế bảo toàn >= 80% khói hiện có + 100% Macro Cloud và thác xử lý khói sinh sau (Overflow Cascade)
@@ -783,6 +815,17 @@ export const FIREWORK_CONFIG = {
       medium: 2,
       high: 4,
       unlimited: 4
+    },
+    // Cau hinh hat sang khoi thong nhat (uu tien nguon gan nhat, chuyen mau muot khong nhap nhay, nen trang khoi pha nhe mau hat)
+    lighting: {
+      tintStrength: 0.28,
+      proximityExponent: 2.8,
+      lightPosLerpRate: 8.0,
+      lightColorLerpRate: 4.5,
+      lightIntensityAttackRate: 10.0,
+      lightIntensityDecayRate: 3.0,
+      strobeSmokeDamping: 0.12,
+      slotMatchRadius: 90.0
     },
     // Hệ số sóng xung kích vụ nổ đẩy dạt khói hiện hữu
     blastImpulseScale: 22.0,

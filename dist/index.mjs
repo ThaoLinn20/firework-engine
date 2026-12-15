@@ -503,6 +503,27 @@ var t = {
 			enabled: !0,
 			maxClouds: 30,
 			maxBurstTrailClouds: 45,
+			maxLaunchClouds: 18,
+			launch: {
+				enabled: !0,
+				promoteMinMerges: 4,
+				promoteMinScale: 24,
+				mergeRadius: 36,
+				baseScaleMin: 22,
+				baseScaleMax: 32,
+				maxScale: 95,
+				baseOpacity: .13,
+				maxOpacity: .26,
+				lifeMin: 12,
+				lifeMax: 18,
+				maxLife: 24,
+				fadeInSec: 1.5,
+				buoyancy: .55,
+				groundFloorY: -46,
+				groundClearanceScaleFactor: .34,
+				absorbRadiusFactor: .55,
+				minAbsorbRadius: 22
+			},
 			promoteMinMerges: 5,
 			promoteMinScale: 44,
 			mergeRadius: 75,
@@ -568,6 +589,15 @@ var t = {
 				launchStrength: .72,
 				launchMinStepDist: 10,
 				uvPushStrength: .24
+			},
+			particleLighting: {
+				enabled: !0,
+				maxLights: 8,
+				launchLightRadius: 72,
+				launchLightIntensity: 1.55,
+				burstClusterRadius: 95,
+				burstClusterIntensity: 1.35,
+				dyeStrength: 1.95
 			}
 		},
 		overflowCascade: {
@@ -584,6 +614,16 @@ var t = {
 			medium: 2,
 			high: 4,
 			unlimited: 4
+		},
+		lighting: {
+			tintStrength: .28,
+			proximityExponent: 2.8,
+			lightPosLerpRate: 8,
+			lightColorLerpRate: 4.5,
+			lightIntensityAttackRate: 10,
+			lightIntensityDecayRate: 3,
+			strobeSmokeDamping: .12,
+			slotMatchRadius: 90
 		},
 		blastImpulseScale: 22,
 		blastImpulseRadiusMultiplier: 1.5,
@@ -11178,7 +11218,75 @@ var Le = new e.Vector3(), Re = new e.Vector3(), ze = new e.Vector3(), Be = new e
 		for (let n of this.activeFireworks) n.type === "shell" && this.handleShellUpdate(n, e, t);
 		this.activeFireworks = this.activeFireworks.filter((e) => !t.includes(e));
 		let n = this.activeFireworks.filter((e) => e.type === "shell");
-		this.instancedShellRenderer.update(n), this.updateBurstParticles(e);
+		this.instancedShellRenderer.update(n), this.updateBurstParticles(e), this.updateSmokeParticleLights(n, e);
+	}
+	updateSmokeParticleLights(e = [], t = 0) {
+		if (!this.smokeSystem || typeof this.smokeSystem.setParticleLights != "function") return;
+		let r = n.SMOKE?.macroCanopy?.particleLighting;
+		if (r?.enabled === !1 || !this.smokeSystem.macroClouds || this.smokeSystem.macroClouds.length === 0) {
+			this.smokeSystem.setParticleLights([], t);
+			return;
+		}
+		let i = Math.min(8, r?.maxLights ?? 8);
+		this._scratchSmokeParticleLights || (this._scratchSmokeParticleLights = Array.from({ length: 8 }, () => ({
+			x: 0,
+			y: 0,
+			z: 0,
+			radius: 0,
+			r: 1,
+			g: 1,
+			b: 1,
+			intensity: 0
+		})), this._scratchBurstClusters = Array.from({ length: 8 }, () => ({
+			key: null,
+			sumX: 0,
+			sumY: 0,
+			sumZ: 0,
+			sumR: 0,
+			sumG: 0,
+			sumB: 0,
+			sumWeight: 0,
+			count: 0
+		})), this._scratchSmokeLightsOut = []);
+		let a = this._scratchSmokeParticleLights, o = this._scratchSmokeLightsOut;
+		o.length = 0;
+		let s = 0, c = r?.launchLightRadius ?? 72, l = r?.launchLightIntensity ?? 1.55, u = r?.burstClusterRadius ?? 95, d = r?.burstClusterIntensity ?? 1.35;
+		for (let t = 0; t < e.length && s < i; t++) {
+			let n = e[t];
+			if (!n || !n.mesh || !n.mesh.position) continue;
+			let r = a[s++];
+			r.x = n.mesh.position.x, r.y = n.mesh.position.y, r.z = n.mesh.position.z, r.radius = c, n.color ? (r.r = Math.max(.25, n.color.r), r.g = Math.max(.25, n.color.g), r.b = Math.max(.25, n.color.b)) : (r.r = 1, r.g = .85, r.b = .55), r.intensity = l, o.push(r);
+		}
+		let f = this.burstParticles.length;
+		if (f > 0 && s < i) {
+			let e = i - s, t = this._scratchBurstClusters, n = 0, r = Math.max(1, Math.floor(f / 160));
+			for (let i = 0; i < f; i += r) {
+				let r = this.burstParticles[i];
+				if (!r || !r.position || r.age >= r.maxLife) continue;
+				let a = 1 - Math.min(1, r.age / Math.max(.05, r.maxLife));
+				if (a <= .08) continue;
+				let o = r.color || r.baseColor;
+				if (!o || o.r + o.g + o.b <= .05) continue;
+				let s = r.shellId ?? "default", c = null;
+				for (let e = 0; e < n; e++) if (t[e].key === s) {
+					c = t[e];
+					break;
+				}
+				if (!c) {
+					if (n >= e) continue;
+					c = t[n++], c.key = s, c.sumX = 0, c.sumY = 0, c.sumZ = 0, c.sumR = 0, c.sumG = 0, c.sumB = 0, c.sumWeight = 0, c.count = 0;
+				}
+				let l = Math.sqrt(a);
+				c.sumX += r.position.x * l, c.sumY += r.position.y * l, c.sumZ += r.position.z * l, c.sumR += Math.min(1, o.r) * l, c.sumG += Math.min(1, o.g) * l, c.sumB += Math.min(1, o.b) * l, c.sumWeight += l, c.count += 1;
+			}
+			for (let e = 0; e < n && s < i; e++) {
+				let n = t[e];
+				if (n.sumWeight <= .001) continue;
+				let r = 1 / n.sumWeight, i = a[s++];
+				i.x = n.sumX * r, i.y = n.sumY * r, i.z = n.sumZ * r, i.radius = u, i.r = n.sumR * r, i.g = n.sumG * r, i.b = n.sumB * r, i.intensity = d * Math.min(1, n.sumWeight / Math.max(1, n.count)), o.push(i);
+			}
+		}
+		this.smokeSystem.setParticleLights(o, t);
 	}
 }, ct = n.GRAVITY, lt = new e.Color(16766720), ut = new e.Color(16766842), dt = new e.Color();
 n.SYSTEM.maxTrailParticles;
@@ -12093,7 +12201,7 @@ var Kt = class {
 		let a = d.smoke?.maxGpuParticles ?? n.SMOKE?.maxGpuParticles ?? 35e3;
 		this.maxGpuSmokeParticles = a, this.allocatedCapacity = Math.max(Jt, a), this.gpuCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.currentTime = 0, this.expiryBuckets = new Int32Array(Zt), this.launchExpiryBuckets = new Int32Array(Zt), this.aerialExpiryBuckets = new Int32Array(Zt), this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = 0, this.slotExpiryBucket = new Int32Array(this.allocatedCapacity), this.slotExpiryBucket.fill(-1), this.slotCategory = new Uint8Array(this.allocatedCapacity), this.slotOriginType = new Uint8Array(this.allocatedCapacity), this.slotMergeCount = new Uint8Array(this.allocatedCapacity), this.slotDissolving = new Uint8Array(this.allocatedCapacity), this.slotContributed = this.slotDissolving, this.slotBaseLife = new Float32Array(this.allocatedCapacity), this.spatialHash = /* @__PURE__ */ new Map(), this.midAirHash = /* @__PURE__ */ new Map(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0;
 		let o = n.SMOKE?.macroCanopy, s = r.macroCanopyMode ?? (r.macroCanopy === !1 ? "off" : r.macroCanopy === !0 ? "always" : d.smoke?.macroMode ?? (o?.enabled === !1 ? "off" : o?.pressureGate?.defaultMode ?? "always"));
-		this.macroCanopyMode = this.normalizeMacroCanopyMode(s), this.macroCanopyEnabled = this.macroCanopyMode !== "off", this.maxGeneralMacroClouds = o?.maxClouds ?? 30, this.maxBurstTrailMacroClouds = o?.maxBurstTrailClouds ?? 45, this.maxMacroClouds = this.maxGeneralMacroClouds + this.maxBurstTrailMacroClouds, this.macroClouds = [], this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroSpawnInterceptCount = 0, this._macroSpawnAccumulator = 0, this._macroSpawnRateEma = 0, this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0, this.spatialCoalescenceEnabled = r.spatialCoalescence === void 0 ? !!(n.SMOKE?.spatialCoalescence?.enabled ?? !0) : !!r.spatialCoalescence, this.smokeTexture = this.createSmokeTexture(), this.puffs = [], this.eventSubscriptions = [], this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.updateWindVectors(), this.positionsArray = new Float32Array(this.allocatedCapacity * 3), this.velocitiesArray = new Float32Array(this.allocatedCapacity * 3), this.colorsArray = new Float32Array(this.allocatedCapacity * 3), this.sizesArray = new Float32Array(this.allocatedCapacity), this.opacitiesArray = new Float32Array(this.allocatedCapacity), this.seedsArray = new Float32Array(this.allocatedCapacity), this.lifeDataArray = new Float32Array(this.allocatedCapacity * 4), this.smokeParamsArray = new Float32Array(this.allocatedCapacity * 4), this.isLaunchArray = new Float32Array(this.allocatedCapacity), this.priorityArray = new Uint8Array(this.allocatedCapacity), this.lifeDataArray.fill(-999999), this.smokeGeometry = new e.BufferGeometry(), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 3), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("color", this.colorsAttr), this.sizesAttr = new e.BufferAttribute(this.sizesArray, 1), this.sizesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSize", this.sizesAttr), this.opacitiesAttr = new e.BufferAttribute(this.opacitiesArray, 1), this.opacitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aOpacity", this.opacitiesAttr), this.seedsAttr = new e.BufferAttribute(this.seedsArray, 1), this.seedsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSeed", this.seedsAttr), this.lifeDataAttr = new e.BufferAttribute(this.lifeDataArray, 4), this.lifeDataAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aLifeData", this.lifeDataAttr), this.smokeParamsAttr = new e.BufferAttribute(this.smokeParamsArray, 4), this.smokeParamsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSmokeParams", this.smokeParamsAttr), this.isLaunchAttr = new e.BufferAttribute(this.isLaunchArray, 1), this.isLaunchAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aIsLaunch", this.isLaunchAttr), this.smokeUniforms = {
+		this.macroCanopyMode = this.normalizeMacroCanopyMode(s), this.macroCanopyEnabled = this.macroCanopyMode !== "off", this.maxGeneralMacroClouds = o?.maxClouds ?? 30, this.maxBurstTrailMacroClouds = o?.maxBurstTrailClouds ?? 45, this.maxLaunchMacroClouds = o?.maxLaunchClouds ?? 18, this.maxMacroClouds = this.maxGeneralMacroClouds + this.maxBurstTrailMacroClouds + this.maxLaunchMacroClouds, this.macroClouds = [], this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroSpawnInterceptCount = 0, this._macroSpawnAccumulator = 0, this._macroSpawnRateEma = 0, this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0, this.spatialCoalescenceEnabled = r.spatialCoalescence === void 0 ? !!(n.SMOKE?.spatialCoalescence?.enabled ?? !0) : !!r.spatialCoalescence, this.smokeTexture = this.createSmokeTexture(), this.puffs = [], this.eventSubscriptions = [], this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.updateWindVectors(), this.positionsArray = new Float32Array(this.allocatedCapacity * 3), this.velocitiesArray = new Float32Array(this.allocatedCapacity * 3), this.colorsArray = new Float32Array(this.allocatedCapacity * 3), this.sizesArray = new Float32Array(this.allocatedCapacity), this.opacitiesArray = new Float32Array(this.allocatedCapacity), this.seedsArray = new Float32Array(this.allocatedCapacity), this.lifeDataArray = new Float32Array(this.allocatedCapacity * 4), this.smokeParamsArray = new Float32Array(this.allocatedCapacity * 4), this.isLaunchArray = new Float32Array(this.allocatedCapacity), this.priorityArray = new Uint8Array(this.allocatedCapacity), this.lifeDataArray.fill(-999999), this.smokeGeometry = new e.BufferGeometry(), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 3), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("color", this.colorsAttr), this.sizesAttr = new e.BufferAttribute(this.sizesArray, 1), this.sizesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSize", this.sizesAttr), this.opacitiesAttr = new e.BufferAttribute(this.opacitiesArray, 1), this.opacitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aOpacity", this.opacitiesAttr), this.seedsAttr = new e.BufferAttribute(this.seedsArray, 1), this.seedsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSeed", this.seedsAttr), this.lifeDataAttr = new e.BufferAttribute(this.lifeDataArray, 4), this.lifeDataAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aLifeData", this.lifeDataAttr), this.smokeParamsAttr = new e.BufferAttribute(this.smokeParamsArray, 4), this.smokeParamsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSmokeParams", this.smokeParamsAttr), this.isLaunchAttr = new e.BufferAttribute(this.isLaunchArray, 1), this.isLaunchAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aIsLaunch", this.isLaunchAttr), this.smokeUniforms = {
 			uTime: { value: 0 },
 			uGpuSim: { value: +!!this.useGpuSimulation },
 			uWind: { value: this.currentWind },
@@ -12121,8 +12229,10 @@ var Kt = class {
 			uFlashPos: { value: new e.Vector3(0, 100, 0) },
 			uFlashColor: { value: new e.Color(0) },
 			uFlashIntensity: { value: 0 },
-			uFlashRadius: { value: 650 }
-		}, this.smokeMaterial = new e.PointsMaterial({
+			uFlashRadius: { value: 650 },
+			uSmokeTintStrength: { value: n.SMOKE?.lighting?.tintStrength ?? .28 },
+			uSmokeProximityExponent: { value: n.SMOKE?.lighting?.proximityExponent ?? 2.8 }
+		}, this._matchedMultiSlotFlags = new Uint8Array(Yt), this._matchedMultiInFlags = new Uint8Array(Yt), this._matchedParticleSlotFlags = /* @__PURE__ */ new Uint8Array(8), this._matchedParticleInFlags = /* @__PURE__ */ new Uint8Array(8), this.smokeMaterial = new e.PointsMaterial({
 			map: this.smokeTexture,
 			transparent: !0,
 			depthWrite: !1,
@@ -12130,15 +12240,15 @@ var Kt = class {
 			blending: e.NormalBlending,
 			vertexColors: !0
 		}), this.smokeMaterial.onBeforeCompile = (e) => {
-			e.uniforms.uTime = this.smokeUniforms.uTime, e.uniforms.uGpuSim = this.smokeUniforms.uGpuSim, e.uniforms.uWind = this.smokeUniforms.uWind, e.uniforms.uActiveLightCount = this.smokeUniforms.uActiveLightCount, e.uniforms.uVolumetricScattering = this.smokeUniforms.uVolumetricScattering, e.uniforms.uLightPositions = this.smokeUniforms.uLightPositions, e.uniforms.uLightColors = this.smokeUniforms.uLightColors, e.uniforms.uLightIntensities = this.smokeUniforms.uLightIntensities, e.uniforms.uLightRadii = this.smokeUniforms.uLightRadii, e.uniforms.uFlashPos = this.smokeUniforms.uFlashPos, e.uniforms.uFlashColor = this.smokeUniforms.uFlashColor, e.uniforms.uFlashIntensity = this.smokeUniforms.uFlashIntensity, e.uniforms.uFlashRadius = this.smokeUniforms.uFlashRadius, e.vertexShader = "\n        uniform float uTime;\n        uniform float uGpuSim;\n        uniform vec3 uWind;\n        attribute vec3 aVelocity;\n        attribute vec4 aLifeData;\n        attribute vec4 aSmokeParams;\n        attribute float aIsLaunch;\n        attribute float aSize;\n        attribute float aOpacity;\n        attribute float aSeed;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying float vGpuIsDead;\n        varying float vLifeProgress;\n      " + e.vertexShader.replace("#include <begin_vertex>", "\n        #include <begin_vertex>\n        vGpuIsDead = 0.0;\n        vLifeProgress = 0.0;\n        if (uGpuSim > 0.5) {\n          float birthTime = aLifeData.x;\n          float life = aLifeData.y;\n          float age = uTime - birthTime;\n\n          if (age < 0.0 || age >= life) {\n            transformed = vec3(0.0, -99999.0, 0.0);\n            vGpuIsDead = 1.0;\n            vOpacity = 0.0;\n            vLifeProgress = 1.0;\n          } else {\n            float driftDelay = aLifeData.z;\n            float seed = aLifeData.w;\n            float growth = aSmokeParams.y;\n            float dragScale = max(0.001, aSmokeParams.z);\n            float buoyancy = aSmokeParams.w;\n\n            float k = max(0.001, dragScale);\n            float dragFactor = (1.0 - exp(-k * age)) / k;\n\n            vec3 calculatedPos = position + aVelocity * dragFactor;\n            calculatedPos.y += (buoyancy / k) * (age - dragFactor);\n\n            float windActive = step(driftDelay, age);\n            float windAge = max(0.0, age - driftDelay);\n            float windShear = 0.78 + 0.44 * seed;\n            calculatedPos.x += uWind.x * windShear * windAge * 0.72;\n            calculatedPos.z += uWind.z * windShear * windAge * 0.72;\n            calculatedPos.y += uWind.y * windAge * 0.50;\n\n            float horizontalWindSpeed = length(uWind.xz);\n            calculatedPos.y += horizontalWindSpeed * 0.25 * windAge * 0.50 * aIsLaunch;\n\n            float turbPhase = seed * 6.2831853;\n            float turbFreq = 1.0 + fract(seed * 13.37) * 0.8;\n            float turbWave = sin(age * turbFreq + turbPhase);\n            float turbWaveZ = cos(age * turbFreq * 1.1 + turbPhase);\n            calculatedPos.x += turbWave * 0.45 * min(age, 2.5);\n            calculatedPos.z += turbWaveZ * 0.45 * min(age, 2.5);\n            calculatedPos.y += turbWave * 0.18 * min(age, 2.5);\n\n            float tRatio = clamp(age / life, 0.0, 1.0);\n            float disp = mix(0.05, 0.35 + 1.2 * tRatio, windActive);\n            float dispAngle = seed * 6.2831853;\n            vec2 dispDir = vec2(cos(dispAngle), sin(dispAngle));\n            calculatedPos.x += dispDir.x * disp * age * 0.18;\n            calculatedPos.z += dispDir.y * disp * age * 0.18;\n\n            transformed = calculatedPos;\n\n            float isDelayActive = step(age, driftDelay) * step(0.001, driftDelay);\n            float growthCurve = pow(tRatio, 0.55);\n            float growthScale = mix(\n              1.0 + growth * growthCurve * 0.45,\n              1.0 + growth * 0.15 * (age / max(0.001, driftDelay)),\n              isDelayActive\n            );\n\n            vWorldPos = transformed;\n            vSeed = seed;\n            vLifeProgress = tRatio;\n\n            float fade = max(0.0, 1.0 - tRatio);\n            float expansionThinned = 1.0 / sqrt(max(1.0, growthScale * 0.25));\n            vOpacity = fade * fade * aOpacity * expansionThinned;\n          }\n        } else {\n          vWorldPos = position;\n          vSeed = aSeed;\n          vOpacity = aOpacity;\n          vLifeProgress = clamp(1.0 - aOpacity * 3.0, 0.0, 1.0);\n        }\n        ").replace("gl_PointSize = size;", "\n        if (uGpuSim > 0.5) {\n          if (vGpuIsDead > 0.5) {\n            gl_PointSize = 0.0;\n          } else {\n            float seed = aLifeData.w;\n            float age = uTime - aLifeData.x;\n            float life = aLifeData.y;\n            float tRatio = clamp(age / life, 0.0, 1.0);\n            float driftDelay = aLifeData.z;\n            float isDelayActive = step(age, driftDelay) * step(0.001, driftDelay);\n            float growthCurve = pow(tRatio, 0.55);\n            float growthScale = mix(\n              1.0 + aSmokeParams.y * growthCurve * 0.45,\n              1.0 + aSmokeParams.y * 0.15 * (age / max(0.001, driftDelay)),\n              isDelayActive\n            );\n            float sizeNoise = (fract(seed * 7.13) - 0.5) * 0.12;\n            gl_PointSize = aSize * growthScale * (1.0 + sizeNoise);\n          }\n        } else {\n          float sizeNoise = (fract(aSeed * 7.13) - 0.5) * 0.12;\n          gl_PointSize = aSize * (1.0 + sizeNoise);\n        }\n        "), e.fragmentShader = "\n        #define MAX_LIGHTS 4\n        uniform float uTime;\n        uniform float uActiveLightCount;\n        uniform float uVolumetricScattering;\n        uniform vec3 uLightPositions[MAX_LIGHTS];\n        uniform vec3 uLightColors[MAX_LIGHTS];\n        uniform float uLightIntensities[MAX_LIGHTS];\n        uniform float uLightRadii[MAX_LIGHTS];\n        uniform vec3 uFlashPos;\n        uniform vec3 uFlashColor;\n        uniform float uFlashIntensity;\n        uniform float uFlashRadius;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying float vGpuIsDead;\n        varying float vLifeProgress;\n      " + e.fragmentShader.replace("#include <map_particle_fragment>", "\n        if (vGpuIsDead > 0.5) discard;\n        #ifdef USE_MAP\n          float angle = vSeed * 6.2831853 + uTime * (0.04 + fract(vSeed * 9.17) * 0.05);\n          vec2 centered = gl_PointCoord - vec2(0.5);\n          float s = sin(angle);\n          float c = cos(angle);\n          vec2 rotated = vec2(\n            centered.x * c - centered.y * s,\n            centered.x * s + centered.y * c\n          );\n\n          // Organic harmonic contour warping that softens as the cloud expands and diffuses\n          float pAngle = atan(rotated.y, rotated.x);\n          float pDist = length(rotated);\n          float warpStrength = mix(1.0, 0.45, vLifeProgress);\n          float warp = (\n            sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.22) * 0.11\n            + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.16) * 0.07\n          ) * warpStrength;\n          vec2 warpedCoord = rotated * (1.0 + warp) + vec2(0.5);\n          vec4 mapTexel = texture2D( map, warpedCoord );\n\n          // Progressive Radial Diffusion: crisp cauliflower at birth, ultra-soft Gaussian veil as it expands\n          float innerEdge = mix(0.36, 0.08, vLifeProgress);\n          float edgeCutoff = smoothstep(0.50, innerEdge, pDist * (1.0 + warp * 0.55));\n\n          // Soft Internal Billowing: gentle internal rolling density (0.80..1.0), never punches holes to 0\n          vec2 billowUv = rotated * 3.6\n            + vec2(vSeed * 17.3, -vSeed * 11.9)\n            + vec2(uTime * 0.20, -uTime * 0.14);\n          float b1 = sin(billowUv.x + sin(billowUv.y * 1.3 + vSeed * 6.2831)) * 0.5 + 0.5;\n          float b2 = cos(billowUv.y * 1.8 - cos(billowUv.x * 1.6 + uTime * 0.30)) * 0.5 + 0.5;\n          float billowNoise = b1 * 0.60 + b2 * 0.40;\n          float billowDensity = mix(0.80, 1.0, billowNoise);\n\n          mapTexel.a *= edgeCutoff * billowDensity;\n          diffuseColor *= mapTexel;\n        #endif\n\n        // Troi dem: khoi khong tu phat sang, co mau tram toi mac dinh\n        vec3 nightAmbient = diffuseColor.rgb * 0.16;\n        vec3 accumulatedDyedColor = vec3(0.0);\n        float totalIllumAccum = 0.0;\n\n        // Pseudo-spherical normal across billboard point sprite\n        vec2 centeredP = gl_PointCoord - vec2(0.5);\n        float r2 = clamp(dot(centeredP, centeredP) * 4.0, 0.0, 1.0);\n        float nz = sqrt(max(0.0, 1.0 - r2));\n        float edgeScattering = pow(1.0 - nz, 1.6) * 0.55;\n        vec3 viewToSmokeDir = normalize(vWorldPos - cameraPosition);\n\n        int activeLights = int(clamp(uActiveLightCount, 0.0, float(MAX_LIGHTS)));\n\n        if (activeLights > 0) {\n          for (int i = 0; i < MAX_LIGHTS; i++) {\n            if (i >= activeLights) {\n              break;\n            }\n            float lIntensity = uLightIntensities[i];\n            if (lIntensity <= 0.001) {\n              continue;\n            }\n\n            vec3 lPos = uLightPositions[i];\n            vec3 lColor = uLightColors[i];\n            float lRadius = max(10.0, uLightRadii[i]);\n\n            vec3 toLight = lPos - vWorldPos;\n            float distToLight = length(toLight);\n            if (distToLight >= lRadius) {\n              continue;\n            }\n\n            float lightAtten = clamp(1.0 - distToLight / lRadius, 0.0, 1.0);\n            lightAtten = lightAtten * lightAtten;\n\n            vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n            float NdotL = clamp(\n              dot(centeredP * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n              0.2,\n              1.25\n            );\n\n            float scatteringTerm = edgeScattering;\n            float phaseFactor = 1.0;\n            if (uVolumetricScattering > 0.5) {\n              vec3 lightDir3D = toLight / max(distToLight, 0.001);\n              // cosTheta: +1 when explosion is behind smoke (silver-lining backlit), -1 when in front\n              float cosTheta = dot(viewToSmokeDir, lightDir3D);\n              float gFwd = 0.52;\n              float hgFwd = (1.0 - gFwd * gFwd) / pow(max(0.08, 1.0 + gFwd * gFwd - 2.0 * gFwd * cosTheta), 1.5);\n              float gBack = -0.25;\n              float hgBack = (1.0 - gBack * gBack) / pow(max(0.08, 1.0 + gBack * gBack - 2.0 * gBack * cosTheta), 1.5);\n              phaseFactor = clamp(0.60 * hgFwd + 0.40 * hgBack, 0.45, 1.65);\n\n              // Self-shadowing optical depth: dense center absorbs backlit energy while ruffled rims glow\n              float rimGlow = pow(1.0 - nz, 1.45) * clamp(hgFwd * 0.42, 0.12, 0.85);\n              float coreTransmittance = mix(1.0, 0.72 + 0.28 * (1.0 - nz), clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));\n              scatteringTerm = rimGlow;\n              NdotL *= coreTransmittance;\n            }\n\n            float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.35;\n\n            // Phan tich do bao hoa mau (color saturation) cua anh sang phao hoa\n            float maxChan = max(lColor.r, max(lColor.g, lColor.b));\n            float minChan = min(lColor.r, min(lColor.g, lColor.b));\n            float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;\n\n            vec3 illuminatedWhite = diffuseColor.rgb * 1.45;\n            float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);\n            vec3 dyedColor = mix(\n              illuminatedWhite,\n              lColor * 1.85,\n              dyeRatio\n            );\n\n            float illumFactor = clamp(lightIllum, 0.0, 1.0);\n            accumulatedDyedColor += dyedColor * illumFactor;\n            accumulatedDyedColor += dyedColor * (max(0.0, lightIllum - 1.0) * 0.35);\n            totalIllumAccum += illumFactor;\n          }\n\n          if (totalIllumAccum > 0.001) {\n            float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);\n            diffuseColor.rgb = mix(\n              nightAmbient,\n              accumulatedDyedColor,\n              blendWeight\n            );\n          } else {\n            diffuseColor.rgb = nightAmbient;\n          }\n        } else if (uFlashIntensity > 0.001) {\n          // Fallback legacy single-light path\n          vec3 toLight = uFlashPos - vWorldPos;\n          float distToFlash = length(toLight);\n          float flashAtten = clamp(1.0 - distToFlash / uFlashRadius, 0.0, 1.0);\n          flashAtten = flashAtten * flashAtten;\n\n          vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n          float NdotL = clamp(\n            dot(centeredP * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n            0.2,\n            1.25\n          );\n\n          float totalIllum = (NdotL + edgeScattering) * flashAtten * uFlashIntensity * 2.5;\n          float maxChan = max(uFlashColor.r, max(uFlashColor.g, uFlashColor.b));\n          float minChan = min(uFlashColor.r, min(uFlashColor.g, uFlashColor.b));\n          float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;\n\n          vec3 illuminatedWhite = diffuseColor.rgb * 1.45;\n          float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);\n          vec3 dyedColor = mix(\n            illuminatedWhite,\n            uFlashColor * 1.85,\n            dyeRatio\n          );\n\n          float illumFactor = clamp(totalIllum, 0.0, 1.0);\n          diffuseColor.rgb = mix(\n            nightAmbient,\n            dyedColor,\n            illumFactor\n          );\n          diffuseColor.rgb += dyedColor * (max(0.0, totalIllum - 1.0) * 0.35);\n        } else {\n          diffuseColor.rgb = nightAmbient;\n        }\n        ").replace("vec4 diffuseColor = vec4( diffuse, opacity );", "\n        vec4 diffuseColor = vec4( diffuse, opacity * vOpacity );\n        ");
+			e.uniforms.uTime = this.smokeUniforms.uTime, e.uniforms.uGpuSim = this.smokeUniforms.uGpuSim, e.uniforms.uWind = this.smokeUniforms.uWind, e.uniforms.uActiveLightCount = this.smokeUniforms.uActiveLightCount, e.uniforms.uVolumetricScattering = this.smokeUniforms.uVolumetricScattering, e.uniforms.uLightPositions = this.smokeUniforms.uLightPositions, e.uniforms.uLightColors = this.smokeUniforms.uLightColors, e.uniforms.uLightIntensities = this.smokeUniforms.uLightIntensities, e.uniforms.uLightRadii = this.smokeUniforms.uLightRadii, e.uniforms.uFlashPos = this.smokeUniforms.uFlashPos, e.uniforms.uFlashColor = this.smokeUniforms.uFlashColor, e.uniforms.uFlashIntensity = this.smokeUniforms.uFlashIntensity, e.uniforms.uFlashRadius = this.smokeUniforms.uFlashRadius, e.uniforms.uSmokeTintStrength = this.smokeUniforms.uSmokeTintStrength, e.uniforms.uSmokeProximityExponent = this.smokeUniforms.uSmokeProximityExponent, e.vertexShader = "\n        uniform float uTime;\n        uniform float uGpuSim;\n        uniform vec3 uWind;\n        attribute vec3 aVelocity;\n        attribute vec4 aLifeData;\n        attribute vec4 aSmokeParams;\n        attribute float aIsLaunch;\n        attribute float aSize;\n        attribute float aOpacity;\n        attribute float aSeed;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying float vGpuIsDead;\n        varying float vLifeProgress;\n      " + e.vertexShader.replace("#include <begin_vertex>", "\n        #include <begin_vertex>\n        vGpuIsDead = 0.0;\n        vLifeProgress = 0.0;\n        if (uGpuSim > 0.5) {\n          float birthTime = aLifeData.x;\n          float life = aLifeData.y;\n          float age = uTime - birthTime;\n\n          if (age < 0.0 || age >= life) {\n            transformed = vec3(0.0, -99999.0, 0.0);\n            vGpuIsDead = 1.0;\n            vOpacity = 0.0;\n            vLifeProgress = 1.0;\n          } else {\n            float driftDelay = aLifeData.z;\n            float seed = aLifeData.w;\n            float growth = aSmokeParams.y;\n            float dragScale = max(0.001, aSmokeParams.z);\n            float buoyancy = aSmokeParams.w;\n\n            float k = max(0.001, dragScale);\n            float dragFactor = (1.0 - exp(-k * age)) / k;\n\n            vec3 calculatedPos = position + aVelocity * dragFactor;\n            calculatedPos.y += (buoyancy / k) * (age - dragFactor);\n\n            float windActive = step(driftDelay, age);\n            float windAge = max(0.0, age - driftDelay);\n            float windShear = 0.78 + 0.44 * seed;\n            calculatedPos.x += uWind.x * windShear * windAge * 0.72;\n            calculatedPos.z += uWind.z * windShear * windAge * 0.72;\n            calculatedPos.y += uWind.y * windAge * 0.50;\n\n            float horizontalWindSpeed = length(uWind.xz);\n            calculatedPos.y += horizontalWindSpeed * 0.25 * windAge * 0.50 * aIsLaunch;\n\n            float turbPhase = seed * 6.2831853;\n            float turbFreq = 1.0 + fract(seed * 13.37) * 0.8;\n            float turbWave = sin(age * turbFreq + turbPhase);\n            float turbWaveZ = cos(age * turbFreq * 1.1 + turbPhase);\n            calculatedPos.x += turbWave * 0.45 * min(age, 2.5);\n            calculatedPos.z += turbWaveZ * 0.45 * min(age, 2.5);\n            calculatedPos.y += turbWave * 0.18 * min(age, 2.5);\n\n            float tRatio = clamp(age / life, 0.0, 1.0);\n            float disp = mix(0.05, 0.35 + 1.2 * tRatio, windActive);\n            float dispAngle = seed * 6.2831853;\n            vec2 dispDir = vec2(cos(dispAngle), sin(dispAngle));\n            calculatedPos.x += dispDir.x * disp * age * 0.18;\n            calculatedPos.z += dispDir.y * disp * age * 0.18;\n\n            transformed = calculatedPos;\n\n            float isDelayActive = step(age, driftDelay) * step(0.001, driftDelay);\n            float growthCurve = pow(tRatio, 0.55);\n            float growthScale = mix(\n              1.0 + growth * growthCurve * 0.45,\n              1.0 + growth * 0.15 * (age / max(0.001, driftDelay)),\n              isDelayActive\n            );\n\n            vWorldPos = transformed;\n            vSeed = seed;\n            vLifeProgress = tRatio;\n\n            float fade = max(0.0, 1.0 - tRatio);\n            float expansionThinned = 1.0 / sqrt(max(1.0, growthScale * 0.25));\n            vOpacity = fade * fade * aOpacity * expansionThinned;\n          }\n        } else {\n          vWorldPos = position;\n          vSeed = aSeed;\n          vOpacity = aOpacity;\n          vLifeProgress = clamp(1.0 - aOpacity * 3.0, 0.0, 1.0);\n        }\n        ").replace("gl_PointSize = size;", "\n        if (uGpuSim > 0.5) {\n          if (vGpuIsDead > 0.5) {\n            gl_PointSize = 0.0;\n          } else {\n            float seed = aLifeData.w;\n            float age = uTime - aLifeData.x;\n            float life = aLifeData.y;\n            float tRatio = clamp(age / life, 0.0, 1.0);\n            float driftDelay = aLifeData.z;\n            float isDelayActive = step(age, driftDelay) * step(0.001, driftDelay);\n            float growthCurve = pow(tRatio, 0.55);\n            float growthScale = mix(\n              1.0 + aSmokeParams.y * growthCurve * 0.45,\n              1.0 + aSmokeParams.y * 0.15 * (age / max(0.001, driftDelay)),\n              isDelayActive\n            );\n            float sizeNoise = (fract(seed * 7.13) - 0.5) * 0.12;\n            gl_PointSize = aSize * growthScale * (1.0 + sizeNoise);\n          }\n        } else {\n          float sizeNoise = (fract(aSeed * 7.13) - 0.5) * 0.12;\n          gl_PointSize = aSize * (1.0 + sizeNoise);\n        }\n        "), e.fragmentShader = "\n        #define MAX_LIGHTS 4\n        uniform float uTime;\n        uniform float uActiveLightCount;\n        uniform float uVolumetricScattering;\n        uniform vec3 uLightPositions[MAX_LIGHTS];\n        uniform vec3 uLightColors[MAX_LIGHTS];\n        uniform float uLightIntensities[MAX_LIGHTS];\n        uniform float uLightRadii[MAX_LIGHTS];\n        uniform vec3 uFlashPos;\n        uniform vec3 uFlashColor;\n        uniform float uFlashIntensity;\n        uniform float uFlashRadius;\n        uniform float uSmokeTintStrength;\n        uniform float uSmokeProximityExponent;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying float vGpuIsDead;\n        varying float vLifeProgress;\n      " + e.fragmentShader.replace("#include <map_particle_fragment>", "\n        if (vGpuIsDead > 0.5) discard;\n        #ifdef USE_MAP\n          float angle = vSeed * 6.2831853 + uTime * (0.04 + fract(vSeed * 9.17) * 0.05);\n          vec2 centered = gl_PointCoord - vec2(0.5);\n          float s = sin(angle);\n          float c = cos(angle);\n          vec2 rotated = vec2(\n            centered.x * c - centered.y * s,\n            centered.x * s + centered.y * c\n          );\n\n          // Organic harmonic contour warping that softens as the cloud expands and diffuses\n          float pAngle = atan(rotated.y, rotated.x);\n          float pDist = length(rotated);\n          float warpStrength = mix(1.0, 0.45, vLifeProgress);\n          float warp = (\n            sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.22) * 0.11\n            + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.16) * 0.07\n          ) * warpStrength;\n          vec2 warpedCoord = rotated * (1.0 + warp) + vec2(0.5);\n          vec4 mapTexel = texture2D( map, warpedCoord );\n\n          // Progressive Radial Diffusion: crisp cauliflower at birth, ultra-soft Gaussian veil as it expands\n          float innerEdge = mix(0.36, 0.08, vLifeProgress);\n          float edgeCutoff = smoothstep(0.50, innerEdge, pDist * (1.0 + warp * 0.55));\n\n          // Soft Internal Billowing: gentle internal rolling density (0.80..1.0), never punches holes to 0\n          vec2 billowUv = rotated * 3.6\n            + vec2(vSeed * 17.3, -vSeed * 11.9)\n            + vec2(uTime * 0.20, -uTime * 0.14);\n          float b1 = sin(billowUv.x + sin(billowUv.y * 1.3 + vSeed * 6.2831)) * 0.5 + 0.5;\n          float b2 = cos(billowUv.y * 1.8 - cos(billowUv.x * 1.6 + uTime * 0.30)) * 0.5 + 0.5;\n          float billowNoise = b1 * 0.60 + b2 * 0.40;\n          float billowDensity = mix(0.80, 1.0, billowNoise);\n\n          mapTexel.a *= edgeCutoff * billowDensity;\n          diffuseColor *= mapTexel;\n        #endif\n\n        // Troi dem: khoi khong tu phat sang, co mau tram toi mac dinh\n        vec3 nightAmbient = diffuseColor.rgb * 0.16;\n        vec3 weightedTintSum = vec3(0.0);\n        float totalTintWeight = 0.0;\n        float totalIllumAccum = 0.0;\n\n        // Pseudo-spherical normal across billboard point sprite\n        vec2 centeredP = gl_PointCoord - vec2(0.5);\n        float r2 = clamp(dot(centeredP, centeredP) * 4.0, 0.0, 1.0);\n        float nz = sqrt(max(0.0, 1.0 - r2));\n        float edgeScattering = pow(1.0 - nz, 1.6) * 0.55;\n        vec3 viewToSmokeDir = normalize(vWorldPos - cameraPosition);\n\n        int activeLights = int(clamp(uActiveLightCount, 0.0, float(MAX_LIGHTS)));\n\n        if (activeLights > 0) {\n          for (int i = 0; i < MAX_LIGHTS; i++) {\n            if (i >= activeLights) {\n              break;\n            }\n            float lIntensity = uLightIntensities[i];\n            if (lIntensity <= 0.001) {\n              continue;\n            }\n\n            vec3 lPos = uLightPositions[i];\n            vec3 lColor = uLightColors[i];\n            float lRadius = max(10.0, uLightRadii[i]);\n\n            vec3 toLight = lPos - vWorldPos;\n            float distToLight = length(toLight);\n            if (distToLight >= lRadius) {\n              continue;\n            }\n\n            float lightAtten = clamp(1.0 - distToLight / lRadius, 0.0, 1.0);\n            lightAtten = lightAtten * lightAtten;\n\n            vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n            float NdotL = clamp(\n              dot(centeredP * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n              0.2,\n              1.25\n            );\n\n            float scatteringTerm = edgeScattering;\n            float phaseFactor = 1.0;\n            if (uVolumetricScattering > 0.5) {\n              vec3 lightDir3D = toLight / max(distToLight, 0.001);\n              // cosTheta: +1 when explosion is behind smoke (silver-lining backlit), -1 when in front\n              float cosTheta = dot(viewToSmokeDir, lightDir3D);\n              float gFwd = 0.52;\n              float hgFwd = (1.0 - gFwd * gFwd) / pow(max(0.08, 1.0 + gFwd * gFwd - 2.0 * gFwd * cosTheta), 1.5);\n              float gBack = -0.25;\n              float hgBack = (1.0 - gBack * gBack) / pow(max(0.08, 1.0 + gBack * gBack - 2.0 * gBack * cosTheta), 1.5);\n              phaseFactor = clamp(0.60 * hgFwd + 0.40 * hgBack, 0.45, 1.65);\n\n              // Self-shadowing optical depth: dense center absorbs backlit energy while ruffled rims glow\n              float rimGlow = pow(1.0 - nz, 1.45) * clamp(hgFwd * 0.42, 0.12, 0.85);\n              float coreTransmittance = mix(1.0, 0.72 + 0.28 * (1.0 - nz), clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));\n              scatteringTerm = rimGlow;\n              NdotL *= coreTransmittance;\n            }\n\n            float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.35;\n            float illumFactor = clamp(lightIllum, 0.0, 1.0);\n\n            // Proximity-dominant weighting: nearest light dominates smoke tint smoothly without hard switching\n            float proxWeight = pow(max(0.001, lightAtten), uSmokeProximityExponent) * max(0.05, illumFactor);\n            weightedTintSum += lColor * proxWeight;\n            totalTintWeight += proxWeight;\n            totalIllumAccum += lightIllum;\n          }\n\n          if (totalIllumAccum > 0.001) {\n            float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);\n            vec3 dominantTint = totalTintWeight > 0.0001\n              ? (weightedTintSum / totalTintWeight)\n              : vec3(1.0);\n            // White-dominant smoke illuminated with a subtle tint from the nearest firework\n            vec3 illuminatedWhite = diffuseColor.rgb * 1.48;\n            vec3 softlyTinted = mix(\n              illuminatedWhite,\n              illuminatedWhite * (vec3(0.45) + dominantTint * 0.95),\n              uSmokeTintStrength\n            );\n            float energyBoost = 0.88 + min(totalIllumAccum, 1.8) * 0.24;\n            diffuseColor.rgb = mix(\n              nightAmbient,\n              softlyTinted * energyBoost,\n              blendWeight\n            );\n          } else {\n            diffuseColor.rgb = nightAmbient;\n          }\n        } else if (uFlashIntensity > 0.001) {\n          // Fallback legacy single-light path\n          vec3 toLight = uFlashPos - vWorldPos;\n          float distToFlash = length(toLight);\n          float flashAtten = clamp(1.0 - distToFlash / uFlashRadius, 0.0, 1.0);\n          flashAtten = flashAtten * flashAtten;\n\n          vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n          float NdotL = clamp(\n            dot(centeredP * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n            0.2,\n            1.25\n          );\n\n          float totalIllum = (NdotL + edgeScattering) * flashAtten * uFlashIntensity * 2.5;\n          float maxChan = max(uFlashColor.r, max(uFlashColor.g, uFlashColor.b));\n          float minChan = min(uFlashColor.r, min(uFlashColor.g, uFlashColor.b));\n          float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;\n\n          vec3 illuminatedWhite = diffuseColor.rgb * 1.45;\n          float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);\n          vec3 dyedColor = mix(\n            illuminatedWhite,\n            uFlashColor * 1.85,\n            dyeRatio\n          );\n\n          float illumFactor = clamp(totalIllum, 0.0, 1.0);\n          diffuseColor.rgb = mix(\n            nightAmbient,\n            dyedColor,\n            illumFactor\n          );\n          diffuseColor.rgb += dyedColor * (max(0.0, totalIllum - 1.0) * 0.35);\n        } else {\n          diffuseColor.rgb = nightAmbient;\n        }\n        ").replace("vec4 diffuseColor = vec4( diffuse, opacity );", "\n        vec4 diffuseColor = vec4( diffuse, opacity * vOpacity );\n        ");
 		}, this.smokePoints = new e.Points(this.smokeGeometry, this.smokeMaterial), this.smokePoints.frustumCulled = !1, this.scene.add(this.smokePoints), this.initMacroCanopyMesh(), this.setupEventListeners();
 	}
 	initMacroCanopyMesh() {
 		let t = this.maxMacroClouds, r = new e.PlaneGeometry(1, 1), i = new e.InstancedBufferGeometry();
 		i.index = r.index, i.attributes.position = r.attributes.position, i.attributes.uv = r.attributes.uv, this.macroCenterArray = new Float32Array(t * 3), this.macroColorArray = new Float32Array(t * 3), this.macroDataArray = new Float32Array(t * 4), this.macroCenterAttr = new e.InstancedBufferAttribute(this.macroCenterArray, 3), this.macroColorAttr = new e.InstancedBufferAttribute(this.macroColorArray, 3), this.macroDataAttr = new e.InstancedBufferAttribute(this.macroDataArray, 4), i.setAttribute("aMacroCenter", this.macroCenterAttr), i.setAttribute("aMacroColor", this.macroColorAttr), i.setAttribute("aMacroData", this.macroDataAttr), i.instanceCount = 0;
-		let a = n.SMOKE?.macroCanopy, o = a?.shape || {}, s = a?.disturbance || {};
-		this.macroDisturbances = [], this.macroDisturbancePosUniform = Array.from({ length: 8 }, () => new e.Vector4(0, 0, 0, 0)), this.macroDisturbanceMetaUniform = Array.from({ length: 8 }, () => new e.Vector4(0, 0, 0, 0));
-		let c = new e.ShaderMaterial({
+		let a = n.SMOKE?.macroCanopy, o = a?.shape || {}, s = a?.disturbance || {}, c = a?.particleLighting || {};
+		this.macroDisturbances = [], this.macroDisturbancePosUniform = Array.from({ length: 8 }, () => new e.Vector4(0, 0, 0, 0)), this.macroDisturbanceMetaUniform = Array.from({ length: 8 }, () => new e.Vector4(0, 0, 0, 0)), this.macroParticleLightCountUniform = { value: 0 }, this.macroParticleLightPosUniform = Array.from({ length: 8 }, () => new e.Vector4(0, 0, 0, 0)), this.macroParticleLightColorUniform = Array.from({ length: 8 }, () => new e.Vector4(0, 0, 0, 0));
+		let l = new e.ShaderMaterial({
 			transparent: !0,
 			depthWrite: !1,
 			depthTest: !0,
@@ -12165,12 +12275,18 @@ var Kt = class {
 				uEdgeCarve: { value: new e.Vector2(o.edgeCarveMin ?? .14, o.edgeCarveMax ?? .72) },
 				uDisturbanceUvPush: { value: s.uvPushStrength ?? .24 },
 				uDisturbancePos: { value: this.macroDisturbancePosUniform },
-				uDisturbanceMeta: { value: this.macroDisturbanceMetaUniform }
+				uDisturbanceMeta: { value: this.macroDisturbanceMetaUniform },
+				uParticleLightCount: this.macroParticleLightCountUniform,
+				uParticleLightDye: { value: c.dyeStrength ?? 1.95 },
+				uParticleLightPos: { value: this.macroParticleLightPosUniform },
+				uParticleLightColor: { value: this.macroParticleLightColorUniform },
+				uSmokeTintStrength: this.smokeUniforms.uSmokeTintStrength,
+				uSmokeProximityExponent: this.smokeUniforms.uSmokeProximityExponent
 			},
 			vertexShader: "\n        attribute vec3 aMacroCenter;\n        attribute vec3 aMacroColor;\n        attribute vec4 aMacroData;\n\n        uniform vec3 uWind;\n        uniform vec2 uShapeAspectX;\n        uniform vec2 uShapeAspectY;\n        uniform float uShapeWindShear;\n\n        varying vec2 vUv;\n        varying vec3 vColor;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying vec3 vCamRight;\n        varying vec3 vCamUp;\n\n        void main() {\n          vUv = uv;\n          vColor = aMacroColor;\n          vOpacity = aMacroData.y;\n          vSeed = aMacroData.w;\n\n          // Anisotropic wind-sheared camera-facing billboard (breaks circular symmetry)\n          vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);\n          vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);\n          vCamRight = camRight;\n          vCamUp = camUp;\n\n          float h1 = fract(sin(vSeed * 127.1 + 1.3) * 43758.5453);\n          float h2 = fract(sin(vSeed * 269.5 + 4.7) * 43758.5453);\n          float aspectX = mix(uShapeAspectX.x, uShapeAspectX.y, h1);\n          float aspectY = mix(uShapeAspectY.x, uShapeAspectY.y, h2);\n\n          vec2 shapedPos = vec2(position.x * aspectX, position.y * aspectY);\n          float windAlongRight = clamp(dot(uWind, camRight) * 0.03, -0.45, 0.45);\n          shapedPos.x += shapedPos.y * windAlongRight * uShapeWindShear;\n\n          float rot = aMacroData.z;\n          float c = cos(rot);\n          float s = sin(rot);\n          vec2 rotPos = vec2(\n            shapedPos.x * c - shapedPos.y * s,\n            shapedPos.x * s + shapedPos.y * c\n          );\n          vec3 worldPos = aMacroCenter + (camRight * rotPos.x + camUp * rotPos.y) * aMacroData.x;\n          vWorldPos = worldPos;\n          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);\n        }\n      ",
-			fragmentShader: "\n        #define MAX_LIGHTS 4\n        #define MAX_DISTURBANCES 8\n        uniform sampler2D uMap;\n        uniform float uTime;\n        uniform float uActiveLightCount;\n        uniform float uVolumetricScattering;\n        uniform vec3 uLightPositions[MAX_LIGHTS];\n        uniform vec3 uLightColors[MAX_LIGHTS];\n        uniform float uLightIntensities[MAX_LIGHTS];\n        uniform float uLightRadii[MAX_LIGHTS];\n        uniform vec3 uFlashPos;\n        uniform vec3 uFlashColor;\n        uniform float uFlashIntensity;\n        uniform float uFlashRadius;\n        uniform vec2 uShapeParams;\n        uniform vec2 uEdgeCarve;\n        uniform float uDisturbanceUvPush;\n        uniform vec4 uDisturbancePos[MAX_DISTURBANCES];\n        uniform vec4 uDisturbanceMeta[MAX_DISTURBANCES];\n\n        varying vec2 vUv;\n        varying vec3 vColor;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying vec3 vCamRight;\n        varying vec3 vCamUp;\n\n        float hash11(float p) {\n          return fract(sin(p * 127.1) * 43758.5453123);\n        }\n\n        float evalLobe(vec2 p, vec2 center, vec2 radii) {\n          vec2 q = (p - center) / radii;\n          float d2 = dot(q, q);\n          return exp(-d2 * 1.85);\n        }\n\n        void main() {\n          if (vOpacity <= 0.001) discard;\n\n          vec2 centered = vUv - vec2(0.5);\n          // Quad-edge safety envelope: guarantees 0% square clipping even under strong warp or tearing\n          vec2 edgeAbs = abs(centered);\n          float quadEdgeMask = smoothstep(0.495, 0.32, max(edgeAbs.x, edgeAbs.y));\n          if (quadEdgeMask <= 0.002) discard;\n\n          // Shockwave blast & rocket pierce tearing in true 3D world space\n          vec2 tearUvOffset = vec2(0.0);\n          float tearCarve = 0.0;\n          for (int dIdx = 0; dIdx < MAX_DISTURBANCES; dIdx++) {\n            vec4 dPos = uDisturbancePos[dIdx];\n            vec4 dMeta = uDisturbanceMeta[dIdx];\n            float dStrength = dMeta.y;\n            if (dStrength <= 0.001 || dPos.w <= 0.5) continue;\n\n            vec3 toPixel = vWorldPos - dPos.xyz;\n            float dist3D = length(toPixel);\n            float prog = clamp(dMeta.x, 0.0, 1.0);\n            float isLaunch = dMeta.z;\n            float effRadius = dPos.w * (isLaunch > 0.5\n              ? (0.65 + 0.55 * prog)\n              : (0.42 + 0.78 * smoothstep(0.0, 0.65, prog))\n            );\n            if (dist3D < effRadius) {\n              float falloff = clamp(1.0 - dist3D / effRadius, 0.0, 1.0);\n              float smoothFalloff = pow(falloff, 1.35);\n              vec2 push2D = vec2(dot(toPixel, vCamRight), dot(toPixel, vCamUp));\n              float pushLen = length(push2D);\n              vec2 pushDir = pushLen > 0.001 ? (push2D / pushLen) : vec2(0.0, 1.0);\n              tearUvOffset -= pushDir * smoothFalloff * dStrength * uDisturbanceUvPush;\n              tearCarve += smoothFalloff * dStrength * (isLaunch > 0.5 ? 0.88 : 1.08);\n            }\n          }\n\n          vec2 samplePos = centered + tearUvOffset;\n\n          // Asymmetric 4-lobe organic cloud silhouette derived deterministically from vSeed\n          float spread = uShapeParams.x;\n          float a0 = vSeed * 6.283185;\n          vec2 o1 = vec2(cos(a0), sin(a0) * 0.55) * (spread * (0.55 + 0.45 * hash11(vSeed + 1.1)));\n          vec2 o2 = vec2(cos(a0 + 2.15), sin(a0 + 2.15) * 0.55) * (spread * (0.65 + 0.35 * hash11(vSeed + 2.3)));\n          vec2 o3 = vec2(cos(a0 + 4.25), sin(a0 + 4.25) * 0.55) * (spread * (0.50 + 0.50 * hash11(vSeed + 3.7)));\n          vec2 o4 = vec2((hash11(vSeed + 5.1) - 0.5) * spread * 1.4, -spread * 0.25);\n\n          float lobeMask = 0.0;\n          lobeMask = max(lobeMask, evalLobe(samplePos, o1, vec2(0.27, 0.22)));\n          lobeMask = max(lobeMask, evalLobe(samplePos, o2, vec2(0.24, 0.19)) * 0.92);\n          lobeMask = max(lobeMask, evalLobe(samplePos, o3, vec2(0.22, 0.18)) * 0.85);\n          lobeMask = max(lobeMask, evalLobe(samplePos, o4, vec2(0.29, 0.20)) * 0.90);\n\n          // Dual-tap uMap domain warp for ragged wispy edges (fill-rate friendly)\n          vec2 detailUv = fract(\n            samplePos * 1.45\n            + vec2(vSeed * 3.7 + uTime * 0.022, -vSeed * 2.9 - uTime * 0.015)\n          );\n          vec4 detailTex = texture2D(uMap, detailUv);\n          vec2 warpVec = (detailTex.rg - vec2(0.5)) * uShapeParams.y;\n          vec2 mainUv = clamp(samplePos + warpVec + vec2(0.5), 0.0, 1.0);\n          vec4 tex = texture2D(uMap, mainUv);\n\n          // Subtle low-cost internal wisp modulation\n          vec2 billowUv = samplePos * 3.2 + vec2(vSeed * 17.3 + uTime * 0.09, -vSeed * 11.9 - uTime * 0.06);\n          float b1 = sin(billowUv.x + sin(billowUv.y * 1.4 + vSeed * 6.2831)) * 0.5 + 0.5;\n          float b2 = cos(billowUv.y * 1.6 - cos(billowUv.x * 1.3 + uTime * 0.14)) * 0.5 + 0.5;\n          float wispMod = mix(0.68, 1.12, b1 * 0.55 + b2 * 0.45);\n\n          float rawDensity = lobeMask\n            * mix(0.52, 1.24, tex.a)\n            * mix(0.65, 1.18, detailTex.a)\n            * wispMod\n            - tearCarve * mix(0.72, 1.35, detailTex.a);\n\n          float shapedAlpha = smoothstep(uEdgeCarve.x, uEdgeCarve.y, rawDensity);\n          float alpha = shapedAlpha * quadEdgeMask * vOpacity;\n          if (alpha <= 0.002) discard;\n\n          vec3 baseRgb = vColor * tex.rgb;\n          vec3 nightAmbient = baseRgb * 0.14;\n          vec3 accumulatedDyedColor = vec3(0.0);\n          float totalIllumAccum = 0.0;\n\n          float r2 = clamp(dot(centered, centered) * 4.0, 0.0, 1.0);\n          float nz = sqrt(max(0.0, 1.0 - r2));\n          float edgeScattering = pow(1.0 - nz, 1.5) * 0.52;\n          vec3 viewToSmokeDir = normalize(vWorldPos - cameraPosition);\n\n          int activeLights = int(clamp(uActiveLightCount, 0.0, float(MAX_LIGHTS)));\n          for (int i = 0; i < MAX_LIGHTS; i++) {\n            if (i >= activeLights) break;\n            float lIntensity = uLightIntensities[i];\n            if (lIntensity <= 0.001) continue;\n\n            vec3 lPos = uLightPositions[i];\n            vec3 lColor = uLightColors[i];\n            float lRadius = max(10.0, uLightRadii[i] * 1.15);\n\n            vec3 toLight = lPos - vWorldPos;\n            float distToLight = length(toLight);\n            if (distToLight >= lRadius) continue;\n\n            float lightAtten = clamp(1.0 - distToLight / lRadius, 0.0, 1.0);\n            lightAtten = lightAtten * lightAtten;\n\n            vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n            float NdotL = clamp(\n              dot(centered * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n              0.2,\n              1.25\n            );\n\n            float scatteringTerm = edgeScattering;\n            float phaseFactor = 1.0;\n            if (uVolumetricScattering > 0.5) {\n              vec3 lightDir3D = toLight / max(distToLight, 0.001);\n              float cosTheta = dot(viewToSmokeDir, lightDir3D);\n              float gFwd = 0.52;\n              float hgFwd = (1.0 - gFwd * gFwd) / pow(max(0.08, 1.0 + gFwd * gFwd - 2.0 * gFwd * cosTheta), 1.5);\n              float gBack = -0.25;\n              float hgBack = (1.0 - gBack * gBack) / pow(max(0.08, 1.0 + gBack * gBack - 2.0 * gBack * cosTheta), 1.5);\n              phaseFactor = clamp(0.60 * hgFwd + 0.40 * hgBack, 0.45, 1.65);\n\n              float rimGlow = pow(1.0 - nz, 1.45) * clamp(hgFwd * 0.42, 0.12, 0.85);\n              float coreTransmittance = mix(1.0, 0.72 + 0.28 * (1.0 - nz), clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));\n              scatteringTerm = rimGlow;\n              NdotL *= coreTransmittance;\n            }\n\n            float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.25;\n\n            float maxChan = max(lColor.r, max(lColor.g, lColor.b));\n            float minChan = min(lColor.r, min(lColor.g, lColor.b));\n            float colorSat = (maxChan > 0.001) ? ((maxChan - minChan) / maxChan) : 0.0;\n\n            vec3 illuminatedWhite = baseRgb * 1.45;\n            float dyeRatio = clamp(0.35 + colorSat * 0.60, 0.35, 0.95);\n            vec3 dyedColor = mix(illuminatedWhite, lColor * 1.80, dyeRatio);\n\n            float illumFactor = clamp(lightIllum, 0.0, 1.0);\n            accumulatedDyedColor += dyedColor * illumFactor;\n            accumulatedDyedColor += dyedColor * (max(0.0, lightIllum - 1.0) * 0.32);\n            totalIllumAccum += illumFactor;\n          }\n\n          vec3 finalRgb = nightAmbient;\n          if (totalIllumAccum > 0.001) {\n            float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);\n            vec3 avgDyed = accumulatedDyedColor / max(totalIllumAccum, 1.0);\n            finalRgb = mix(nightAmbient, avgDyed, blendWeight);\n          }\n\n          if (uFlashIntensity > 0.001) {\n            vec3 toFlash = uFlashPos - vWorldPos;\n            float fDist = length(toFlash);\n            float fRad = max(10.0, uFlashRadius * 1.15);\n            if (fDist < fRad) {\n              float fAtten = clamp(1.0 - fDist / fRad, 0.0, 1.0);\n              fAtten = fAtten * fAtten * uFlashIntensity * 1.2;\n              finalRgb += mix(baseRgb, uFlashColor * 1.4, 0.65) * fAtten;\n            }\n          }\n\n          gl_FragColor = vec4(finalRgb, alpha);\n        }\n      "
+			fragmentShader: "\n        #define MAX_LIGHTS 4\n        #define MAX_DISTURBANCES 8\n        #define MAX_PARTICLE_LIGHTS 8\n        uniform sampler2D uMap;\n        uniform float uTime;\n        uniform float uActiveLightCount;\n        uniform float uVolumetricScattering;\n        uniform vec3 uLightPositions[MAX_LIGHTS];\n        uniform vec3 uLightColors[MAX_LIGHTS];\n        uniform float uLightIntensities[MAX_LIGHTS];\n        uniform float uLightRadii[MAX_LIGHTS];\n        uniform vec3 uFlashPos;\n        uniform vec3 uFlashColor;\n        uniform float uFlashIntensity;\n        uniform float uFlashRadius;\n        uniform float uSmokeTintStrength;\n        uniform float uSmokeProximityExponent;\n        uniform vec2 uShapeParams;\n        uniform vec2 uEdgeCarve;\n        uniform float uDisturbanceUvPush;\n        uniform vec4 uDisturbancePos[MAX_DISTURBANCES];\n        uniform vec4 uDisturbanceMeta[MAX_DISTURBANCES];\n        uniform float uParticleLightCount;\n        uniform float uParticleLightDye;\n        uniform vec4 uParticleLightPos[MAX_PARTICLE_LIGHTS];\n        uniform vec4 uParticleLightColor[MAX_PARTICLE_LIGHTS];\n        uniform float uSmokeTintStrength;\n        uniform float uSmokeProximityExponent;\n\n        varying vec2 vUv;\n        varying vec3 vColor;\n        varying float vOpacity;\n        varying float vSeed;\n        varying vec3 vWorldPos;\n        varying vec3 vCamRight;\n        varying vec3 vCamUp;\n\n        float hash11(float p) {\n          return fract(sin(p * 127.1) * 43758.5453123);\n        }\n\n        float evalLobe(vec2 p, vec2 center, vec2 radii) {\n          vec2 q = (p - center) / radii;\n          float d2 = dot(q, q);\n          return exp(-d2 * 1.85);\n        }\n\n        void main() {\n          if (vOpacity <= 0.001) discard;\n\n          vec2 centered = vUv - vec2(0.5);\n          // Quad-edge safety envelope: guarantees 0% square clipping even under strong warp or tearing\n          vec2 edgeAbs = abs(centered);\n          float quadEdgeMask = smoothstep(0.495, 0.32, max(edgeAbs.x, edgeAbs.y));\n          if (quadEdgeMask <= 0.002) discard;\n\n          // Shockwave blast & rocket pierce tearing in true 3D world space\n          vec2 tearUvOffset = vec2(0.0);\n          float tearCarve = 0.0;\n          for (int dIdx = 0; dIdx < MAX_DISTURBANCES; dIdx++) {\n            vec4 dPos = uDisturbancePos[dIdx];\n            vec4 dMeta = uDisturbanceMeta[dIdx];\n            float dStrength = dMeta.y;\n            if (dStrength <= 0.001 || dPos.w <= 0.5) continue;\n\n            vec3 toPixel = vWorldPos - dPos.xyz;\n            float dist3D = length(toPixel);\n            float prog = clamp(dMeta.x, 0.0, 1.0);\n            float isLaunch = dMeta.z;\n            float effRadius = dPos.w * (isLaunch > 0.5\n              ? (0.65 + 0.55 * prog)\n              : (0.42 + 0.78 * smoothstep(0.0, 0.65, prog))\n            );\n            if (dist3D < effRadius) {\n              float falloff = clamp(1.0 - dist3D / effRadius, 0.0, 1.0);\n              float smoothFalloff = pow(falloff, 1.35);\n              vec2 push2D = vec2(dot(toPixel, vCamRight), dot(toPixel, vCamUp));\n              float pushLen = length(push2D);\n              vec2 pushDir = pushLen > 0.001 ? (push2D / pushLen) : vec2(0.0, 1.0);\n              tearUvOffset -= pushDir * smoothFalloff * dStrength * uDisturbanceUvPush;\n              tearCarve += smoothFalloff * dStrength * (isLaunch > 0.5 ? 0.88 : 1.08);\n            }\n          }\n\n          vec2 samplePos = centered + tearUvOffset;\n\n          // Asymmetric 4-lobe organic cloud silhouette derived deterministically from vSeed\n          float spread = uShapeParams.x;\n          float a0 = vSeed * 6.283185;\n          vec2 o1 = vec2(cos(a0), sin(a0) * 0.55) * (spread * (0.55 + 0.45 * hash11(vSeed + 1.1)));\n          vec2 o2 = vec2(cos(a0 + 2.15), sin(a0 + 2.15) * 0.55) * (spread * (0.65 + 0.35 * hash11(vSeed + 2.3)));\n          vec2 o3 = vec2(cos(a0 + 4.25), sin(a0 + 4.25) * 0.55) * (spread * (0.50 + 0.50 * hash11(vSeed + 3.7)));\n          vec2 o4 = vec2((hash11(vSeed + 5.1) - 0.5) * spread * 1.4, -spread * 0.25);\n\n          float lobeMask = 0.0;\n          lobeMask = max(lobeMask, evalLobe(samplePos, o1, vec2(0.27, 0.22)));\n          lobeMask = max(lobeMask, evalLobe(samplePos, o2, vec2(0.24, 0.19)) * 0.92);\n          lobeMask = max(lobeMask, evalLobe(samplePos, o3, vec2(0.22, 0.18)) * 0.85);\n          lobeMask = max(lobeMask, evalLobe(samplePos, o4, vec2(0.29, 0.20)) * 0.90);\n\n          // Dual-tap uMap domain warp for ragged wispy edges (fill-rate friendly)\n          vec2 detailUv = fract(\n            samplePos * 1.45\n            + vec2(vSeed * 3.7 + uTime * 0.022, -vSeed * 2.9 - uTime * 0.015)\n          );\n          vec4 detailTex = texture2D(uMap, detailUv);\n          vec2 warpVec = (detailTex.rg - vec2(0.5)) * uShapeParams.y;\n          vec2 mainUv = clamp(samplePos + warpVec + vec2(0.5), 0.0, 1.0);\n          vec4 tex = texture2D(uMap, mainUv);\n\n          // Subtle low-cost internal wisp modulation\n          vec2 billowUv = samplePos * 3.2 + vec2(vSeed * 17.3 + uTime * 0.09, -vSeed * 11.9 - uTime * 0.06);\n          float b1 = sin(billowUv.x + sin(billowUv.y * 1.4 + vSeed * 6.2831)) * 0.5 + 0.5;\n          float b2 = cos(billowUv.y * 1.6 - cos(billowUv.x * 1.3 + uTime * 0.14)) * 0.5 + 0.5;\n          float wispMod = mix(0.68, 1.12, b1 * 0.55 + b2 * 0.45);\n\n          float rawDensity = lobeMask\n            * mix(0.52, 1.24, tex.a)\n            * mix(0.65, 1.18, detailTex.a)\n            * wispMod\n            - tearCarve * mix(0.72, 1.35, detailTex.a);\n\n          float shapedAlpha = smoothstep(uEdgeCarve.x, uEdgeCarve.y, rawDensity);\n          float alpha = shapedAlpha * quadEdgeMask * vOpacity;\n          if (alpha <= 0.002) discard;\n\n          vec3 baseRgb = vColor * tex.rgb;\n          vec3 nightAmbient = baseRgb * 0.14;\n          vec3 weightedTintSum = vec3(0.0);\n          float totalTintWeight = 0.0;\n          float totalIllumAccum = 0.0;\n\n          float r2 = clamp(dot(centered, centered) * 4.0, 0.0, 1.0);\n          float nz = sqrt(max(0.0, 1.0 - r2));\n          float edgeScattering = pow(1.0 - nz, 1.5) * 0.52;\n          vec3 viewToSmokeDir = normalize(vWorldPos - cameraPosition);\n\n          int activeLights = int(clamp(uActiveLightCount, 0.0, float(MAX_LIGHTS)));\n          for (int i = 0; i < MAX_LIGHTS; i++) {\n            if (i >= activeLights) break;\n            float lIntensity = uLightIntensities[i];\n            if (lIntensity <= 0.001) continue;\n\n            vec3 lPos = uLightPositions[i];\n            vec3 lColor = uLightColors[i];\n            float lRadius = max(10.0, uLightRadii[i] * 1.15);\n\n            vec3 toLight = lPos - vWorldPos;\n            float distToLight = length(toLight);\n            if (distToLight >= lRadius) continue;\n\n            float lightAtten = clamp(1.0 - distToLight / lRadius, 0.0, 1.0);\n            lightAtten = lightAtten * lightAtten;\n\n            vec2 dirToLight2D = normalize(toLight.xz + vec2(0.0001));\n            float NdotL = clamp(\n              dot(centered * 2.0, dirToLight2D) * 0.45 + nz * 0.55 + 0.2,\n              0.2,\n              1.25\n            );\n\n            float scatteringTerm = edgeScattering;\n            float phaseFactor = 1.0;\n            if (uVolumetricScattering > 0.5) {\n              vec3 lightDir3D = toLight / max(distToLight, 0.001);\n              float cosTheta = dot(viewToSmokeDir, lightDir3D);\n              float gFwd = 0.52;\n              float hgFwd = (1.0 - gFwd * gFwd) / pow(max(0.08, 1.0 + gFwd * gFwd - 2.0 * gFwd * cosTheta), 1.5);\n              float gBack = -0.25;\n              float hgBack = (1.0 - gBack * gBack) / pow(max(0.08, 1.0 + gBack * gBack - 2.0 * gBack * cosTheta), 1.5);\n              phaseFactor = clamp(0.60 * hgFwd + 0.40 * hgBack, 0.45, 1.65);\n\n              float rimGlow = pow(1.0 - nz, 1.45) * clamp(hgFwd * 0.42, 0.12, 0.85);\n              float coreTransmittance = mix(1.0, 0.72 + 0.28 * (1.0 - nz), clamp(cosTheta * 0.5 + 0.5, 0.0, 1.0));\n              scatteringTerm = rimGlow;\n              NdotL *= coreTransmittance;\n            }\n\n            float lightIllum = (NdotL + scatteringTerm) * phaseFactor * lightAtten * lIntensity * 2.25;\n            float illumFactor = clamp(lightIllum, 0.0, 1.0);\n            float proxWeight = pow(max(0.001, lightAtten), uSmokeProximityExponent) * max(0.05, illumFactor);\n            weightedTintSum += lColor * proxWeight;\n            totalTintWeight += proxWeight;\n            totalIllumAccum += lightIllum;\n          }\n\n          // Local firework particle illumination (rising launch shells + stable burst star centroids)\n          int activeParticleLights = int(clamp(uParticleLightCount, 0.0, float(MAX_PARTICLE_LIGHTS)));\n          for (int pIdx = 0; pIdx < MAX_PARTICLE_LIGHTS; pIdx++) {\n            if (pIdx >= activeParticleLights) break;\n            vec4 plPos = uParticleLightPos[pIdx];\n            vec4 plCol = uParticleLightColor[pIdx];\n            float plIntensity = plCol.w;\n            if (plIntensity <= 0.001 || plPos.w <= 1.0) continue;\n\n            vec3 toPl = plPos.xyz - vWorldPos;\n            float distPl = length(toPl);\n            if (distPl >= plPos.w) continue;\n\n            float plAtten = clamp(1.0 - distPl / plPos.w, 0.0, 1.0);\n            plAtten = plAtten * plAtten;\n            float plNdotL = clamp(nz * 0.65 + 0.35 + edgeScattering * 0.85, 0.25, 1.4);\n            float plIllum = plNdotL * plAtten * plIntensity * uParticleLightDye;\n            float plFactor = clamp(plIllum, 0.0, 1.0);\n\n            float proxWeight = pow(max(0.001, plAtten), uSmokeProximityExponent) * max(0.05, plFactor) * 1.15;\n            weightedTintSum += plCol.rgb * proxWeight;\n            totalTintWeight += proxWeight;\n            totalIllumAccum += plIllum;\n          }\n\n          vec3 finalRgb = nightAmbient;\n          if (totalIllumAccum > 0.001) {\n            float blendWeight = clamp(totalIllumAccum, 0.0, 1.0);\n            vec3 dominantTint = totalTintWeight > 0.0001\n              ? (weightedTintSum / totalTintWeight)\n              : vec3(1.0);\n            vec3 illuminatedWhite = baseRgb * 1.48;\n            vec3 softlyTinted = mix(\n              illuminatedWhite,\n              illuminatedWhite * (vec3(0.45) + dominantTint * 0.95),\n              uSmokeTintStrength\n            );\n            float energyBoost = 0.88 + min(totalIllumAccum, 1.8) * 0.24;\n            finalRgb = mix(nightAmbient, softlyTinted * energyBoost, blendWeight);\n          }\n\n          if (uFlashIntensity > 0.001) {\n            vec3 toFlash = uFlashPos - vWorldPos;\n            float fDist = length(toFlash);\n            float fRad = max(10.0, uFlashRadius * 1.15);\n            if (fDist < fRad) {\n              float fAtten = clamp(1.0 - fDist / fRad, 0.0, 1.0);\n              fAtten = fAtten * fAtten * uFlashIntensity * 1.0;\n              vec3 flashWhite = mix(baseRgb * 1.35, uFlashColor * 1.35, uSmokeTintStrength);\n              finalRgb += flashWhite * fAtten * 0.45;\n            }\n          }\n\n          gl_FragColor = vec4(finalRgb, alpha);\n        }\n      "
 		});
-		this.macroCanopyGeometry = i, this.macroCanopyMaterial = c, this.macroCanopyMesh = new e.Mesh(i, c), this.macroCanopyMesh.frustumCulled = !1, this.macroCanopyMesh.renderOrder = -2, this.macroCanopyMesh.layers.enable(1), this.scene.add(this.macroCanopyMesh);
+		this.macroCanopyGeometry = i, this.macroCanopyMaterial = l, this.macroCanopyMesh = new e.Mesh(i, l), this.macroCanopyMesh.frustumCulled = !1, this.macroCanopyMesh.renderOrder = -2, this.macroCanopyMesh.layers.enable(1), this.scene.add(this.macroCanopyMesh);
 	}
 	getMacroWindDispersion() {
 		let e = n.SMOKE?.macroCanopy?.windDisperseFactor ?? .18, t = Math.hypot(this.currentWind.x, this.currentWind.z), r = Math.max(0, t / 10);
@@ -12182,8 +12298,8 @@ var Kt = class {
 	}
 	isMacroCloudSaturated(e, t = n.SMOKE?.macroCanopy) {
 		if (!e || e.isSaturated) return !0;
-		let r = t?.maxAbsorbs ?? 30, i = t?.maxAbsorbLifeRatio ?? .65, a = t?.maxScale ?? 225, o = this.getMacroWindDispersion(), s = (t?.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * o.opacityFactor, c = (t?.maxLife ?? 32) * this.lifespanMultiplier;
-		return e.absorbedCount >= r || e.life > 0 && e.age / e.life >= i || e.life >= c * .99 || e.targetScale >= a * .96 && e.targetOpacity >= s * .94 ? (e.isSaturated = !0, !0) : !1;
+		let r = e.pool === "launch", i = t?.launch, a = t?.maxAbsorbs ?? 30, o = t?.maxAbsorbLifeRatio ?? .65, s = r ? i?.maxScale ?? 95 : t?.maxScale ?? 225, c = this.getMacroWindDispersion(), l = (r ? i?.maxOpacity ?? .26 : t?.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * c.opacityFactor, u = (r ? i?.maxLife ?? 24 : t?.maxLife ?? 32) * this.lifespanMultiplier;
+		return e.absorbedCount >= a || e.life > 0 && e.age / e.life >= o || e.life >= u * .99 || e.targetScale >= s * .96 && e.targetOpacity >= l * .94 ? (e.isSaturated = !0, !0) : !1;
 	}
 	normalizeMacroCanopyMode(e) {
 		return e === "off" || e === !1 ? "off" : e === "auto" ? "auto" : "always";
@@ -12206,55 +12322,65 @@ var Kt = class {
 			this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0;
 			return;
 		}
-		let s = r?.enterSpawnRatePerSec ?? 120, c = r?.exitSpawnRatePerSec ?? 50, l = r?.enterOccupancy ?? .38, u = r?.exitOccupancy ?? .2, d = Math.max(0, r?.exitHoldSec ?? 2), f = this.getOccupancyPressure("aerial");
+		let s = r?.enterSpawnRatePerSec ?? 120, c = r?.exitSpawnRatePerSec ?? 50, l = r?.enterOccupancy ?? .38, u = r?.exitOccupancy ?? .2, d = Math.max(0, r?.exitHoldSec ?? 2), f = Math.max(this.getOccupancyPressure("aerial"), this.getOccupancyPressure("launch"));
 		this._macroSpawnRateEma >= s || f >= l ? (this._macroAutoGateActive = !0, this._macroAutoExitTimer = 0) : this._macroAutoGateActive && (this._macroSpawnRateEma <= c && f <= u ? (this._macroAutoExitTimer += t, this._macroAutoExitTimer >= d && (this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0)) : this._macroAutoExitTimer = 0);
 	}
 	applyMacroCloudGrowth(e, t, n, r = 1) {
-		let i = n?.maxScale ?? 225, a = (n?.absorbScaleWeight ?? 1) * r, o = (n?.absorbLinearGrowthFactor ?? .035) * r, s = Math.min(1, t / Math.max(1, e.targetScale)), c = o * t * s;
+		let i = e.pool === "launch" ? n?.launch?.maxScale ?? 95 : n?.maxScale ?? 225, a = (n?.absorbScaleWeight ?? 1) * r, o = (n?.absorbLinearGrowthFactor ?? .035) * r, s = Math.min(1, t / Math.max(1, e.targetScale)), c = o * t * s;
 		e.targetScale = Math.min(i, Math.cbrt(e.targetScale * e.targetScale * e.targetScale + t * t * t * a) + c);
 	}
-	tryInterceptSpawnIntoMacroCloud(e, t, r, i, a, o, s, c) {
-		let l = n.SMOKE?.macroCanopy;
-		if (!l || l.enabled === !1 || this.macroClouds.length === 0) return !1;
-		let u = l.pressureGate, d = u?.interceptRadiusFactor ?? .55, f = u?.interceptMinRadius ?? 38, p = null, m = Infinity;
+	tryInterceptSpawnIntoMacroCloud(e, t, r, i, a, o, s, c, l = !1) {
+		let u = n.SMOKE?.macroCanopy;
+		if (!u || u.enabled === !1 || this.macroClouds.length === 0 || l && u.launch?.enabled === !1) return !1;
+		let d = u.pressureGate, f = u.launch, p = l ? f?.absorbRadiusFactor ?? .55 : d?.interceptRadiusFactor ?? .55, m = l ? f?.minAbsorbRadius ?? 22 : d?.interceptMinRadius ?? 38, h = null, g = Infinity;
 		for (let n = 0; n < this.macroClouds.length; n++) {
 			let i = this.macroClouds[n];
-			if (this.isMacroCloudSaturated(i, l)) continue;
-			let a = Math.max(f, i.scale * d), o = e - i.x, s = t - i.y, c = r - i.z, u = o * o + s * s + c * c;
-			u <= a * a && u < m && (m = u, p = i);
+			if (i.pool === "launch" !== l || this.isMacroCloudSaturated(i, u)) continue;
+			let a = Math.max(m, i.scale * p), o = e - i.x, s = t - i.y, c = r - i.z, d = o * o + s * s + c * c;
+			d <= a * a && d < g && (g = d, h = i);
 		}
-		if (!p) return !1;
-		let h = this.getMacroWindDispersion(), g = (l.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * h.opacityFactor, _ = (l.maxLife ?? 32) * this.lifespanMultiplier, v = l.interceptGrowthScale ?? .45, y = l.absorbOpacityStep ?? .14, b = (l.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * h.lifeFactor;
-		return this.applyMacroCloudGrowth(p, i, l, v), p.targetOpacity = Math.min(g, 1 - (1 - p.targetOpacity) * (1 - Math.min(.32, a * y))), p.targetR += (o - p.targetR) * .12, p.targetG += (s - p.targetG) * .12, p.targetB += (c - p.targetB) * .12, p.life = Math.min(_, p.life + b), p.absorbedCount += 1, this.isMacroCloudSaturated(p, l), !0;
+		if (!h) return !1;
+		let _ = this.getMacroWindDispersion(), v = (l ? f?.maxOpacity ?? .26 : u.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * _.opacityFactor, y = (l ? f?.maxLife ?? 24 : u.maxLife ?? 32) * this.lifespanMultiplier, b = u.interceptGrowthScale ?? .45, x = u.absorbOpacityStep ?? .14, S = (u.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * _.lifeFactor;
+		return this.applyMacroCloudGrowth(h, i, u, b), h.targetOpacity = Math.min(v, 1 - (1 - h.targetOpacity) * (1 - Math.min(.32, a * x))), h.targetR += (o - h.targetR) * .12, h.targetG += (s - h.targetG) * .12, h.targetB += (c - h.targetB) * .12, h.life = Math.min(y, h.life + S), h.absorbedCount += 1, this.isMacroCloudSaturated(h, u), !0;
 	}
 	promoteToMacroCloud(e, t, r, i, a, o, s, c, l = 1, u = "general") {
 		let d = n.SMOKE?.macroCanopy;
 		if (!this.isMacroCanopyActive() || !d || d.enabled === !1 || this.quality === "off") return !1;
-		let f = u === "burstTrail" ? "burstTrail" : "general", p = this.getMacroWindDispersion(), m = (d.mergeRadius ?? 75) * l, h = m * m;
-		d.maxScale;
-		let g = (d.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * p.opacityFactor, _ = (d.maxLife ?? 32) * this.lifespanMultiplier, v = null, y = h, b = 0;
+		let f = u === "launch" ? "launch" : u === "burstTrail" ? "burstTrail" : "general", p = f === "launch", m = d.launch;
+		if (p && m?.enabled === !1) return !1;
+		let h = this.getMacroWindDispersion(), g = (p ? m?.mergeRadius ?? 36 : d.mergeRadius ?? 75) * l, _ = g * g, v = (p ? m?.maxOpacity ?? .26 : d.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * h.opacityFactor, y = (p ? m?.maxLife ?? 24 : d.maxLife ?? 32) * this.lifespanMultiplier, b = null, x = _, S = 0;
 		for (let n = 0; n < this.macroClouds.length; n++) {
 			let i = this.macroClouds[n];
-			if (i.pool === f && b++, this.isMacroCloudSaturated(i, d)) continue;
+			if (i.pool === f && S++, i.pool === "launch" !== p || this.isMacroCloudSaturated(i, d)) continue;
 			let a = e - i.x, o = t - i.y, s = r - i.z, c = a * a + o * o + s * s;
-			c < y && (y = c, v = i);
+			c < x && (x = c, b = i);
 		}
-		if (v) return this.applyMacroCloudGrowth(v, i, d, 1), v.targetOpacity = Math.min(g, 1 - (1 - v.targetOpacity) * (1 - Math.min(.45, a * .22))), v.targetR += (o - v.targetR) * .22, v.targetG += (s - v.targetG) * .22, v.targetB += (c - v.targetB) * .22, v.targetX += (e - v.targetX) * .12, v.targetY += (t - v.targetY) * .12, v.targetZ += (r - v.targetZ) * .12, v.life = Math.min(_, v.life + 2.2 * this.lifespanMultiplier * p.lifeFactor), v.absorbedCount += 1, this.isMacroCloudSaturated(v, d), this.macroPromotionCount++, !0;
-		let x = f === "burstTrail" ? this.maxBurstTrailMacroClouds : this.maxGeneralMacroClouds;
-		if (b >= x || this.macroClouds.length >= this.maxMacroClouds) return !1;
-		let S = d.baseScaleMin ?? 48, C = d.baseScaleMax ?? 62, w = Math.max(S, Math.min(C, i > 0 ? i * 1.12 : S)), T = Math.min(g, (d.baseOpacity ?? .11) * Math.min(1.3, Math.max(.5, this.density)) * p.opacityFactor), E = d.lifeMin ?? 18, D = d.lifeMax ?? 26, O = (E + Math.random() * (D - E)) * this.lifespanMultiplier;
+		if (b) {
+			if (this.applyMacroCloudGrowth(b, i, d, 1), b.targetOpacity = Math.min(v, 1 - (1 - b.targetOpacity) * (1 - Math.min(.45, a * .22))), b.targetR += (o - b.targetR) * .22, b.targetG += (s - b.targetG) * .22, b.targetB += (c - b.targetB) * .22, b.targetX += (e - b.targetX) * .12, b.targetY += (t - b.targetY) * .12, b.targetZ += (r - b.targetZ) * .12, p) {
+				let e = m?.groundFloorY ?? -46, t = b.targetScale * (m?.groundClearanceScaleFactor ?? .34);
+				b.targetY < e + t && (b.targetY = e + t);
+			}
+			return b.life = Math.min(y, b.life + 2.2 * this.lifespanMultiplier * h.lifeFactor), b.absorbedCount += 1, this.isMacroCloudSaturated(b, d), this.macroPromotionCount++, !0;
+		}
+		let C = p ? this.maxLaunchMacroClouds : f === "burstTrail" ? this.maxBurstTrailMacroClouds : this.maxGeneralMacroClouds;
+		if (S >= C || this.macroClouds.length >= this.maxMacroClouds) return !1;
+		let w = p ? m?.baseScaleMin ?? 22 : d.baseScaleMin ?? 48, T = p ? m?.baseScaleMax ?? 32 : d.baseScaleMax ?? 62, E = Math.max(w, Math.min(T, i > 0 ? i * 1.12 : w)), D = Math.min(v, (p ? m?.baseOpacity ?? .13 : d.baseOpacity ?? .11) * Math.min(1.3, Math.max(.5, this.density)) * h.opacityFactor), O = p ? m?.lifeMin ?? 12 : d.lifeMin ?? 18, k = p ? m?.lifeMax ?? 18 : d.lifeMax ?? 26, A = (O + Math.random() * (k - O)) * this.lifespanMultiplier, j = t;
+		if (p) {
+			let e = m?.groundFloorY ?? -46, t = E * (m?.groundClearanceScaleFactor ?? .34);
+			j = Math.max(j, e + t);
+		}
 		return this.macroClouds.push({
 			pool: f,
 			x: e,
-			y: t,
+			y: j,
 			z: r,
 			targetX: e,
-			targetY: t,
+			targetY: j,
 			targetZ: r,
-			scale: w * .92,
-			targetScale: w,
-			opacity: T,
-			targetOpacity: T,
+			scale: E * .92,
+			targetScale: E,
+			opacity: D,
+			targetOpacity: D,
 			r: o,
 			g: s,
 			b: c,
@@ -12262,8 +12388,8 @@ var Kt = class {
 			targetG: s,
 			targetB: c,
 			age: 0,
-			life: O,
-			fadeInSec: d.fadeInSec ?? 1.4,
+			life: A,
+			fadeInSec: p ? m?.fadeInSec ?? 1.5 : d.fadeInSec ?? 1.4,
 			rotation: (Math.random() - .5) * 2 * (d.shape?.maxTiltRad ?? .36),
 			rotSpeed: (Math.random() - .5) * .025,
 			seed: Math.random(),
@@ -12271,19 +12397,19 @@ var Kt = class {
 			isSaturated: !1
 		}), this.macroPromotionCount++, !0;
 	}
-	tryAbsorbChildIntoMacroCloud(e, t, r, i, a, o, s, c, l, u, d, f, p, m, h) {
-		let g = n.SMOKE?.macroCanopy;
-		if (!this.isMacroCanopyActive() || !g || g.enabled === !1 || this.macroClouds.length === 0) return !1;
-		let _ = g.absorbRadiusFactor ?? .52, v = g.minAbsorbRadius ?? 42, y = null, b = Infinity;
+	tryAbsorbChildIntoMacroCloud(e, t, r, i, a, o, s, c, l, u, d, f, p, m, h, g = !1) {
+		let _ = n.SMOKE?.macroCanopy;
+		if (!this.isMacroCanopyActive() || !_ || _.enabled === !1 || this.macroClouds.length === 0) return !1;
+		let v = _.launch, y = g ? v?.absorbRadiusFactor ?? .55 : _.absorbRadiusFactor ?? .52, b = g ? v?.minAbsorbRadius ?? 22 : _.minAbsorbRadius ?? 42, x = null, S = Infinity;
 		for (let e = 0; e < this.macroClouds.length; e++) {
 			let n = this.macroClouds[e];
-			if (this.isMacroCloudSaturated(n, g)) continue;
-			let a = Math.max(v, n.scale * _), o = t - n.x, s = r - n.y, c = i - n.z, l = o * o + s * s + c * c;
-			l <= a * a && l < b && (b = l, y = n);
+			if (n.pool === "launch" !== g || this.isMacroCloudSaturated(n, _)) continue;
+			let a = Math.max(b, n.scale * y), o = t - n.x, s = r - n.y, c = i - n.z, l = o * o + s * s + c * c;
+			l <= a * a && l < S && (S = l, x = n);
 		}
-		if (!y) return !1;
-		let x = this.getMacroWindDispersion(), S = (g.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * x.opacityFactor, C = (g.maxLife ?? 32) * this.lifespanMultiplier, w = g.absorbOpacityStep ?? .14, T = (g.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * x.lifeFactor;
-		return this.applyMacroCloudGrowth(y, a, g, 1), y.targetOpacity = Math.min(S, 1 - (1 - y.targetOpacity) * (1 - Math.min(.45, o * w))), y.targetR += (s - y.targetR) * .12, y.targetG += (c - y.targetG) * .12, y.targetB += (l - y.targetB) * .12, y.targetX += (t - y.targetX) * .05, y.targetY += (r - y.targetY) * .05, y.targetZ += (i - y.targetZ) * .05, y.life = Math.min(C, y.life + T), y.absorbedCount += 1, this.isMacroCloudSaturated(y, g), this.slotContributed[e] = 1, !0;
+		if (!x) return !1;
+		let C = this.getMacroWindDispersion(), w = (g ? v?.maxOpacity ?? .26 : _.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * C.opacityFactor, T = (g ? v?.maxLife ?? 24 : _.maxLife ?? 32) * this.lifespanMultiplier, E = _.absorbOpacityStep ?? .14, D = (_.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * C.lifeFactor;
+		return this.applyMacroCloudGrowth(x, a, _, 1), x.targetOpacity = Math.min(w, 1 - (1 - x.targetOpacity) * (1 - Math.min(.45, o * E))), x.targetR += (s - x.targetR) * .12, x.targetG += (c - x.targetG) * .12, x.targetB += (l - x.targetB) * .12, x.targetX += (t - x.targetX) * .05, x.targetY += (r - x.targetY) * .05, x.targetZ += (i - x.targetZ) * .05, x.life = Math.min(T, x.life + D), x.absorbedCount += 1, this.isMacroCloudSaturated(x, _), this.slotContributed[e] = 1, !0;
 	}
 	registerMacroDisturbance(e, t, r, i, a, o, s = 0) {
 		let c = n.SMOKE?.macroCanopy?.disturbance;
@@ -12357,36 +12483,140 @@ var Kt = class {
 	updateMacroCanopy(t) {
 		if (!this.macroCanopyGeometry) return;
 		this.updateMacroDisturbances(t);
-		let r = n.SMOKE?.macroCanopy, i = this.getMacroWindDispersion(), a = r?.windFactorMin ?? .32, o = r?.windFactorMax ?? .5, s = r?.baseScaleMin ?? 48, c = r?.maxScale ?? 225, l = Math.max(1, c - s), u = r?.buoyancy ?? .1, d = Math.min(1, t * (r?.stateLerpRate ?? 1.1)), f = Math.min(1, t * (r?.scaleLerpRate ?? .3)), p = (r?.maxScaleGrowthPerSec ?? 7.5) * t, m = r?.naturalGrowthFactor ?? .45, h = r?.naturalGrowthExponent ?? 1.15, g = 0;
+		let r = n.SMOKE?.macroCanopy, i = this.getMacroWindDispersion(), a = r?.windFactorMin ?? .32, o = r?.windFactorMax ?? .5, s = r?.baseScaleMin ?? 48, c = r?.maxScale ?? 225;
+		Math.max(1, c - s);
+		let l = r?.buoyancy ?? .1, u = Math.min(1, t * (r?.stateLerpRate ?? 1.1)), d = Math.min(1, t * (r?.scaleLerpRate ?? .3)), f = (r?.maxScaleGrowthPerSec ?? 7.5) * t, p = r?.naturalGrowthFactor ?? .45, m = r?.naturalGrowthExponent ?? 1.15, h = 0;
 		for (let n = 0; n < this.macroClouds.length; n++) {
-			let _ = this.macroClouds[n];
-			if (_.age += t * i.decayRate, _.age >= _.life) continue;
-			this.isMacroCloudSaturated(_, r);
-			let v = Math.min(1, Math.max(0, (_.scale - s) / l)), y = o + (a - o) * v, b = .9 + .2 * _.seed, x = this.currentWind.x * b * y * t, S = (u + this.currentWind.y * .35) * t, C = this.currentWind.z * b * y * t;
-			_.targetX += x, _.targetY += S, _.targetZ += C, _.x += (_.targetX - _.x) * d, _.y += (_.targetY - _.y) * d, _.z += (_.targetZ - _.z) * d;
-			let w = (_.targetScale - _.scale) * f;
-			_.scale += w > 0 ? Math.min(w, p) : w, _.opacity += (_.targetOpacity - _.opacity) * d, _.r += (_.targetR - _.r) * d, _.g += (_.targetG - _.g) * d, _.b += (_.targetB - _.b) * d, _.rotation += _.rotSpeed * t;
-			let T = Math.min(1, Math.max(0, _.age / _.life)), E = e.MathUtils.smoothstep(_.age, 0, _.fadeInSec), D = 1 + m * T ** +h, O = 1 / Math.sqrt(D), k = Math.max(0, 1 - T) ** 1.85, A = _.opacity * E * k * O, j = Math.min(c * 1.15, _.scale * D), M = g * 3, N = g * 4;
-			this.macroCenterArray[M] = _.x, this.macroCenterArray[M + 1] = _.y, this.macroCenterArray[M + 2] = _.z, this.macroColorArray[M] = _.r, this.macroColorArray[M + 1] = _.g, this.macroColorArray[M + 2] = _.b, this.macroDataArray[N] = j, this.macroDataArray[N + 1] = A, this.macroDataArray[N + 2] = _.rotation, this.macroDataArray[N + 3] = _.seed, g !== n && (this.macroClouds[g] = _), g++;
+			let g = this.macroClouds[n];
+			if (g.age += t * i.decayRate, g.age >= g.life) continue;
+			this.isMacroCloudSaturated(g, r);
+			let _ = g.pool === "launch", v = r?.launch, y = _ ? v?.baseScaleMin ?? 22 : s, b = _ ? v?.maxScale ?? 95 : c, x = Math.max(1, b - y), S = _ ? v?.buoyancy ?? .55 : l, C = Math.min(1, Math.max(0, (g.scale - y) / x)), w = o + (a - o) * C, T = .9 + .2 * g.seed, E = this.currentWind.x * T * w * t, D = (S + this.currentWind.y * .35) * t, O = this.currentWind.z * T * w * t;
+			if (g.targetX += E, g.targetY += D, g.targetZ += O, _) {
+				let e = v?.groundFloorY ?? -46, t = g.scale * (v?.groundClearanceScaleFactor ?? .34);
+				g.targetY < e + t && (g.targetY = e + t);
+			}
+			g.x += (g.targetX - g.x) * u, g.y += (g.targetY - g.y) * u, g.z += (g.targetZ - g.z) * u;
+			let k = (g.targetScale - g.scale) * d;
+			g.scale += k > 0 ? Math.min(k, f) : k, g.opacity += (g.targetOpacity - g.opacity) * u, g.r += (g.targetR - g.r) * u, g.g += (g.targetG - g.g) * u, g.b += (g.targetB - g.b) * u, g.rotation += g.rotSpeed * t;
+			let A = Math.min(1, Math.max(0, g.age / g.life)), j = e.MathUtils.smoothstep(g.age, 0, g.fadeInSec), M = 1 + p * A ** +m, N = 1 / Math.sqrt(M), P = Math.max(0, 1 - A) ** 1.85, F = g.opacity * j * P * N, I = Math.min(b * 1.15, g.scale * M), L = h * 3, ee = h * 4;
+			this.macroCenterArray[L] = g.x, this.macroCenterArray[L + 1] = g.y, this.macroCenterArray[L + 2] = g.z, this.macroColorArray[L] = g.r, this.macroColorArray[L + 1] = g.g, this.macroColorArray[L + 2] = g.b, this.macroDataArray[ee] = I, this.macroDataArray[ee + 1] = F, this.macroDataArray[ee + 2] = g.rotation, this.macroDataArray[ee + 3] = g.seed, h !== n && (this.macroClouds[h] = g), h++;
 		}
-		this.macroClouds.length = g, this.macroCanopyGeometry.instanceCount = g, g > 0 && (this.macroCenterAttr.needsUpdate = !0, this.macroColorAttr.needsUpdate = !0, this.macroDataAttr.needsUpdate = !0), this.macroCanopyMesh.visible = g > 0;
+		this.macroClouds.length = h, this.macroCanopyGeometry.instanceCount = h, h > 0 && (this.macroCenterAttr.needsUpdate = !0, this.macroColorAttr.needsUpdate = !0, this.macroDataAttr.needsUpdate = !0), this.macroCanopyMesh.visible = h > 0;
 	}
-	setMultiLights(e = []) {
-		let t = (n.SMOKE?.qualityMaxLights ?? {
+	setParticleLights(e = [], t = 0) {
+		if (!this.macroParticleLightCountUniform || !this.macroParticleLightPosUniform || !this.macroParticleLightColorUniform) return;
+		let r = n.SMOKE?.macroCanopy?.particleLighting;
+		if (r?.enabled === !1) {
+			this.macroParticleLightCountUniform.value = 0;
+			return;
+		}
+		let i = Math.min(this.macroParticleLightPosUniform.length, r?.maxLights ?? 8), a = Math.min(i, Array.isArray(e) ? e.length : 0);
+		if (!(t > 0)) {
+			this.macroParticleLightCountUniform.value = a;
+			for (let t = 0; t < this.macroParticleLightPosUniform.length; t++) if (t < a && e[t]) {
+				let n = e[t];
+				this.macroParticleLightPosUniform[t].set(n.x ?? n.position?.x ?? 0, n.y ?? n.position?.y ?? 0, n.z ?? n.position?.z ?? 0, n.radius ?? 80), this.macroParticleLightColorUniform[t].set(n.r ?? n.color?.r ?? 1, n.g ?? n.color?.g ?? .9, n.b ?? n.color?.b ?? .7, n.intensity ?? 1);
+			} else this.macroParticleLightPosUniform[t].set(0, 0, 0, 0), this.macroParticleLightColorUniform[t].set(0, 0, 0, 0);
+			return;
+		}
+		let o = n.SMOKE?.lighting, s = 1 - Math.exp(-(o?.lightPosLerpRate ?? 8) * t), c = 1 - Math.exp(-(o?.lightColorLerpRate ?? 4.5) * t), l = 1 - Math.exp(-(o?.lightIntensityAttackRate ?? 10) * t), u = 1 - Math.exp(-(o?.lightIntensityDecayRate ?? 3) * t), d = o?.slotMatchRadius ?? 90, f = d * d, p = this._matchedParticleSlotFlags, m = this._matchedParticleInFlags;
+		p.fill(0), m.fill(0);
+		for (let t = 0; t < a; t++) {
+			let n = e[t];
+			if (!n) continue;
+			let r = n.x ?? n.position?.x ?? 0, a = n.y ?? n.position?.y ?? 0, o = n.z ?? n.position?.z ?? 0, d = -1, h = f;
+			for (let e = 0; e < i; e++) {
+				if (p[e] || this.macroParticleLightColorUniform[e].w <= .002) continue;
+				let t = this.macroParticleLightPosUniform[e], n = r - t.x, i = a - t.y, s = o - t.z, c = n * n + i * i + s * s;
+				c < h && (h = c, d = e);
+			}
+			if (d !== -1) {
+				p[d] = 1, m[t] = 1;
+				let e = this.macroParticleLightPosUniform[d], i = this.macroParticleLightColorUniform[d], f = Math.max(0, n.intensity ?? 1), h = f >= i.w ? l : u;
+				e.x += (r - e.x) * s, e.y += (a - e.y) * s, e.z += (o - e.z) * s, e.w += ((n.radius ?? 80) - e.w) * s, i.x += ((n.r ?? n.color?.r ?? 1) - i.x) * c, i.y += ((n.g ?? n.color?.g ?? .9) - i.y) * c, i.z += ((n.b ?? n.color?.b ?? .7) - i.z) * c, i.w += (f - i.w) * h;
+			}
+		}
+		for (let t = 0; t < a; t++) {
+			if (m[t] || !e[t]) continue;
+			let n = e[t], r = -1, a = Infinity;
+			for (let e = 0; e < i; e++) {
+				if (p[e]) continue;
+				let t = this.macroParticleLightColorUniform[e].w;
+				if (t <= .002) {
+					r = e;
+					break;
+				}
+				t < a && (a = t, r = e);
+			}
+			if (r !== -1) {
+				p[r] = 1;
+				let e = this.macroParticleLightPosUniform[r], t = this.macroParticleLightColorUniform[r], i = n.x ?? n.position?.x ?? 0, a = n.y ?? n.position?.y ?? 0, o = n.z ?? n.position?.z ?? 0, d = n.r ?? n.color?.r ?? 1, f = n.g ?? n.color?.g ?? .9, m = n.b ?? n.color?.b ?? .7, h = Math.max(0, n.intensity ?? 1);
+				t.w <= .002 ? (e.set(i, a, o, n.radius ?? 80), t.set(d, f, m, h * l)) : (e.x += (i - e.x) * s, e.y += (a - e.y) * s, e.z += (o - e.z) * s, e.w += ((n.radius ?? 80) - e.w) * s, t.x += (d - t.x) * c, t.y += (f - t.y) * c, t.z += (m - t.z) * c, t.w += (h - t.w) * (h >= t.w ? l : u));
+			}
+		}
+		let h = 0;
+		for (let e = 0; e < i; e++) {
+			let t = this.macroParticleLightColorUniform[e];
+			p[e] || (t.w *= 1 - u, t.w <= .002 && (t.w = 0, this.macroParticleLightPosUniform[e].w = 0)), t.w > .002 && (h = e + 1);
+		}
+		this.macroParticleLightCountUniform.value = h;
+	}
+	setMultiLights(e = [], t = 0) {
+		let r = (n.SMOKE?.qualityMaxLights ?? {
 			low: 1,
 			medium: 2,
 			high: Yt,
 			unlimited: Yt
-		})[this.quality] ?? Yt, r = Math.min(t, Math.min(Yt, e.length));
-		this.smokeUniforms.uActiveLightCount.value = r;
-		for (let t = 0; t < Yt; t++) if (t < r) {
+		})[this.quality] ?? Yt, i = Math.min(r, Yt), a = Math.min(i, Array.isArray(e) ? e.length : 0);
+		if (!(t > 0)) {
+			this.smokeUniforms.uActiveLightCount.value = a;
+			for (let t = 0; t < Yt; t++) if (t < a) {
+				let n = e[t];
+				n.position && this.smokeUniforms.uLightPositions.value[t].copy(n.position), n.color && this.smokeUniforms.uLightColors.value[t].copy(n.color), this.smokeUniforms.uLightIntensities.value[t] = Math.max(0, Number(n.intensity) || 0), this.smokeUniforms.uLightRadii.value[t] = Math.max(10, Number(n.radius) || 450);
+			} else this.smokeUniforms.uLightIntensities.value[t] = 0;
+			if (a > 0) {
+				let t = e[0];
+				t.position && this.smokeUniforms.uFlashPos.value.copy(t.position), t.color && this.smokeUniforms.uFlashColor.value.copy(t.color), this.smokeUniforms.uFlashIntensity.value = t.intensity || 0, this.smokeUniforms.uFlashRadius.value = t.radius || 650;
+			} else this.smokeUniforms.uFlashIntensity.value = 0;
+			return;
+		}
+		let o = n.SMOKE?.lighting, s = 1 - Math.exp(-(o?.lightPosLerpRate ?? 8) * t), c = 1 - Math.exp(-(o?.lightColorLerpRate ?? 4.5) * t), l = 1 - Math.exp(-(o?.lightIntensityAttackRate ?? 10) * t), u = 1 - Math.exp(-(o?.lightIntensityDecayRate ?? 3) * t), d = o?.slotMatchRadius ?? 90, f = d * d, p = this._matchedMultiSlotFlags, m = this._matchedMultiInFlags;
+		p.fill(0), m.fill(0);
+		let h = this.smokeUniforms.uLightPositions.value, g = this.smokeUniforms.uLightColors.value, _ = this.smokeUniforms.uLightIntensities.value, v = this.smokeUniforms.uLightRadii.value;
+		for (let t = 0; t < a; t++) {
 			let n = e[t];
-			n.position && this.smokeUniforms.uLightPositions.value[t].copy(n.position), n.color && this.smokeUniforms.uLightColors.value[t].copy(n.color), this.smokeUniforms.uLightIntensities.value[t] = Math.max(0, Number(n.intensity) || 0), this.smokeUniforms.uLightRadii.value[t] = Math.max(10, Number(n.radius) || 450);
-		} else this.smokeUniforms.uLightIntensities.value[t] = 0;
-		if (r > 0) {
-			let t = e[0];
-			t.position && this.smokeUniforms.uFlashPos.value.copy(t.position), t.color && this.smokeUniforms.uFlashColor.value.copy(t.color), this.smokeUniforms.uFlashIntensity.value = t.intensity || 0, this.smokeUniforms.uFlashRadius.value = t.radius || 650;
-		} else this.smokeUniforms.uFlashIntensity.value = 0;
+			if (!n || !n.position) continue;
+			let r = -1, a = f;
+			for (let e = 0; e < i; e++) {
+				if (p[e] || _[e] <= .002) continue;
+				let t = h[e].distanceToSquared(n.position);
+				t < a && (a = t, r = e);
+			}
+			if (r !== -1) {
+				p[r] = 1, m[t] = 1;
+				let e = Math.max(0, Number(n.intensity) || 0), i = e >= _[r] ? l : u;
+				h[r].lerp(n.position, s), n.color && g[r].lerp(n.color, c), _[r] += (e - _[r]) * i, v[r] += (Math.max(10, Number(n.radius) || 450) - v[r]) * s;
+			}
+		}
+		for (let t = 0; t < a; t++) {
+			if (m[t] || !e[t]) continue;
+			let n = e[t], r = -1, a = Infinity;
+			for (let e = 0; e < i; e++) if (!p[e]) {
+				if (_[e] <= .002) {
+					r = e;
+					break;
+				}
+				_[e] < a && (a = _[e], r = e);
+			}
+			if (r !== -1) {
+				p[r] = 1;
+				let e = Math.max(0, Number(n.intensity) || 0), t = Math.max(10, Number(n.radius) || 450);
+				_[r] <= .002 ? (n.position && h[r].copy(n.position), n.color && g[r].copy(n.color), _[r] = e * l, v[r] = t) : (n.position && h[r].lerp(n.position, s), n.color && g[r].lerp(n.color, c), _[r] += (e - _[r]) * (e >= _[r] ? l : u), v[r] += (t - v[r]) * s);
+			}
+		}
+		let y = 0, b = -1, x = 0;
+		for (let e = 0; e < Yt; e++) (e >= i || !p[e]) && (_[e] *= 1 - u, _[e] <= .002 && (_[e] = 0)), _[e] > .002 && (y = e + 1, _[e] > x && (x = _[e], b = e));
+		this.smokeUniforms.uActiveLightCount.value = y, b === -1 ? this.smokeUniforms.uFlashIntensity.value = 0 : (this.smokeUniforms.uFlashPos.value.copy(h[b]), this.smokeUniforms.uFlashColor.value.copy(g[b]), this.smokeUniforms.uFlashIntensity.value = _[b], this.smokeUniforms.uFlashRadius.value = v[b]);
 	}
 	setBurstFlash(e, t, n, r = 650) {
 		e && this.smokeUniforms.uFlashPos.value.copy(e), t && this.smokeUniforms.uFlashColor.value.copy(t), this.smokeUniforms.uFlashIntensity.value = n || 0, this.smokeUniforms.uFlashRadius.value = r || 650, n > .001 && e && t ? this.setMultiLights([{
@@ -12464,9 +12694,9 @@ var Kt = class {
 			s > this.maxAliveExpiryTime && (this.maxAliveExpiryTime = s);
 		}
 		this.slotMergeCount[m] = ie + 1, this.markGpuIndexDirty(m);
-		let ce = n.SMOKE?.macroCanopy;
-		if (!u && this.isMacroCanopyActive() && ce?.enabled !== !1 && (this.slotMergeCount[m] >= (ce?.promoteMinMerges ?? 5) || B >= (ce?.promoteMinScale ?? 44))) {
-			let e = this.slotOriginType[m] === 1 || s.isSmokeTrail || s.isBurstSmoke || s.category === "burst" ? "burstTrail" : "general";
+		let ce = n.SMOKE?.macroCanopy, G = ce?.launch, K = u && G?.enabled !== !1, le = u ? G?.promoteMinMerges ?? 4 : ce?.promoteMinMerges ?? 5, ue = u ? G?.promoteMinScale ?? 24 : ce?.promoteMinScale ?? 44;
+		if ((!u || K) && this.isMacroCanopyActive() && ce?.enabled !== !1 && (this.slotMergeCount[m] >= le || B >= ue)) {
+			let e = u ? "launch" : this.slotOriginType[m] === 1 || s.isSmokeTrail || s.isBurstSmoke || s.category === "burst" ? "burstTrail" : "general";
 			this.promoteToMacroCloud(M, N, P, B, re, this.colorsArray[w], this.colorsArray[w + 1], this.colorsArray[w + 2], 1, e);
 		}
 		return !0;
@@ -12479,26 +12709,28 @@ var Kt = class {
 		let r = e.midAirMinAgeSec ?? 1.4, i = e.midAirCellScale ?? 1.35, a = Math.max(.05, e.midAirDissolveSec ?? 1.15), o = n.SMOKE?.zeroPopping?.reclaimProgress ?? .88, s = Math.floor(this.currentTime / Xt);
 		this.midAirHash.clear();
 		let c = 0;
-		for (let n = 0; n < t; n++) {
-			if (this.slotContributed[n] === 1 || this.slotCategory[n] === 1) continue;
-			let t = n * 4, l = this.lifeDataArray[t], u = this.lifeDataArray[t + 1];
-			if (l < 0 || u <= 0) continue;
-			let d = this.currentTime - l;
-			if (d < r || d >= u) continue;
-			let f = d / u;
-			if (f >= .82) continue;
-			let p = (e.aerialCellSize ?? 18) * i, m = n * 3, h = Math.max(.001, this.smokeParamsArray[t + 2] || 1), g = this.smokeParamsArray[t + 3] || 0, _ = this.lifeDataArray[t + 2] || 0, v = this.lifeDataArray[t + 3] || .5, y = (1 - Math.exp(-h * d)) / h, b = Math.max(0, d - _), x = .78 + .44 * v, S = this.positionsArray[m] + this.velocitiesArray[m] * y + this.currentWind.x * x * b * .72, C = this.positionsArray[m + 1] + this.velocitiesArray[m + 1] * y + g / h * (d - y) + this.currentWind.y * b * .5, w = this.positionsArray[m + 2] + this.velocitiesArray[m + 2] * y + this.currentWind.z * x * b * .72;
-			if (this.macroClouds.length > 0 && this.tryAbsorbChildIntoMacroCloud(n, S, C, w, this.sizesArray[n], this.opacitiesArray[n], this.colorsArray[m], this.colorsArray[m + 1], this.colorsArray[m + 2], d, f, _, a, o, s)) {
+		for (let l = 0; l < t; l++) {
+			if (this.slotContributed[l] === 1) continue;
+			let t = this.slotCategory[l] === 1, u = n.SMOKE?.macroCanopy?.launch?.enabled !== !1;
+			if (t && !u) continue;
+			let d = l * 4, f = this.lifeDataArray[d], p = this.lifeDataArray[d + 1];
+			if (f < 0 || p <= 0) continue;
+			let m = this.currentTime - f;
+			if (m < (t ? r * .65 : r) || m >= p) continue;
+			let h = m / p;
+			if (h >= .82) continue;
+			let g = (t ? e.launchCellSize ?? 10 : e.aerialCellSize ?? 18) * i, _ = l * 3, v = Math.max(.001, this.smokeParamsArray[d + 2] || 1), y = this.smokeParamsArray[d + 3] || 0, b = this.lifeDataArray[d + 2] || 0, x = this.lifeDataArray[d + 3] || .5, S = (1 - Math.exp(-v * m)) / v, C = Math.max(0, m - b), w = .78 + .44 * x, T = this.positionsArray[_] + this.velocitiesArray[_] * S + this.currentWind.x * w * C * .72, E = this.positionsArray[_ + 1] + this.velocitiesArray[_ + 1] * S + y / v * (m - S) + this.currentWind.y * C * .5, D = this.positionsArray[_ + 2] + this.velocitiesArray[_ + 2] * S + this.currentWind.z * w * C * .72;
+			if (this.macroClouds.length > 0 && this.tryAbsorbChildIntoMacroCloud(l, T, E, D, this.sizesArray[l], this.opacitiesArray[l], this.colorsArray[_], this.colorsArray[_ + 1], this.colorsArray[_ + 2], m, h, b, a, o, s, t)) {
 				c++, this.midAirMergeCount++;
 				continue;
 			}
-			let T = this.computeSpatialCellKey(S, C, w, p, 0), E = this.midAirHash.get(T);
-			if (E === void 0) {
-				this.midAirHash.set(T, n);
+			let O = this.computeSpatialCellKey(T, E, D, g, +!!t), k = this.midAirHash.get(O);
+			if (k === void 0) {
+				this.midAirHash.set(O, l);
 				continue;
 			}
-			let D = E * 3, O = Math.cbrt(this.sizesArray[E] ** 3 + this.sizesArray[n] ** 3), k = Math.max(this.opacitiesArray[E], this.opacitiesArray[n]), A = (this.colorsArray[D] + this.colorsArray[m]) * .5, j = (this.colorsArray[D + 1] + this.colorsArray[m + 1]) * .5, M = (this.colorsArray[D + 2] + this.colorsArray[m + 2]) * .5, N = this.slotOriginType[E] === 1 || this.slotOriginType[n] === 1 ? "burstTrail" : "general";
-			this.promoteToMacroCloud(S, C, w, O, k, A, j, M, 1, N) && (this.slotContributed[E] = 1, this.slotContributed[n] = 1, this.midAirHash.delete(T), c++, this.midAirMergeCount++);
+			let A = k * 3, j = Math.cbrt(this.sizesArray[k] ** 3 + this.sizesArray[l] ** 3), M = Math.max(this.opacitiesArray[k], this.opacitiesArray[l]), N = (this.colorsArray[A] + this.colorsArray[_]) * .5, P = (this.colorsArray[A + 1] + this.colorsArray[_ + 1]) * .5, F = (this.colorsArray[A + 2] + this.colorsArray[_ + 2]) * .5, I = t ? "launch" : this.slotOriginType[k] === 1 || this.slotOriginType[l] === 1 ? "burstTrail" : "general";
+			this.promoteToMacroCloud(T, E, D, j, M, N, P, F, 1, I) && (this.slotContributed[k] = 1, this.slotContributed[l] = 1, this.midAirHash.delete(O), c++, this.midAirMergeCount++);
 		}
 		return c;
 	}
@@ -12701,9 +12933,9 @@ var Kt = class {
 			if (e <= 0 || n.capacity <= 0) return;
 			this.sweepExpiryBuckets();
 			let s = a === "launch";
-			s || (this._macroSpawnAccumulator += 1);
+			this._macroSpawnAccumulator += 1;
 			let l = i.color || $t, u = (i.scale ?? o.trailBaseScale) * this.density, d = (i.opacity ?? o.trailOpacity) * this.density;
-			if (!s && !i.disableCoalescence && this.macroCanopyMode === "auto" && this._macroAutoGateActive && this.macroClouds.length > 0 && this.tryInterceptSpawnIntoMacroCloud(t.x, t.y, t.z, u, d, l.r, l.g, l.b)) {
+			if (!i.disableCoalescence && this.macroCanopyMode === "auto" && this._macroAutoGateActive && this.macroClouds.length > 0 && this.tryInterceptSpawnIntoMacroCloud(t.x, t.y, t.z, u, d, l.r, l.g, l.b, s)) {
 				this.macroSpawnInterceptCount++;
 				return;
 			}
@@ -13057,7 +13289,7 @@ var Kt = class {
 		p > 0 ? (this.smokeGeometry.getAttribute("position").needsUpdate = !0, this.smokeGeometry.getAttribute("color").needsUpdate = !0, this.smokeGeometry.getAttribute("aSize").needsUpdate = !0, this.smokeGeometry.getAttribute("aOpacity").needsUpdate = !0, this.smokeGeometry.getAttribute("aSeed").needsUpdate = !0, this.smokeGeometry.setDrawRange(0, p)) : this.smokeGeometry.setDrawRange(0, 0);
 	}
 	clear() {
-		if (this.puffs = [], this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = Math.floor(this.currentTime / Xt), this.expiryBuckets && this.expiryBuckets.fill(0), this.launchExpiryBuckets && this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets && this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket && this.slotExpiryBucket.fill(-1), this.slotCategory && this.slotCategory.fill(0), this.slotOriginType && this.slotOriginType.fill(0), this.slotMergeCount && this.slotMergeCount.fill(0), this.slotDissolving && this.slotDissolving.fill(0), this.slotBaseLife && this.slotBaseLife.fill(0), this.spatialHash && this.spatialHash.clear(), this.midAirHash && this.midAirHash.clear(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0, this.macroClouds && (this.macroClouds.length = 0), this.macroDisturbances && (this.macroDisturbances.length = 0), this.updateMacroDisturbances(0), this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroSpawnInterceptCount = 0, this._macroSpawnAccumulator = 0, this._macroSpawnRateEma = 0, this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0, this.macroCanopyGeometry && (this.macroCanopyGeometry.instanceCount = 0), this.macroCanopyMesh && (this.macroCanopyMesh.visible = !1), this.lifeDataArray && this.lifeDataArray.fill(-999999), this.isLaunchArray && this.isLaunchArray.fill(0), this.priorityArray && this.priorityArray.fill(0), this.smokeGeometry) {
+		if (this.puffs = [], this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = Math.floor(this.currentTime / Xt), this.expiryBuckets && this.expiryBuckets.fill(0), this.launchExpiryBuckets && this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets && this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket && this.slotExpiryBucket.fill(-1), this.slotCategory && this.slotCategory.fill(0), this.slotOriginType && this.slotOriginType.fill(0), this.slotMergeCount && this.slotMergeCount.fill(0), this.slotDissolving && this.slotDissolving.fill(0), this.slotBaseLife && this.slotBaseLife.fill(0), this.spatialHash && this.spatialHash.clear(), this.midAirHash && this.midAirHash.clear(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0, this.macroClouds && (this.macroClouds.length = 0), this.macroDisturbances && (this.macroDisturbances.length = 0), this.updateMacroDisturbances(0), this.setParticleLights([]), this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroSpawnInterceptCount = 0, this._macroSpawnAccumulator = 0, this._macroSpawnRateEma = 0, this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0, this.macroCanopyGeometry && (this.macroCanopyGeometry.instanceCount = 0), this.macroCanopyMesh && (this.macroCanopyMesh.visible = !1), this.lifeDataArray && this.lifeDataArray.fill(-999999), this.isLaunchArray && this.isLaunchArray.fill(0), this.priorityArray && this.priorityArray.fill(0), this.smokeGeometry) {
 			this.smokeGeometry.setDrawRange(0, 0);
 			let e = this.smokeGeometry.getAttribute("position");
 			e && (e.needsUpdate = !0);
@@ -13090,60 +13322,60 @@ var Kt = class {
 			this.resetToBase(t);
 			return;
 		}
-		let n = [], r = new e.Color(0, 0, 0), i = 0, a = 0, o = null, s = null, c = [];
-		for (let l of this.reactions) {
-			if (l.age += t, l.age >= l.starDuration) continue;
-			let u = l.age / l.skyDuration, d = 0;
-			u < 1 && (d = Math.exp(-4.6 * u) * l.intensity + Math.exp(-1.55 * u) * l.intensity * .42, i += d, a += d, r.add(l.color.clone().multiplyScalar(d)));
-			let f = l.age / l.starDuration, p = Math.exp(-7.5 * l.age) * l.intensity * 1.6, m = Math.max(0, 1 - f) ** 1.2, h = l.intensity * .9 * m;
-			if (l.isStrobe) {
-				let e = Math.sin(l.age * 36) > 0 ? 1.4 : .2;
-				h *= e;
+		let r = [], i = new e.Color(0, 0, 0), a = 0, o = 0, s = null, c = null, l = [];
+		for (let u of this.reactions) {
+			if (u.age += t, u.age >= u.starDuration) continue;
+			let d = u.age / u.skyDuration, f = 0;
+			d < 1 && (f = Math.exp(-4.6 * d) * u.intensity + Math.exp(-1.55 * d) * u.intensity * .42, a += f, o += f, i.add(u.color.clone().multiplyScalar(f)));
+			let p = u.age / u.starDuration, m = Math.exp(-7.5 * u.age) * u.intensity * 1.6, h = Math.max(0, 1 - p) ** 1.2, g = u.intensity * .9 * h, _ = g;
+			if (u.isStrobe) {
+				let e = Math.sin(u.age * 36) > 0 ? 1.4 : .2, t = n.SMOKE?.lighting?.strobeSmokeDamping ?? .12, r = 1 + (e - 1) * t;
+				g *= e, _ *= r;
 			}
-			let g = p + h, _ = e.MathUtils.lerp(180, 420, Math.min(1, l.age * .85)), v = l.color2 ? l.color.clone().lerp(l.color2, f) : l.color;
-			g > .005 && c.push({
-				position: l.position,
-				color: v,
-				intensity: e.MathUtils.clamp(g * 1.35, 0, 1.8),
-				radius: _,
-				weight: g
+			let v = m + g, y = m + _, b = e.MathUtils.lerp(180, 420, Math.min(1, u.age * .85)), x = u.color2 ? u.color.clone().lerp(u.color2, p) : u.color;
+			y > .005 && l.push({
+				position: u.position,
+				color: x,
+				intensity: e.MathUtils.clamp(y * 1.35, 0, 1.8),
+				radius: b,
+				weight: y
 			});
-			let y = Math.max(d, g);
-			!o || y > o.weight ? (s = o, o = {
-				weight: y,
-				position: l.position,
-				color: v
-			}) : (!s || y > s.weight) && (s = {
-				weight: y,
-				position: l.position,
-				color: v
-			}), n.push(l);
+			let S = Math.max(f, v);
+			!s || S > s.weight ? (c = s, s = {
+				weight: S,
+				position: u.position,
+				color: x
+			}) : (!c || S > c.weight) && (c = {
+				weight: S,
+				position: u.position,
+				color: x
+			}), r.push(u);
 		}
-		this.reactions = n;
-		let l = this.getDroneLight();
-		l && c.push(l), c.sort((e, t) => t.intensity - e.intensity), this.smokeSystem && (typeof this.smokeSystem.setMultiLights == "function" ? this.smokeSystem.setMultiLights(c) : typeof this.smokeSystem.setBurstFlash == "function" && (c.length > 0 ? this.smokeSystem.setBurstFlash(c[0].position, c[0].color, c[0].intensity, c[0].radius) : this.smokeSystem.setBurstFlash(null, null, 0))), this.sceneManager.cloudSystem && typeof this.sceneManager.cloudSystem.setMultiLights == "function" && this.sceneManager.cloudSystem.setMultiLights(c);
-		let u = i > 0 ? r.multiplyScalar(1 / i) : this.baseSkyColor.clone(), d = e.MathUtils.clamp(a * 8e-4, 0, .0015), f = e.MathUtils.clamp(a * 8e-4, 0, .0015), p = e.MathUtils.clamp(a * 5e-4, 0, .001), m = e.MathUtils.clamp(a * 5e-4, 0, .001), h = this.baseSkyColor.clone().lerp(u, d), g = this.baseSkyColor.clone().lerp(u, f);
-		if (this.scene.background.copy(h), this.scene.fog.color.copy(g), this.sceneManager.skyDome && this.sceneManager.skyDome.setSkyColors(h, g), this.sceneManager.ambientLight.intensity = this.baseAmbientIntensity + p, this.sceneManager.hemisphereLight.intensity = this.baseHemisphereIntensity + m, this.sceneManager.hemisphereLight.color.copy(h), o) {
-			this.reusableBurstLight.color.copy(o.color), this.reusableBurstLight.position.copy(o.position), this.reusableBurstLight.intensity = e.MathUtils.clamp(o.weight * 3.5, 0, 2);
-			let t = e.MathUtils.clamp(o.weight * 1.5, 0, 1);
-			if (this.sceneManager.waterSurface && typeof this.sceneManager.waterSurface.setBurstFlash == "function" && this.sceneManager.waterSurface.setBurstFlash(o.position, o.color, t), this.sceneManager.distantMountains) {
+		this.reactions = r;
+		let u = this.getDroneLight();
+		u && l.push(u), l.sort((e, t) => t.intensity - e.intensity), this.smokeSystem && (typeof this.smokeSystem.setMultiLights == "function" ? this.smokeSystem.setMultiLights(l, t) : typeof this.smokeSystem.setBurstFlash == "function" && (l.length > 0 ? this.smokeSystem.setBurstFlash(l[0].position, l[0].color, l[0].intensity, l[0].radius) : this.smokeSystem.setBurstFlash(null, null, 0))), this.sceneManager.cloudSystem && typeof this.sceneManager.cloudSystem.setMultiLights == "function" && this.sceneManager.cloudSystem.setMultiLights(l);
+		let d = a > 0 ? i.multiplyScalar(1 / a) : this.baseSkyColor.clone(), f = e.MathUtils.clamp(o * 8e-4, 0, .0015), p = e.MathUtils.clamp(o * 8e-4, 0, .0015), m = e.MathUtils.clamp(o * 5e-4, 0, .001), h = e.MathUtils.clamp(o * 5e-4, 0, .001), g = this.baseSkyColor.clone().lerp(d, f), _ = this.baseSkyColor.clone().lerp(d, p);
+		if (this.scene.background.copy(g), this.scene.fog.color.copy(_), this.sceneManager.skyDome && this.sceneManager.skyDome.setSkyColors(g, _), this.sceneManager.ambientLight.intensity = this.baseAmbientIntensity + m, this.sceneManager.hemisphereLight.intensity = this.baseHemisphereIntensity + h, this.sceneManager.hemisphereLight.color.copy(g), s) {
+			this.reusableBurstLight.color.copy(s.color), this.reusableBurstLight.position.copy(s.position), this.reusableBurstLight.intensity = e.MathUtils.clamp(s.weight * 3.5, 0, 2);
+			let t = e.MathUtils.clamp(s.weight * 1.5, 0, 1);
+			if (this.sceneManager.waterSurface && typeof this.sceneManager.waterSurface.setBurstFlash == "function" && this.sceneManager.waterSurface.setBurstFlash(s.position, s.color, t), this.sceneManager.distantMountains) {
 				if (typeof this.sceneManager.distantMountains.updateFlashes == "function") {
-					let e = c.slice(0, 2).map((e, t) => ({
+					let e = l.slice(0, 2).map((e, t) => ({
 						position: e.position,
 						color: e.color,
 						intensity: e.intensity * (t === 0 ? .45 : .35)
 					}));
 					this.sceneManager.distantMountains.updateFlashes(e);
-				} else typeof this.sceneManager.distantMountains.setBurstFlash == "function" && this.sceneManager.distantMountains.setBurstFlash(o.color, t * .25, o.position);
+				} else typeof this.sceneManager.distantMountains.setBurstFlash == "function" && this.sceneManager.distantMountains.setBurstFlash(s.color, t * .25, s.position);
 			}
-			this.sceneManager.skyDome && typeof this.sceneManager.skyDome.setBurstFlash == "function" && this.sceneManager.skyDome.setBurstFlash(o.position, o.color, t);
+			this.sceneManager.skyDome && typeof this.sceneManager.skyDome.setBurstFlash == "function" && this.sceneManager.skyDome.setBurstFlash(s.position, s.color, t);
 		} else this.reusableBurstLight.intensity = 0, this.sceneManager.waterSurface && typeof this.sceneManager.waterSurface.setBurstFlash == "function" && this.sceneManager.waterSurface.setBurstFlash(null, null, 0), this.sceneManager.distantMountains && (typeof this.sceneManager.distantMountains.updateFlashes == "function" ? this.sceneManager.distantMountains.updateFlashes([]) : typeof this.sceneManager.distantMountains.setBurstFlash == "function" && this.sceneManager.distantMountains.setBurstFlash(null, 0)), this.sceneManager.skyDome && typeof this.sceneManager.skyDome.setBurstFlash == "function" && this.sceneManager.skyDome.setBurstFlash(null, null, 0);
 	}
 	resetToBase(t) {
 		let n = 1 - Math.exp(-4 * t);
 		this.scene.background.lerp(this.baseSkyColor, n), this.scene.fog.color.lerp(this.baseSkyColor, n), this.sceneManager.skyDome && this.sceneManager.skyDome.setSkyColors(this.scene.background, this.scene.fog.color), this.sceneManager.ambientLight.intensity = e.MathUtils.lerp(this.sceneManager.ambientLight.intensity, this.baseAmbientIntensity, n), this.sceneManager.hemisphereLight.intensity = e.MathUtils.lerp(this.sceneManager.hemisphereLight.intensity, this.baseHemisphereIntensity, n), this.reusableBurstLight.intensity = e.MathUtils.lerp(this.reusableBurstLight.intensity, 0, n);
 		let r = this.getDroneLight(), i = r ? [r] : [];
-		this.smokeSystem && (typeof this.smokeSystem.setMultiLights == "function" ? this.smokeSystem.setMultiLights(i) : typeof this.smokeSystem.setBurstFlash == "function" && (i.length > 0 ? this.smokeSystem.setBurstFlash(i[0].position, i[0].color, i[0].intensity, i[0].radius) : this.smokeSystem.setBurstFlash(null, null, 0))), this.sceneManager.cloudSystem && typeof this.sceneManager.cloudSystem.setMultiLights == "function" && this.sceneManager.cloudSystem.setMultiLights(i), this.sceneManager.waterSurface && typeof this.sceneManager.waterSurface.setBurstFlash == "function" && this.sceneManager.waterSurface.setBurstFlash(null, null, 0), this.sceneManager.distantMountains && typeof this.sceneManager.distantMountains.setBurstFlash == "function" && this.sceneManager.distantMountains.setBurstFlash(null, 0), this.sceneManager.skyDome && typeof this.sceneManager.skyDome.setBurstFlash == "function" && this.sceneManager.skyDome.setBurstFlash(null, null, 0);
+		this.smokeSystem && (typeof this.smokeSystem.setMultiLights == "function" ? this.smokeSystem.setMultiLights(i, t) : typeof this.smokeSystem.setBurstFlash == "function" && (i.length > 0 ? this.smokeSystem.setBurstFlash(i[0].position, i[0].color, i[0].intensity, i[0].radius) : this.smokeSystem.setBurstFlash(null, null, 0))), this.sceneManager.cloudSystem && typeof this.sceneManager.cloudSystem.setMultiLights == "function" && this.sceneManager.cloudSystem.setMultiLights(i), this.sceneManager.waterSurface && typeof this.sceneManager.waterSurface.setBurstFlash == "function" && this.sceneManager.waterSurface.setBurstFlash(null, null, 0), this.sceneManager.distantMountains && typeof this.sceneManager.distantMountains.setBurstFlash == "function" && this.sceneManager.distantMountains.setBurstFlash(null, 0), this.sceneManager.skyDome && typeof this.sceneManager.skyDome.setBurstFlash == "function" && this.sceneManager.skyDome.setBurstFlash(null, null, 0);
 	}
 	getDroneLight() {
 		if (!this.droneSystem || typeof this.droneSystem.getLuminousCentroid != "function") return null;
