@@ -908,4 +908,54 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
     expect(actualGrowth).toBeGreaterThan(0);
     expect(actualGrowth).toBeLessThanOrEqual(mc.maxScaleGrowthPerSec * dt + 1e-6);
   });
+
+  it('should shape Hạt khói siêu to with bounded tilt and register burst shockwave & launch pierce tearing disturbances', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+    smokeSystem.setMacroCanopyMode('always');
+
+    const mc = FIREWORK_CONFIG.SMOKE.macroCanopy;
+    expect(smokeSystem.macroCanopyMaterial.uniforms.uShapeAspectX.value.x).toBe(mc.shape.aspectXMin);
+    expect(smokeSystem.macroCanopyMaterial.uniforms.uDisturbancePos.value.length).toBe(mc.disturbance.maxCount);
+
+    expect(smokeSystem.promoteToMacroCloud(30, 150, 0, 55, 0.16, 1, 1, 1)).toBe(true);
+    const cloud = smokeSystem.macroClouds[0];
+    expect(Math.abs(cloud.rotation)).toBeLessThanOrEqual(mc.shape.maxTiltRad + 1e-6);
+
+    // 1. Nearby burst registers blast disturbance (mode = 0) and nudges cloud outward on CPU
+    const initTargetX = cloud.targetX;
+    smokeSystem.onBurst({
+      position: new THREE.Vector3(0, 150, 0),
+      intensity: 1.0,
+      burstRadius: 50
+    });
+    expect(smokeSystem.macroDisturbances.length).toBe(1);
+    expect(smokeSystem.macroDisturbances[0].mode).toBe(0);
+    expect(cloud.targetX).toBeGreaterThan(initTargetX);
+
+    smokeSystem.updateMacroCanopy(0.1);
+    expect(smokeSystem.macroDisturbanceMetaUniform[0].y).toBeGreaterThan(0);
+
+    // 2. Launching shell piercing near the cloud registers launch wake (mode = 1) and throttles by launchMinStepDist
+    const mockShell = {};
+    expect(smokeSystem.registerLaunchWake(new THREE.Vector3(500, 150, 0), null, mockShell)).toBe(false);
+    expect(smokeSystem.registerLaunchWake(new THREE.Vector3(25, 150, 0), null, mockShell)).toBe(true);
+    expect(smokeSystem.macroDisturbances.length).toBe(2);
+    expect(smokeSystem.macroDisturbances[1].mode).toBe(1);
+    // Moving less than launchMinStepDist is throttled
+    expect(smokeSystem.registerLaunchWake(new THREE.Vector3(25, 152, 0), null, mockShell)).toBe(false);
+    // Moving past launchMinStepDist records next slice
+    expect(
+      smokeSystem.registerLaunchWake(
+        new THREE.Vector3(25, 150 + mc.disturbance.launchMinStepDist + 2, 0),
+        null,
+        mockShell
+      )
+    ).toBe(true);
+
+    // 3. Disturbances expire cleanly and clear uniforms
+    smokeSystem.updateMacroCanopy(mc.disturbance.burstDurationSec + 1.0);
+    expect(smokeSystem.macroDisturbances.length).toBe(0);
+    expect(smokeSystem.macroDisturbanceMetaUniform[0].y).toBe(0);
+  });
 });

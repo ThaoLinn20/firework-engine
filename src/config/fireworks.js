@@ -738,6 +738,33 @@ export const FIREWORK_CONFIG = {
         exitHoldSec: 2.0,
         interceptRadiusFactor: 0.55,
         interceptMinRadius: 38.0
+      },
+      // Hinh dang huu co bat doi xung & keo ngang theo gio (pha dang dia tron)
+      shape: {
+        aspectXMin: 1.28,
+        aspectXMax: 1.72,
+        aspectYMin: 0.76,
+        aspectYMax: 1.04,
+        maxTiltRad: 0.36,
+        windShearStrength: 0.24,
+        lobeSpread: 0.17,
+        detailWarpStrength: 0.14,
+        edgeCarveMin: 0.14,
+        edgeCarveMax: 0.72
+      },
+      // Hieu ung xe/re khoi khi co vu no burst gan hoac qua phao launch bay xuyen qua
+      disturbance: {
+        enabled: true,
+        maxCount: 8,
+        burstRadiusMultiplier: 1.35,
+        burstDurationSec: 3.2,
+        burstStrength: 0.92,
+        burstCpuPushScale: 16.0,
+        launchRadius: 24.0,
+        launchDurationSec: 2.4,
+        launchStrength: 0.72,
+        launchMinStepDist: 10.0,
+        uvPushStrength: 0.24
       }
     },
     // Cơ chế bảo toàn >= 80% khói hiện có + 100% Macro Cloud và thác xử lý khói sinh sau (Overflow Cascade)

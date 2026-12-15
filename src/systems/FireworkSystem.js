@@ -3888,6 +3888,17 @@ export class FireworkSystem {
       }
     }
 
+    if (
+      this.smokeSystem
+      && typeof this.smokeSystem.registerLaunchWake === 'function'
+    ) {
+      this.smokeSystem.registerLaunchWake(
+        item.mesh.position,
+        item.velocity,
+        item
+      );
+    }
+
     if (!shouldBurst) {
       return;
     }

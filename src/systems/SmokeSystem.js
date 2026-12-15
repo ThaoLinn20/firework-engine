@@ -694,6 +694,21 @@ export class SmokeSystem {
     geo.setAttribute('aMacroData', this.macroDataAttr);
     geo.instanceCount = 0;
 
+    const mc = FIREWORK_CONFIG.SMOKE?.macroCanopy;
+    const shapeCfg = mc?.shape || {};
+    const distCfg = mc?.disturbance || {};
+    const maxDisturbances = 8;
+
+    this.macroDisturbances = [];
+    this.macroDisturbancePosUniform = Array.from(
+      { length: maxDisturbances },
+      () => new THREE.Vector4(0, 0, 0, 0)
+    );
+    this.macroDisturbanceMetaUniform = Array.from(
+      { length: maxDisturbances },
+      () => new THREE.Vector4(0, 0, 0, 0)
+    );
+
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -703,6 +718,7 @@ export class SmokeSystem {
       uniforms: {
         uMap: { value: this.smokeTexture },
         uTime: this.smokeUniforms.uTime,
+        uWind: this.smokeUniforms.uWind,
         uActiveLightCount: this.smokeUniforms.uActiveLightCount,
         uVolumetricScattering: this.smokeUniforms.uVolumetricScattering,
         uLightPositions: this.smokeUniforms.uLightPositions,
@@ -712,18 +728,53 @@ export class SmokeSystem {
         uFlashPos: this.smokeUniforms.uFlashPos,
         uFlashColor: this.smokeUniforms.uFlashColor,
         uFlashIntensity: this.smokeUniforms.uFlashIntensity,
-        uFlashRadius: this.smokeUniforms.uFlashRadius
+        uFlashRadius: this.smokeUniforms.uFlashRadius,
+        uShapeAspectX: {
+          value: new THREE.Vector2(
+            shapeCfg.aspectXMin ?? 1.28,
+            shapeCfg.aspectXMax ?? 1.72
+          )
+        },
+        uShapeAspectY: {
+          value: new THREE.Vector2(
+            shapeCfg.aspectYMin ?? 0.76,
+            shapeCfg.aspectYMax ?? 1.04
+          )
+        },
+        uShapeWindShear: { value: shapeCfg.windShearStrength ?? 0.24 },
+        uShapeParams: {
+          value: new THREE.Vector2(
+            shapeCfg.lobeSpread ?? 0.17,
+            shapeCfg.detailWarpStrength ?? 0.14
+          )
+        },
+        uEdgeCarve: {
+          value: new THREE.Vector2(
+            shapeCfg.edgeCarveMin ?? 0.14,
+            shapeCfg.edgeCarveMax ?? 0.72
+          )
+        },
+        uDisturbanceUvPush: { value: distCfg.uvPushStrength ?? 0.24 },
+        uDisturbancePos: { value: this.macroDisturbancePosUniform },
+        uDisturbanceMeta: { value: this.macroDisturbanceMetaUniform }
       },
       vertexShader: /* glsl */ `
         attribute vec3 aMacroCenter;
         attribute vec3 aMacroColor;
         attribute vec4 aMacroData;
 
+        uniform vec3 uWind;
+        uniform vec2 uShapeAspectX;
+        uniform vec2 uShapeAspectY;
+        uniform float uShapeWindShear;
+
         varying vec2 vUv;
         varying vec3 vColor;
         varying float vOpacity;
         varying float vSeed;
         varying vec3 vWorldPos;
+        varying vec3 vCamRight;
+        varying vec3 vCamUp;
 
         void main() {
           vUv = uv;
@@ -731,15 +782,27 @@ export class SmokeSystem {
           vOpacity = aMacroData.y;
           vSeed = aMacroData.w;
 
-          // Camera-facing spherical billboard with true per-pixel world position across the quad
+          // Anisotropic wind-sheared camera-facing billboard (breaks circular symmetry)
           vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+          vCamRight = camRight;
+          vCamUp = camUp;
+
+          float h1 = fract(sin(vSeed * 127.1 + 1.3) * 43758.5453);
+          float h2 = fract(sin(vSeed * 269.5 + 4.7) * 43758.5453);
+          float aspectX = mix(uShapeAspectX.x, uShapeAspectX.y, h1);
+          float aspectY = mix(uShapeAspectY.x, uShapeAspectY.y, h2);
+
+          vec2 shapedPos = vec2(position.x * aspectX, position.y * aspectY);
+          float windAlongRight = clamp(dot(uWind, camRight) * 0.03, -0.45, 0.45);
+          shapedPos.x += shapedPos.y * windAlongRight * uShapeWindShear;
+
           float rot = aMacroData.z;
           float c = cos(rot);
           float s = sin(rot);
           vec2 rotPos = vec2(
-            position.x * c - position.y * s,
-            position.x * s + position.y * c
+            shapedPos.x * c - shapedPos.y * s,
+            shapedPos.x * s + shapedPos.y * c
           );
           vec3 worldPos = aMacroCenter + (camRight * rotPos.x + camUp * rotPos.y) * aMacroData.x;
           vWorldPos = worldPos;
@@ -748,6 +811,7 @@ export class SmokeSystem {
       `,
       fragmentShader: /* glsl */ `
         #define MAX_LIGHTS 4
+        #define MAX_DISTURBANCES 8
         uniform sampler2D uMap;
         uniform float uTime;
         uniform float uActiveLightCount;
@@ -760,37 +824,108 @@ export class SmokeSystem {
         uniform vec3 uFlashColor;
         uniform float uFlashIntensity;
         uniform float uFlashRadius;
+        uniform vec2 uShapeParams;
+        uniform vec2 uEdgeCarve;
+        uniform float uDisturbanceUvPush;
+        uniform vec4 uDisturbancePos[MAX_DISTURBANCES];
+        uniform vec4 uDisturbanceMeta[MAX_DISTURBANCES];
 
         varying vec2 vUv;
         varying vec3 vColor;
         varying float vOpacity;
         varying float vSeed;
         varying vec3 vWorldPos;
+        varying vec3 vCamRight;
+        varying vec3 vCamUp;
+
+        float hash11(float p) {
+          return fract(sin(p * 127.1) * 43758.5453123);
+        }
+
+        float evalLobe(vec2 p, vec2 center, vec2 radii) {
+          vec2 q = (p - center) / radii;
+          float d2 = dot(q, q);
+          return exp(-d2 * 1.85);
+        }
 
         void main() {
           if (vOpacity <= 0.001) discard;
 
           vec2 centered = vUv - vec2(0.5);
-          float pDist = length(centered);
-          if (pDist >= 0.5) discard;
+          // Quad-edge safety envelope: guarantees 0% square clipping even under strong warp or tearing
+          vec2 edgeAbs = abs(centered);
+          float quadEdgeMask = smoothstep(0.495, 0.32, max(edgeAbs.x, edgeAbs.y));
+          if (quadEdgeMask <= 0.002) discard;
 
-          // Ultra-soft warped radial veil so quad boundaries are completely invisible
-          float pAngle = atan(centered.y, centered.x);
-          float warp = (
-            sin(pAngle * 3.0 + vSeed * 11.3 + uTime * 0.12) * 0.08
-            + cos(pAngle * 5.0 - vSeed * 7.7 - uTime * 0.09) * 0.05
+          // Shockwave blast & rocket pierce tearing in true 3D world space
+          vec2 tearUvOffset = vec2(0.0);
+          float tearCarve = 0.0;
+          for (int dIdx = 0; dIdx < MAX_DISTURBANCES; dIdx++) {
+            vec4 dPos = uDisturbancePos[dIdx];
+            vec4 dMeta = uDisturbanceMeta[dIdx];
+            float dStrength = dMeta.y;
+            if (dStrength <= 0.001 || dPos.w <= 0.5) continue;
+
+            vec3 toPixel = vWorldPos - dPos.xyz;
+            float dist3D = length(toPixel);
+            float prog = clamp(dMeta.x, 0.0, 1.0);
+            float isLaunch = dMeta.z;
+            float effRadius = dPos.w * (isLaunch > 0.5
+              ? (0.65 + 0.55 * prog)
+              : (0.42 + 0.78 * smoothstep(0.0, 0.65, prog))
+            );
+            if (dist3D < effRadius) {
+              float falloff = clamp(1.0 - dist3D / effRadius, 0.0, 1.0);
+              float smoothFalloff = pow(falloff, 1.35);
+              vec2 push2D = vec2(dot(toPixel, vCamRight), dot(toPixel, vCamUp));
+              float pushLen = length(push2D);
+              vec2 pushDir = pushLen > 0.001 ? (push2D / pushLen) : vec2(0.0, 1.0);
+              tearUvOffset -= pushDir * smoothFalloff * dStrength * uDisturbanceUvPush;
+              tearCarve += smoothFalloff * dStrength * (isLaunch > 0.5 ? 0.88 : 1.08);
+            }
+          }
+
+          vec2 samplePos = centered + tearUvOffset;
+
+          // Asymmetric 4-lobe organic cloud silhouette derived deterministically from vSeed
+          float spread = uShapeParams.x;
+          float a0 = vSeed * 6.283185;
+          vec2 o1 = vec2(cos(a0), sin(a0) * 0.55) * (spread * (0.55 + 0.45 * hash11(vSeed + 1.1)));
+          vec2 o2 = vec2(cos(a0 + 2.15), sin(a0 + 2.15) * 0.55) * (spread * (0.65 + 0.35 * hash11(vSeed + 2.3)));
+          vec2 o3 = vec2(cos(a0 + 4.25), sin(a0 + 4.25) * 0.55) * (spread * (0.50 + 0.50 * hash11(vSeed + 3.7)));
+          vec2 o4 = vec2((hash11(vSeed + 5.1) - 0.5) * spread * 1.4, -spread * 0.25);
+
+          float lobeMask = 0.0;
+          lobeMask = max(lobeMask, evalLobe(samplePos, o1, vec2(0.27, 0.22)));
+          lobeMask = max(lobeMask, evalLobe(samplePos, o2, vec2(0.24, 0.19)) * 0.92);
+          lobeMask = max(lobeMask, evalLobe(samplePos, o3, vec2(0.22, 0.18)) * 0.85);
+          lobeMask = max(lobeMask, evalLobe(samplePos, o4, vec2(0.29, 0.20)) * 0.90);
+
+          // Dual-tap uMap domain warp for ragged wispy edges (fill-rate friendly)
+          vec2 detailUv = fract(
+            samplePos * 1.45
+            + vec2(vSeed * 3.7 + uTime * 0.022, -vSeed * 2.9 - uTime * 0.015)
           );
-          vec2 warpedUv = centered * (1.0 + warp) + vec2(0.5);
-          vec4 tex = texture2D(uMap, clamp(warpedUv, 0.0, 1.0));
+          vec4 detailTex = texture2D(uMap, detailUv);
+          vec2 warpVec = (detailTex.rg - vec2(0.5)) * uShapeParams.y;
+          vec2 mainUv = clamp(samplePos + warpVec + vec2(0.5), 0.0, 1.0);
+          vec4 tex = texture2D(uMap, mainUv);
 
-          float radialVeil = smoothstep(0.49, 0.06, pDist * (1.0 + warp * 0.45));
-          vec2 billowUv = centered * 2.8 + vec2(vSeed * 17.3, -vSeed * 11.9) + vec2(uTime * 0.11, -uTime * 0.08);
-          float b1 = sin(billowUv.x + sin(billowUv.y * 1.3 + vSeed * 6.2831)) * 0.5 + 0.5;
-          float b2 = cos(billowUv.y * 1.7 - cos(billowUv.x * 1.5 + uTime * 0.18)) * 0.5 + 0.5;
-          float billowDensity = mix(0.76, 1.0, b1 * 0.6 + b2 * 0.4);
+          // Subtle low-cost internal wisp modulation
+          vec2 billowUv = samplePos * 3.2 + vec2(vSeed * 17.3 + uTime * 0.09, -vSeed * 11.9 - uTime * 0.06);
+          float b1 = sin(billowUv.x + sin(billowUv.y * 1.4 + vSeed * 6.2831)) * 0.5 + 0.5;
+          float b2 = cos(billowUv.y * 1.6 - cos(billowUv.x * 1.3 + uTime * 0.14)) * 0.5 + 0.5;
+          float wispMod = mix(0.68, 1.12, b1 * 0.55 + b2 * 0.45);
 
-          float alpha = tex.a * radialVeil * billowDensity * vOpacity;
-          if (alpha <= 0.001) discard;
+          float rawDensity = lobeMask
+            * mix(0.52, 1.24, tex.a)
+            * mix(0.65, 1.18, detailTex.a)
+            * wispMod
+            - tearCarve * mix(0.72, 1.35, detailTex.a);
+
+          float shapedAlpha = smoothstep(uEdgeCarve.x, uEdgeCarve.y, rawDensity);
+          float alpha = shapedAlpha * quadEdgeMask * vOpacity;
+          if (alpha <= 0.002) discard;
 
           vec3 baseRgb = vColor * tex.rgb;
           vec3 nightAmbient = baseRgb * 0.14;
@@ -1180,8 +1315,8 @@ export class SmokeSystem {
       age: 0,
       life,
       fadeInSec: mc.fadeInSec ?? 1.4,
-      rotation: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.06,
+      rotation: (Math.random() - 0.5) * 2.0 * (mc.shape?.maxTiltRad ?? 0.36),
+      rotSpeed: (Math.random() - 0.5) * 0.025,
       seed: Math.random(),
       absorbedCount: 0,
       isSaturated: false
@@ -1266,10 +1401,149 @@ export class SmokeSystem {
     return true;
   }
 
+  registerMacroDisturbance(x, y, z, radius, strength, durationSec, mode = 0) {
+    const distCfg = FIREWORK_CONFIG.SMOKE?.macroCanopy?.disturbance;
+    if (!distCfg || distCfg.enabled === false || !this.macroClouds || this.macroClouds.length === 0) {
+      return false;
+    }
+    const maxSlots = Math.min(8, distCfg.maxCount ?? 8);
+    if (!this.macroDisturbances) {
+      this.macroDisturbances = [];
+    }
+    const entry = {
+      x,
+      y,
+      z,
+      radius: Math.max(1.0, radius),
+      strength: Math.max(0.0, strength),
+      age: 0,
+      duration: Math.max(0.1, durationSec),
+      mode
+    };
+    if (this.macroDisturbances.length < maxSlots) {
+      this.macroDisturbances.push(entry);
+    } else {
+      let replaceIdx = 0;
+      let maxProg = -1;
+      for (let i = 0; i < this.macroDisturbances.length; i++) {
+        const d = this.macroDisturbances[i];
+        const prog = d.age / Math.max(0.1, d.duration);
+        if (prog > maxProg) {
+          maxProg = prog;
+          replaceIdx = i;
+        }
+      }
+      this.macroDisturbances[replaceIdx] = entry;
+    }
+    return true;
+  }
+
+  registerLaunchWake(position, velocity = null, shellItem = null) {
+    const distCfg = FIREWORK_CONFIG.SMOKE?.macroCanopy?.disturbance;
+    if (
+      !position
+      || !distCfg
+      || distCfg.enabled === false
+      || !this.macroClouds
+      || this.macroClouds.length === 0
+    ) {
+      return false;
+    }
+
+    const launchRadius = distCfg.launchRadius ?? 24.0;
+    const minStepDist = distCfg.launchMinStepDist ?? 10.0;
+
+    if (shellItem && shellItem._lastMacroWakePos) {
+      const dx = position.x - shellItem._lastMacroWakePos.x;
+      const dy = position.y - shellItem._lastMacroWakePos.y;
+      const dz = position.z - shellItem._lastMacroWakePos.z;
+      if ((dx * dx + dy * dy + dz * dz) < (minStepDist * minStepDist)) {
+        return false;
+      }
+    }
+
+    let intersectsCloud = false;
+    for (let i = 0; i < this.macroClouds.length; i++) {
+      const cloud = this.macroClouds[i];
+      const checkRad = cloud.scale * 0.85 + launchRadius;
+      const dx = position.x - cloud.x;
+      const dy = position.y - cloud.y;
+      const dz = position.z - cloud.z;
+      if ((dx * dx + dy * dy + dz * dz) <= (checkRad * checkRad)) {
+        intersectsCloud = true;
+        break;
+      }
+    }
+    if (!intersectsCloud) {
+      return false;
+    }
+
+    if (shellItem) {
+      if (!shellItem._lastMacroWakePos) {
+        shellItem._lastMacroWakePos = { x: position.x, y: position.y, z: position.z };
+      } else {
+        shellItem._lastMacroWakePos.x = position.x;
+        shellItem._lastMacroWakePos.y = position.y;
+        shellItem._lastMacroWakePos.z = position.z;
+      }
+    }
+
+    return this.registerMacroDisturbance(
+      position.x,
+      position.y,
+      position.z,
+      launchRadius,
+      distCfg.launchStrength ?? 0.72,
+      distCfg.launchDurationSec ?? 2.4,
+      1
+    );
+  }
+
+  updateMacroDisturbances(deltaTime) {
+    if (!this.macroDisturbancePosUniform || !this.macroDisturbanceMetaUniform) {
+      return;
+    }
+    const maxSlots = this.macroDisturbancePosUniform.length;
+    if (!this.macroDisturbances || this.macroDisturbances.length === 0) {
+      for (let i = 0; i < maxSlots; i++) {
+        this.macroDisturbancePosUniform[i].set(0, 0, 0, 0);
+        this.macroDisturbanceMetaUniform[i].set(0, 0, 0, 0);
+      }
+      return;
+    }
+
+    let writeIdx = 0;
+    for (let i = 0; i < this.macroDisturbances.length; i++) {
+      const d = this.macroDisturbances[i];
+      d.age += deltaTime;
+      if (d.age >= d.duration) {
+        continue;
+      }
+      if (writeIdx !== i) {
+        this.macroDisturbances[writeIdx] = d;
+      }
+      if (writeIdx < maxSlots) {
+        const progress = d.age / d.duration;
+        const fade = Math.pow(Math.max(0.0, 1.0 - progress), 1.35);
+        this.macroDisturbancePosUniform[writeIdx].set(d.x, d.y, d.z, d.radius);
+        this.macroDisturbanceMetaUniform[writeIdx].set(progress, d.strength * fade, d.mode, 0);
+      }
+      writeIdx++;
+    }
+    this.macroDisturbances.length = writeIdx;
+
+    for (let i = writeIdx; i < maxSlots; i++) {
+      this.macroDisturbancePosUniform[i].set(0, 0, 0, 0);
+      this.macroDisturbanceMetaUniform[i].set(0, 0, 0, 0);
+    }
+  }
+
   updateMacroCanopy(deltaTime) {
     if (!this.macroCanopyGeometry) {
       return;
     }
+
+    this.updateMacroDisturbances(deltaTime);
 
     const mc = FIREWORK_CONFIG.SMOKE?.macroCanopy;
     const wind = this.getMacroWindDispersion();
@@ -2848,6 +3122,41 @@ export class SmokeSystem {
       }
     }
 
+    // Blast Shockwave Tear on Hạt khói siêu to: register GPU tear disturbance + gentle CPU outward nudge
+    const distCfg = cfg?.macroCanopy?.disturbance;
+    if (this.macroClouds && this.macroClouds.length > 0 && distCfg?.enabled !== false) {
+      const blastRad = fireworkSpread * (distCfg?.burstRadiusMultiplier ?? 1.35);
+      const blastStrength = (distCfg?.burstStrength ?? 0.92) * (0.65 + 0.35 * intensity);
+      const blastDuration = distCfg?.burstDurationSec ?? 3.2;
+      this.registerMacroDisturbance(
+        burstPos.x,
+        burstPos.y,
+        burstPos.z,
+        blastRad,
+        blastStrength,
+        blastDuration,
+        0
+      );
+
+      const cpuPushScale = (distCfg?.burstCpuPushScale ?? 16.0) * intensity;
+      for (let i = 0; i < this.macroClouds.length; i++) {
+        const cloud = this.macroClouds[i];
+        const dx = cloud.x - burstPos.x;
+        const dy = cloud.y - burstPos.y;
+        const dz = cloud.z - burstPos.z;
+        const dist = Math.hypot(dx, dy, dz);
+        const effPushRad = blastRad + cloud.scale * 0.5;
+        if (dist > 0.5 && dist < effPushRad) {
+          const falloff = 1.0 - dist / effPushRad;
+          const push = falloff * falloff * cpuPushScale;
+          const invDist = 1.0 / dist;
+          cloud.targetX += dx * invDist * push;
+          cloud.targetY += dy * invDist * push * 0.65;
+          cloud.targetZ += dz * invDist * push;
+        }
+      }
+    }
+
     // Khoi mac dinh mau trang; chi khi bat customSmokeColor (hoac legacy hasCustomColor) moi nhan mau tuy chinh
     let smokeColor = DEFAULT_SMOKE_COLOR;
     if (detail.hasCustomSmokeColor !== undefined) {
@@ -3646,6 +3955,10 @@ export class SmokeSystem {
     if (this.macroClouds) {
       this.macroClouds.length = 0;
     }
+    if (this.macroDisturbances) {
+      this.macroDisturbances.length = 0;
+    }
+    this.updateMacroDisturbances(0);
     this.macroPromotionCount = 0;
     this.overflowMacroAbsorbCount = 0;
     this.macroSpawnInterceptCount = 0;
