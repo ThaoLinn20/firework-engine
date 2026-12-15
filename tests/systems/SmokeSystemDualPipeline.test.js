@@ -828,4 +828,84 @@ describe('GPU-Driven Dual Pipeline Smoke Simulation', () => {
       smokeSystem.promoteToMacroCloud((maxBurstTrail + 5) * 200, 150, 500, 50, 0.14, 1, 0.8, 0.6, 1.0, 'burstTrail')
     ).toBe(false);
   });
+
+  it('should support off, auto (heavy-smoke pressure gate with hysteresis & spawn interception), and always modes', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+
+    const pg = FIREWORK_CONFIG.SMOKE.macroCanopy.pressureGate;
+
+    // 1. Off mode blocks promotion and immediately clears any existing macro clouds
+    smokeSystem.setMacroCanopyMode('always');
+    expect(smokeSystem.promoteToMacroCloud(0, 150, 0, 50, 0.16, 1, 1, 1)).toBe(true);
+    expect(smokeSystem.macroClouds.length).toBe(1);
+
+    smokeSystem.setMacroCanopyMode('off');
+    expect(smokeSystem.macroClouds.length).toBe(0);
+    expect(smokeSystem.macroCanopyMesh.visible).toBe(false);
+    expect(smokeSystem.promoteToMacroCloud(0, 150, 0, 50, 0.16, 1, 1, 1)).toBe(false);
+
+    // 2. Auto mode stays dormant under light smoke (1-2 shells)
+    smokeSystem.setMacroCanopyMode('auto');
+    for (let i = 0; i < 6; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3(i * 4, 150, 0),
+        new THREE.Vector3(0, 0, 0),
+        { category: 'aerial', isNucleus: i === 0, scale: 14, opacity: 0.15, life: 10 }
+      );
+    }
+    smokeSystem.update(0.5);
+    expect(smokeSystem.isMacroCanopyActive()).toBe(false);
+    expect(smokeSystem.macroClouds.length).toBe(0);
+
+    // 3. Auto mode activates when heavy smoke spawn rate exceeds enterSpawnRatePerSec
+    const heavyBurstCount = Math.ceil(pg.enterSpawnRatePerSec * 1.5);
+    for (let i = 0; i < heavyBurstCount; i++) {
+      smokeSystem.spawnPuff(
+        new THREE.Vector3((i % 20) * 8, 150, Math.floor(i / 20) * 8),
+        new THREE.Vector3(0, 0, 0),
+        { category: 'aerial', scale: 12, opacity: 0.14, life: 8, disableCoalescence: true }
+      );
+    }
+    smokeSystem.update(0.25);
+    expect(smokeSystem.isMacroCanopyActive()).toBe(true);
+
+    // Promote a macro cloud while gate is open, then verify spawn-time interception absorbs nearby incoming puffs at 0 GPU slot cost
+    expect(smokeSystem.promoteToMacroCloud(0, 150, 0, 52, 0.16, 1, 1, 1)).toBe(true);
+    expect(smokeSystem.macroClouds.length).toBeGreaterThanOrEqual(1);
+    const liveBeforeIntercept = smokeSystem.liveAerialGpuCount;
+    const interceptBefore = smokeSystem.macroSpawnInterceptCount;
+    smokeSystem.spawnPuff(
+      new THREE.Vector3(5, 150, 0),
+      new THREE.Vector3(0, 0, 0),
+      { category: 'aerial', scale: 12, opacity: 0.14, life: 8 }
+    );
+    expect(smokeSystem.macroSpawnInterceptCount).toBe(interceptBefore + 1);
+    expect(smokeSystem.liveAerialGpuCount).toBe(liveBeforeIntercept);
+
+    // 4. Hysteresis exit: once spawn rate and occupancy drop below exit thresholds for exitHoldSec,
+    // gate closes cleanly while existing macro clouds remain to fade out naturally (0% popping)
+    smokeSystem.update(9.0); // Expire old GPU puffs (life = 8s) and decay spawn EMA
+    smokeSystem.update(pg.exitHoldSec + 0.5);
+    expect(smokeSystem.isMacroCanopyActive()).toBe(false);
+    expect(smokeSystem.macroClouds.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('should rate-limit Hạt khói siêu to expansion speed to maxScaleGrowthPerSec', () => {
+    smokeSystem.setQuality('medium');
+    smokeSystem.clear();
+    smokeSystem.setMacroCanopyMode('always');
+
+    const mc = FIREWORK_CONFIG.SMOKE.macroCanopy;
+    expect(smokeSystem.promoteToMacroCloud(0, 150, 0, 50, 0.16, 1, 1, 1)).toBe(true);
+    const cloud = smokeSystem.macroClouds[0];
+    const startScale = cloud.scale;
+    cloud.targetScale = mc.maxScale;
+
+    const dt = 0.5;
+    smokeSystem.updateMacroCanopy(dt);
+    const actualGrowth = cloud.scale - startScale;
+    expect(actualGrowth).toBeGreaterThan(0);
+    expect(actualGrowth).toBeLessThanOrEqual(mc.maxScaleGrowthPerSec * dt + 1e-6);
+  });
 });

@@ -718,9 +718,27 @@ export const FIREWORK_CONFIG = {
       maxAbsorbLifeRatio: 0.65,
       absorbLifeBonusSec: 0.85,
       absorbOpacityStep: 0.14,
-      absorbScaleWeight: 2.4,
-      absorbLinearGrowthFactor: 0.14,
-      windDisperseFactor: 0.12
+      absorbScaleWeight: 1.0,
+      absorbLinearGrowthFactor: 0.035,
+      interceptGrowthScale: 0.45,
+      stateLerpRate: 1.1,
+      scaleLerpRate: 0.30,
+      maxScaleGrowthPerSec: 7.5,
+      naturalGrowthFactor: 0.45,
+      naturalGrowthExponent: 1.15,
+      windDisperseFactor: 0.12,
+      // Cam bien kich hoat theo tai cho che do Tu dong (auto): chi bat Hat khoi sieu to khi khoi sinh day dac
+      pressureGate: {
+        defaultMode: 'always',
+        rateTimeConstantSec: 1.35,
+        enterSpawnRatePerSec: 120,
+        exitSpawnRatePerSec: 50,
+        enterOccupancy: 0.38,
+        exitOccupancy: 0.20,
+        exitHoldSec: 2.0,
+        interceptRadiusFactor: 0.55,
+        interceptMinRadius: 38.0
+      }
     },
     // Cơ chế bảo toàn >= 80% khói hiện có + 100% Macro Cloud và thác xử lý khói sinh sau (Overflow Cascade)
     overflowCascade: {

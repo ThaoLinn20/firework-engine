@@ -524,9 +524,26 @@ var t = {
 			maxAbsorbLifeRatio: .65,
 			absorbLifeBonusSec: .85,
 			absorbOpacityStep: .14,
-			absorbScaleWeight: 2.4,
-			absorbLinearGrowthFactor: .14,
-			windDisperseFactor: .12
+			absorbScaleWeight: 1,
+			absorbLinearGrowthFactor: .035,
+			interceptGrowthScale: .45,
+			stateLerpRate: 1.1,
+			scaleLerpRate: .3,
+			maxScaleGrowthPerSec: 7.5,
+			naturalGrowthFactor: .45,
+			naturalGrowthExponent: 1.15,
+			windDisperseFactor: .12,
+			pressureGate: {
+				defaultMode: "always",
+				rateTimeConstantSec: 1.35,
+				enterSpawnRatePerSec: 120,
+				exitSpawnRatePerSec: 50,
+				enterOccupancy: .38,
+				exitOccupancy: .2,
+				exitHoldSec: 2,
+				interceptRadiusFactor: .55,
+				interceptMinRadius: 38
+			}
 		},
 		overflowCascade: {
 			enabled: !0,
@@ -12050,8 +12067,8 @@ var Kt = class {
 		this.useGpuSimulation = r.useGpuSimulation === void 0 ? !i && !!(d.smoke?.gpuSimulation ?? !0) : !!r.useGpuSimulation;
 		let a = d.smoke?.maxGpuParticles ?? n.SMOKE?.maxGpuParticles ?? 35e3;
 		this.maxGpuSmokeParticles = a, this.allocatedCapacity = Math.max(Jt, a), this.gpuCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.currentTime = 0, this.expiryBuckets = new Int32Array(Zt), this.launchExpiryBuckets = new Int32Array(Zt), this.aerialExpiryBuckets = new Int32Array(Zt), this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = 0, this.slotExpiryBucket = new Int32Array(this.allocatedCapacity), this.slotExpiryBucket.fill(-1), this.slotCategory = new Uint8Array(this.allocatedCapacity), this.slotOriginType = new Uint8Array(this.allocatedCapacity), this.slotMergeCount = new Uint8Array(this.allocatedCapacity), this.slotDissolving = new Uint8Array(this.allocatedCapacity), this.slotContributed = this.slotDissolving, this.slotBaseLife = new Float32Array(this.allocatedCapacity), this.spatialHash = /* @__PURE__ */ new Map(), this.midAirHash = /* @__PURE__ */ new Map(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0;
-		let o = n.SMOKE?.macroCanopy;
-		this.macroCanopyEnabled = r.macroCanopy === void 0 ? !!(o?.enabled ?? !0) : !!r.macroCanopy, this.maxGeneralMacroClouds = o?.maxClouds ?? 20, this.maxBurstTrailMacroClouds = o?.maxBurstTrailClouds ?? 15, this.maxMacroClouds = this.maxGeneralMacroClouds + this.maxBurstTrailMacroClouds, this.macroClouds = [], this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.spatialCoalescenceEnabled = r.spatialCoalescence === void 0 ? !!(n.SMOKE?.spatialCoalescence?.enabled ?? !0) : !!r.spatialCoalescence, this.smokeTexture = this.createSmokeTexture(), this.puffs = [], this.eventSubscriptions = [], this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.updateWindVectors(), this.positionsArray = new Float32Array(this.allocatedCapacity * 3), this.velocitiesArray = new Float32Array(this.allocatedCapacity * 3), this.colorsArray = new Float32Array(this.allocatedCapacity * 3), this.sizesArray = new Float32Array(this.allocatedCapacity), this.opacitiesArray = new Float32Array(this.allocatedCapacity), this.seedsArray = new Float32Array(this.allocatedCapacity), this.lifeDataArray = new Float32Array(this.allocatedCapacity * 4), this.smokeParamsArray = new Float32Array(this.allocatedCapacity * 4), this.isLaunchArray = new Float32Array(this.allocatedCapacity), this.priorityArray = new Uint8Array(this.allocatedCapacity), this.lifeDataArray.fill(-999999), this.smokeGeometry = new e.BufferGeometry(), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 3), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("color", this.colorsAttr), this.sizesAttr = new e.BufferAttribute(this.sizesArray, 1), this.sizesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSize", this.sizesAttr), this.opacitiesAttr = new e.BufferAttribute(this.opacitiesArray, 1), this.opacitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aOpacity", this.opacitiesAttr), this.seedsAttr = new e.BufferAttribute(this.seedsArray, 1), this.seedsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSeed", this.seedsAttr), this.lifeDataAttr = new e.BufferAttribute(this.lifeDataArray, 4), this.lifeDataAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aLifeData", this.lifeDataAttr), this.smokeParamsAttr = new e.BufferAttribute(this.smokeParamsArray, 4), this.smokeParamsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSmokeParams", this.smokeParamsAttr), this.isLaunchAttr = new e.BufferAttribute(this.isLaunchArray, 1), this.isLaunchAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aIsLaunch", this.isLaunchAttr), this.smokeUniforms = {
+		let o = n.SMOKE?.macroCanopy, s = r.macroCanopyMode ?? (r.macroCanopy === !1 ? "off" : r.macroCanopy === !0 ? "always" : d.smoke?.macroMode ?? (o?.enabled === !1 ? "off" : o?.pressureGate?.defaultMode ?? "always"));
+		this.macroCanopyMode = this.normalizeMacroCanopyMode(s), this.macroCanopyEnabled = this.macroCanopyMode !== "off", this.maxGeneralMacroClouds = o?.maxClouds ?? 30, this.maxBurstTrailMacroClouds = o?.maxBurstTrailClouds ?? 45, this.maxMacroClouds = this.maxGeneralMacroClouds + this.maxBurstTrailMacroClouds, this.macroClouds = [], this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroSpawnInterceptCount = 0, this._macroSpawnAccumulator = 0, this._macroSpawnRateEma = 0, this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0, this.spatialCoalescenceEnabled = r.spatialCoalescence === void 0 ? !!(n.SMOKE?.spatialCoalescence?.enabled ?? !0) : !!r.spatialCoalescence, this.smokeTexture = this.createSmokeTexture(), this.puffs = [], this.eventSubscriptions = [], this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.updateWindVectors(), this.positionsArray = new Float32Array(this.allocatedCapacity * 3), this.velocitiesArray = new Float32Array(this.allocatedCapacity * 3), this.colorsArray = new Float32Array(this.allocatedCapacity * 3), this.sizesArray = new Float32Array(this.allocatedCapacity), this.opacitiesArray = new Float32Array(this.allocatedCapacity), this.seedsArray = new Float32Array(this.allocatedCapacity), this.lifeDataArray = new Float32Array(this.allocatedCapacity * 4), this.smokeParamsArray = new Float32Array(this.allocatedCapacity * 4), this.isLaunchArray = new Float32Array(this.allocatedCapacity), this.priorityArray = new Uint8Array(this.allocatedCapacity), this.lifeDataArray.fill(-999999), this.smokeGeometry = new e.BufferGeometry(), this.positionsAttr = new e.BufferAttribute(this.positionsArray, 3), this.positionsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("position", this.positionsAttr), this.velocitiesAttr = new e.BufferAttribute(this.velocitiesArray, 3), this.velocitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aVelocity", this.velocitiesAttr), this.colorsAttr = new e.BufferAttribute(this.colorsArray, 3), this.colorsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("color", this.colorsAttr), this.sizesAttr = new e.BufferAttribute(this.sizesArray, 1), this.sizesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSize", this.sizesAttr), this.opacitiesAttr = new e.BufferAttribute(this.opacitiesArray, 1), this.opacitiesAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aOpacity", this.opacitiesAttr), this.seedsAttr = new e.BufferAttribute(this.seedsArray, 1), this.seedsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSeed", this.seedsAttr), this.lifeDataAttr = new e.BufferAttribute(this.lifeDataArray, 4), this.lifeDataAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aLifeData", this.lifeDataAttr), this.smokeParamsAttr = new e.BufferAttribute(this.smokeParamsArray, 4), this.smokeParamsAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aSmokeParams", this.smokeParamsAttr), this.isLaunchAttr = new e.BufferAttribute(this.isLaunchArray, 1), this.isLaunchAttr.setUsage(e.DynamicDrawUsage), this.smokeGeometry.setAttribute("aIsLaunch", this.isLaunchAttr), this.smokeUniforms = {
 			uTime: { value: 0 },
 			uGpuSim: { value: +!!this.useGpuSimulation },
 			uWind: { value: this.currentWind },
@@ -12132,23 +12149,64 @@ var Kt = class {
 		let r = t?.maxAbsorbs ?? 30, i = t?.maxAbsorbLifeRatio ?? .65, a = t?.maxScale ?? 225, o = this.getMacroWindDispersion(), s = (t?.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * o.opacityFactor, c = (t?.maxLife ?? 32) * this.lifespanMultiplier;
 		return e.absorbedCount >= r || e.life > 0 && e.age / e.life >= i || e.life >= c * .99 || e.targetScale >= a * .96 && e.targetOpacity >= s * .94 ? (e.isSaturated = !0, !0) : !1;
 	}
-	promoteToMacroCloud(e, t, r, i, a, o, s, c, l = 1, u = "general") {
-		let d = n.SMOKE?.macroCanopy;
-		if (!this.macroCanopyEnabled || !d || d.enabled === !1 || this.quality === "off") return !1;
-		let f = u === "burstTrail" ? "burstTrail" : "general", p = this.getMacroWindDispersion(), m = (d.mergeRadius ?? 75) * l, h = m * m, g = d.maxScale ?? 225, _ = (d.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * p.opacityFactor, v = (d.maxLife ?? 32) * this.lifespanMultiplier, y = null, b = h, x = 0;
+	normalizeMacroCanopyMode(e) {
+		return e === "off" || e === !1 ? "off" : e === "auto" ? "auto" : "always";
+	}
+	setMacroCanopyMode(e) {
+		let t = this.normalizeMacroCanopyMode(e);
+		this.macroCanopyMode = t, this.macroCanopyEnabled = t !== "off", t === "off" ? (this.macroClouds && (this.macroClouds.length = 0), this.macroCanopyGeometry && (this.macroCanopyGeometry.instanceCount = 0), this.macroCanopyMesh && (this.macroCanopyMesh.visible = !1), this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0) : t === "always" && (this._macroAutoExitTimer = 0);
+	}
+	setMacroCanopyEnabled(e) {
+		e ? this.macroCanopyMode === "off" && this.setMacroCanopyMode("always") : this.setMacroCanopyMode("off");
+	}
+	isMacroCanopyActive() {
+		return this.macroCanopyMode === "off" || !this.macroCanopyEnabled ? !1 : this.macroCanopyMode !== "auto" || this._macroAutoGateActive;
+	}
+	updateMacroPressureGate(e) {
+		let t = Math.max(.001, e), r = n.SMOKE?.macroCanopy?.pressureGate, i = Math.max(.05, r?.rateTimeConstantSec ?? 1.35), a = this._macroSpawnAccumulator / t;
+		this._macroSpawnAccumulator = 0;
+		let o = 1 - Math.exp(-t / i);
+		if (this._macroSpawnRateEma += (a - this._macroSpawnRateEma) * o, this.macroCanopyMode !== "auto") {
+			this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0;
+			return;
+		}
+		let s = r?.enterSpawnRatePerSec ?? 120, c = r?.exitSpawnRatePerSec ?? 50, l = r?.enterOccupancy ?? .38, u = r?.exitOccupancy ?? .2, d = Math.max(0, r?.exitHoldSec ?? 2), f = this.getOccupancyPressure("aerial");
+		this._macroSpawnRateEma >= s || f >= l ? (this._macroAutoGateActive = !0, this._macroAutoExitTimer = 0) : this._macroAutoGateActive && (this._macroSpawnRateEma <= c && f <= u ? (this._macroAutoExitTimer += t, this._macroAutoExitTimer >= d && (this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0)) : this._macroAutoExitTimer = 0);
+	}
+	applyMacroCloudGrowth(e, t, n, r = 1) {
+		let i = n?.maxScale ?? 225, a = (n?.absorbScaleWeight ?? 1) * r, o = (n?.absorbLinearGrowthFactor ?? .035) * r, s = Math.min(1, t / Math.max(1, e.targetScale)), c = o * t * s;
+		e.targetScale = Math.min(i, Math.cbrt(e.targetScale * e.targetScale * e.targetScale + t * t * t * a) + c);
+	}
+	tryInterceptSpawnIntoMacroCloud(e, t, r, i, a, o, s, c) {
+		let l = n.SMOKE?.macroCanopy;
+		if (!l || l.enabled === !1 || this.macroClouds.length === 0) return !1;
+		let u = l.pressureGate, d = u?.interceptRadiusFactor ?? .55, f = u?.interceptMinRadius ?? 38, p = null, m = Infinity;
 		for (let n = 0; n < this.macroClouds.length; n++) {
 			let i = this.macroClouds[n];
-			if (i.pool === f && x++, this.isMacroCloudSaturated(i, d)) continue;
+			if (this.isMacroCloudSaturated(i, l)) continue;
+			let a = Math.max(f, i.scale * d), o = e - i.x, s = t - i.y, c = r - i.z, u = o * o + s * s + c * c;
+			u <= a * a && u < m && (m = u, p = i);
+		}
+		if (!p) return !1;
+		let h = this.getMacroWindDispersion(), g = (l.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * h.opacityFactor, _ = (l.maxLife ?? 32) * this.lifespanMultiplier, v = l.interceptGrowthScale ?? .45, y = l.absorbOpacityStep ?? .14, b = (l.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * h.lifeFactor;
+		return this.applyMacroCloudGrowth(p, i, l, v), p.targetOpacity = Math.min(g, 1 - (1 - p.targetOpacity) * (1 - Math.min(.32, a * y))), p.targetR += (o - p.targetR) * .12, p.targetG += (s - p.targetG) * .12, p.targetB += (c - p.targetB) * .12, p.life = Math.min(_, p.life + b), p.absorbedCount += 1, this.isMacroCloudSaturated(p, l), !0;
+	}
+	promoteToMacroCloud(e, t, r, i, a, o, s, c, l = 1, u = "general") {
+		let d = n.SMOKE?.macroCanopy;
+		if (!this.isMacroCanopyActive() || !d || d.enabled === !1 || this.quality === "off") return !1;
+		let f = u === "burstTrail" ? "burstTrail" : "general", p = this.getMacroWindDispersion(), m = (d.mergeRadius ?? 75) * l, h = m * m;
+		d.maxScale;
+		let g = (d.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * p.opacityFactor, _ = (d.maxLife ?? 32) * this.lifespanMultiplier, v = null, y = h, b = 0;
+		for (let n = 0; n < this.macroClouds.length; n++) {
+			let i = this.macroClouds[n];
+			if (i.pool === f && b++, this.isMacroCloudSaturated(i, d)) continue;
 			let a = e - i.x, o = t - i.y, s = r - i.z, c = a * a + o * o + s * s;
-			c < b && (b = c, y = i);
+			c < y && (y = c, v = i);
 		}
-		if (y) {
-			let n = (d.absorbLinearGrowthFactor ?? .14) * i, l = d.absorbScaleWeight ?? 2.4;
-			return y.targetScale = Math.min(g, Math.cbrt(y.targetScale * y.targetScale * y.targetScale + i * i * i * l) + n), y.targetOpacity = Math.min(_, 1 - (1 - y.targetOpacity) * (1 - Math.min(.45, a * .22))), y.targetR += (o - y.targetR) * .22, y.targetG += (s - y.targetG) * .22, y.targetB += (c - y.targetB) * .22, y.targetX += (e - y.targetX) * .12, y.targetY += (t - y.targetY) * .12, y.targetZ += (r - y.targetZ) * .12, y.life = Math.min(v, y.life + 2.2 * this.lifespanMultiplier * p.lifeFactor), y.absorbedCount += 1, this.isMacroCloudSaturated(y, d), this.macroPromotionCount++, !0;
-		}
-		let S = f === "burstTrail" ? this.maxBurstTrailMacroClouds : this.maxGeneralMacroClouds;
-		if (x >= S || this.macroClouds.length >= this.maxMacroClouds) return !1;
-		let C = d.baseScaleMin ?? 48, w = d.baseScaleMax ?? 62, T = Math.max(C, Math.min(w, i > 0 ? i * 1.12 : C)), E = Math.min(_, (d.baseOpacity ?? .11) * Math.min(1.3, Math.max(.5, this.density)) * p.opacityFactor), D = d.lifeMin ?? 18, O = d.lifeMax ?? 26, k = (D + Math.random() * (O - D)) * this.lifespanMultiplier;
+		if (v) return this.applyMacroCloudGrowth(v, i, d, 1), v.targetOpacity = Math.min(g, 1 - (1 - v.targetOpacity) * (1 - Math.min(.45, a * .22))), v.targetR += (o - v.targetR) * .22, v.targetG += (s - v.targetG) * .22, v.targetB += (c - v.targetB) * .22, v.targetX += (e - v.targetX) * .12, v.targetY += (t - v.targetY) * .12, v.targetZ += (r - v.targetZ) * .12, v.life = Math.min(_, v.life + 2.2 * this.lifespanMultiplier * p.lifeFactor), v.absorbedCount += 1, this.isMacroCloudSaturated(v, d), this.macroPromotionCount++, !0;
+		let x = f === "burstTrail" ? this.maxBurstTrailMacroClouds : this.maxGeneralMacroClouds;
+		if (b >= x || this.macroClouds.length >= this.maxMacroClouds) return !1;
+		let S = d.baseScaleMin ?? 48, C = d.baseScaleMax ?? 62, w = Math.max(S, Math.min(C, i > 0 ? i * 1.12 : S)), T = Math.min(g, (d.baseOpacity ?? .11) * Math.min(1.3, Math.max(.5, this.density)) * p.opacityFactor), E = d.lifeMin ?? 18, D = d.lifeMax ?? 26, O = (E + Math.random() * (D - E)) * this.lifespanMultiplier;
 		return this.macroClouds.push({
 			pool: f,
 			x: e,
@@ -12157,10 +12215,10 @@ var Kt = class {
 			targetX: e,
 			targetY: t,
 			targetZ: r,
-			scale: T * .92,
-			targetScale: T,
-			opacity: E,
-			targetOpacity: E,
+			scale: w * .92,
+			targetScale: w,
+			opacity: T,
+			targetOpacity: T,
 			r: o,
 			g: s,
 			b: c,
@@ -12168,7 +12226,7 @@ var Kt = class {
 			targetG: s,
 			targetB: c,
 			age: 0,
-			life: k,
+			life: O,
 			fadeInSec: d.fadeInSec ?? 1.4,
 			rotation: Math.random() * Math.PI * 2,
 			rotSpeed: (Math.random() - .5) * .06,
@@ -12179,7 +12237,7 @@ var Kt = class {
 	}
 	tryAbsorbChildIntoMacroCloud(e, t, r, i, a, o, s, c, l, u, d, f, p, m, h) {
 		let g = n.SMOKE?.macroCanopy;
-		if (!this.macroCanopyEnabled || !g || g.enabled === !1 || this.macroClouds.length === 0) return !1;
+		if (!this.isMacroCanopyActive() || !g || g.enabled === !1 || this.macroClouds.length === 0) return !1;
 		let _ = g.absorbRadiusFactor ?? .52, v = g.minAbsorbRadius ?? 42, y = null, b = Infinity;
 		for (let e = 0; e < this.macroClouds.length; e++) {
 			let n = this.macroClouds[e];
@@ -12188,22 +12246,24 @@ var Kt = class {
 			l <= a * a && l < b && (b = l, y = n);
 		}
 		if (!y) return !1;
-		let x = this.getMacroWindDispersion(), S = g.maxScale ?? 225, C = (g.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * x.opacityFactor, w = (g.maxLife ?? 32) * this.lifespanMultiplier, T = g.absorbScaleWeight ?? 2.4, E = (g.absorbLinearGrowthFactor ?? .14) * a, D = g.absorbOpacityStep ?? .14, O = (g.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * x.lifeFactor;
-		return y.targetScale = Math.min(S, Math.cbrt(y.targetScale * y.targetScale * y.targetScale + a * a * a * T) + E), y.targetOpacity = Math.min(C, 1 - (1 - y.targetOpacity) * (1 - Math.min(.45, o * D))), y.targetR += (s - y.targetR) * .12, y.targetG += (c - y.targetG) * .12, y.targetB += (l - y.targetB) * .12, y.targetX += (t - y.targetX) * .05, y.targetY += (r - y.targetY) * .05, y.targetZ += (i - y.targetZ) * .05, y.life = Math.min(w, y.life + O), y.absorbedCount += 1, this.isMacroCloudSaturated(y, g), this.slotContributed[e] = 1, !0;
+		let x = this.getMacroWindDispersion(), S = (g.maxOpacity ?? .24) * Math.min(1.35, Math.max(.5, this.density)) * x.opacityFactor, C = (g.maxLife ?? 32) * this.lifespanMultiplier, w = g.absorbOpacityStep ?? .14, T = (g.absorbLifeBonusSec ?? .85) * this.lifespanMultiplier * x.lifeFactor;
+		return this.applyMacroCloudGrowth(y, a, g, 1), y.targetOpacity = Math.min(S, 1 - (1 - y.targetOpacity) * (1 - Math.min(.45, o * w))), y.targetR += (s - y.targetR) * .12, y.targetG += (c - y.targetG) * .12, y.targetB += (l - y.targetB) * .12, y.targetX += (t - y.targetX) * .05, y.targetY += (r - y.targetY) * .05, y.targetZ += (i - y.targetZ) * .05, y.life = Math.min(C, y.life + T), y.absorbedCount += 1, this.isMacroCloudSaturated(y, g), this.slotContributed[e] = 1, !0;
 	}
 	updateMacroCanopy(t) {
 		if (!this.macroCanopyGeometry) return;
-		let r = n.SMOKE?.macroCanopy, i = this.getMacroWindDispersion(), a = r?.windFactorMin ?? .32, o = r?.windFactorMax ?? .5, s = r?.baseScaleMin ?? 48, c = r?.maxScale ?? 225, l = Math.max(1, c - s), u = r?.buoyancy ?? .1, d = Math.min(1, t * 1.1), f = 0;
+		let r = n.SMOKE?.macroCanopy, i = this.getMacroWindDispersion(), a = r?.windFactorMin ?? .32, o = r?.windFactorMax ?? .5, s = r?.baseScaleMin ?? 48, c = r?.maxScale ?? 225, l = Math.max(1, c - s), u = r?.buoyancy ?? .1, d = Math.min(1, t * (r?.stateLerpRate ?? 1.1)), f = Math.min(1, t * (r?.scaleLerpRate ?? .3)), p = (r?.maxScaleGrowthPerSec ?? 7.5) * t, m = r?.naturalGrowthFactor ?? .45, h = r?.naturalGrowthExponent ?? 1.15, g = 0;
 		for (let n = 0; n < this.macroClouds.length; n++) {
-			let p = this.macroClouds[n];
-			if (p.age += t * i.decayRate, p.age >= p.life) continue;
-			this.isMacroCloudSaturated(p, r);
-			let m = Math.min(1, Math.max(0, (p.scale - s) / l)), h = o + (a - o) * m, g = .9 + .2 * p.seed, _ = this.currentWind.x * g * h * t, v = (u + this.currentWind.y * .35) * t, y = this.currentWind.z * g * h * t;
-			p.targetX += _, p.targetY += v, p.targetZ += y, p.x += (p.targetX - p.x) * d, p.y += (p.targetY - p.y) * d, p.z += (p.targetZ - p.z) * d, p.scale += (p.targetScale - p.scale) * d, p.opacity += (p.targetOpacity - p.opacity) * d, p.r += (p.targetR - p.r) * d, p.g += (p.targetG - p.g) * d, p.b += (p.targetB - p.b) * d, p.rotation += p.rotSpeed * t;
-			let b = Math.min(1, Math.max(0, p.age / p.life)), x = e.MathUtils.smoothstep(p.age, 0, p.fadeInSec), S = 1 + .65 * b ** .65, C = 1 / Math.sqrt(S), w = Math.max(0, 1 - b) ** 1.85, T = p.opacity * x * w * C, E = Math.min(c * 1.15, p.scale * S), D = f * 3, O = f * 4;
-			this.macroCenterArray[D] = p.x, this.macroCenterArray[D + 1] = p.y, this.macroCenterArray[D + 2] = p.z, this.macroColorArray[D] = p.r, this.macroColorArray[D + 1] = p.g, this.macroColorArray[D + 2] = p.b, this.macroDataArray[O] = E, this.macroDataArray[O + 1] = T, this.macroDataArray[O + 2] = p.rotation, this.macroDataArray[O + 3] = p.seed, f !== n && (this.macroClouds[f] = p), f++;
+			let _ = this.macroClouds[n];
+			if (_.age += t * i.decayRate, _.age >= _.life) continue;
+			this.isMacroCloudSaturated(_, r);
+			let v = Math.min(1, Math.max(0, (_.scale - s) / l)), y = o + (a - o) * v, b = .9 + .2 * _.seed, x = this.currentWind.x * b * y * t, S = (u + this.currentWind.y * .35) * t, C = this.currentWind.z * b * y * t;
+			_.targetX += x, _.targetY += S, _.targetZ += C, _.x += (_.targetX - _.x) * d, _.y += (_.targetY - _.y) * d, _.z += (_.targetZ - _.z) * d;
+			let w = (_.targetScale - _.scale) * f;
+			_.scale += w > 0 ? Math.min(w, p) : w, _.opacity += (_.targetOpacity - _.opacity) * d, _.r += (_.targetR - _.r) * d, _.g += (_.targetG - _.g) * d, _.b += (_.targetB - _.b) * d, _.rotation += _.rotSpeed * t;
+			let T = Math.min(1, Math.max(0, _.age / _.life)), E = e.MathUtils.smoothstep(_.age, 0, _.fadeInSec), D = 1 + m * T ** +h, O = 1 / Math.sqrt(D), k = Math.max(0, 1 - T) ** 1.85, A = _.opacity * E * k * O, j = Math.min(c * 1.15, _.scale * D), M = g * 3, N = g * 4;
+			this.macroCenterArray[M] = _.x, this.macroCenterArray[M + 1] = _.y, this.macroCenterArray[M + 2] = _.z, this.macroColorArray[M] = _.r, this.macroColorArray[M + 1] = _.g, this.macroColorArray[M + 2] = _.b, this.macroDataArray[N] = j, this.macroDataArray[N + 1] = A, this.macroDataArray[N + 2] = _.rotation, this.macroDataArray[N + 3] = _.seed, g !== n && (this.macroClouds[g] = _), g++;
 		}
-		this.macroClouds.length = f, this.macroCanopyGeometry.instanceCount = f, f > 0 && (this.macroCenterAttr.needsUpdate = !0, this.macroColorAttr.needsUpdate = !0, this.macroDataAttr.needsUpdate = !0), this.macroCanopyMesh.visible = f > 0;
+		this.macroClouds.length = g, this.macroCanopyGeometry.instanceCount = g, g > 0 && (this.macroCenterAttr.needsUpdate = !0, this.macroColorAttr.needsUpdate = !0, this.macroDataAttr.needsUpdate = !0), this.macroCanopyMesh.visible = g > 0;
 	}
 	setMultiLights(e = []) {
 		let t = (n.SMOKE?.qualityMaxLights ?? {
@@ -12299,7 +12359,7 @@ var Kt = class {
 		}
 		this.slotMergeCount[m] = ie + 1, this.markGpuIndexDirty(m);
 		let ce = n.SMOKE?.macroCanopy;
-		if (!u && this.macroCanopyEnabled && ce?.enabled !== !1 && (this.slotMergeCount[m] >= (ce?.promoteMinMerges ?? 5) || B >= (ce?.promoteMinScale ?? 44))) {
+		if (!u && this.isMacroCanopyActive() && ce?.enabled !== !1 && (this.slotMergeCount[m] >= (ce?.promoteMinMerges ?? 5) || B >= (ce?.promoteMinScale ?? 44))) {
 			let e = this.slotOriginType[m] === 1 || s.isSmokeTrail || s.isBurstSmoke || s.category === "burst" ? "burstTrail" : "general";
 			this.promoteToMacroCloud(M, N, P, B, re, this.colorsArray[w], this.colorsArray[w + 1], this.colorsArray[w + 2], 1, e);
 		}
@@ -12307,7 +12367,7 @@ var Kt = class {
 	}
 	consolidateMidAirGpu() {
 		let e = n.SMOKE?.spatialCoalescence;
-		if (!this.spatialCoalescenceEnabled || !e || e.midAirEnabled === !1) return 0;
+		if (!this.spatialCoalescenceEnabled || !e || e.midAirEnabled === !1 || !this.isMacroCanopyActive()) return 0;
 		let t = Math.min(this.gpuParticleCount, this.getActiveGpuCapacity());
 		if (t < 1 || t < 2 && this.macroClouds.length === 0) return 0;
 		let r = e.midAirMinAgeSec ?? 1.4, i = e.midAirCellScale ?? 1.35, a = Math.max(.05, e.midAirDissolveSec ?? 1.15), o = n.SMOKE?.zeroPopping?.reclaimProgress ?? .88, s = Math.floor(this.currentTime / Xt);
@@ -12534,7 +12594,14 @@ var Kt = class {
 			let e = this.getActiveGpuCapacity(), n = this.getGpuPartition(a);
 			if (e <= 0 || n.capacity <= 0) return;
 			this.sweepExpiryBuckets();
-			let s = a === "launch", l = i.color || $t, u = (i.scale ?? o.trailBaseScale) * this.density, d = (i.opacity ?? o.trailOpacity) * this.density, f = o?.overflowCascade, p = !f || f.enabled !== !1, m = f?.retentionFloor ?? .8, h = !s && e >= 64 ? this.getOccupancyPressure("aerial") : 0, g = p && !s && e >= 64 && h >= m, _ = g ? f?.stage1MergeRadiusScale ?? 1.5 : 1;
+			let s = a === "launch";
+			s || (this._macroSpawnAccumulator += 1);
+			let l = i.color || $t, u = (i.scale ?? o.trailBaseScale) * this.density, d = (i.opacity ?? o.trailOpacity) * this.density;
+			if (!s && !i.disableCoalescence && this.macroCanopyMode === "auto" && this._macroAutoGateActive && this.macroClouds.length > 0 && this.tryInterceptSpawnIntoMacroCloud(t.x, t.y, t.z, u, d, l.r, l.g, l.b)) {
+				this.macroSpawnInterceptCount++;
+				return;
+			}
+			let f = o?.overflowCascade, p = !f || f.enabled !== !1, m = f?.retentionFloor ?? .8, h = !s && e >= 64 ? this.getOccupancyPressure("aerial") : 0, g = p && !s && e >= 64 && h >= m, _ = g ? f?.stage1MergeRadiusScale ?? 1.5 : 1;
 			if (this.spatialCoalescenceEnabled && !i.disableCoalescence && (!i.isSmokeTrail || g) && (!i.skipSpawnMerge || g) && e >= 64 && this.trySpatialMergeGpu(t, a, u, d, c, l, i, _)) return;
 			let v = o?.spatialCoalescence, y = o?.coalescenceEnabled !== !1 && i.isNucleus === !1 && !i.disableCoalescence && e >= 64, b = (v?.satelliteMaxLife ?? 6.5) * this.lifespanMultiplier, x = y ? Math.min(b, c * (v?.satelliteLifeRatio ?? .24)) : c, S = o?.zeroPopping, C = !S || S.enabled !== !1, w = g ? f?.stage1ReclaimProgress ?? .8 : S?.reclaimProgress ?? .88, T = f?.macroAbsorptionRadiusScale ?? 1.5, E = !!(i.isSmokeTrail || i.isBurstSmoke || i.category === "burst"), D = E ? "burstTrail" : "general";
 			if (C && !s && e >= 64 && this.liveAerialGpuCount >= n.capacity) {
@@ -12782,7 +12849,7 @@ var Kt = class {
 			return;
 		}
 		if (this.currentTime += t, this.useGpuSimulation) {
-			this.smokeUniforms.uTime.value = this.currentTime, this.sweepExpiryBuckets(), this.updateWindVectors(), this.smokeUniforms.uWind && this.smokeUniforms.uWind.value.copy(this.currentWind);
+			this.smokeUniforms.uTime.value = this.currentTime, this.sweepExpiryBuckets(), this.updateWindVectors(), this.smokeUniforms.uWind && this.smokeUniforms.uWind.value.copy(this.currentWind), this.updateMacroPressureGate(t);
 			let e = n.SMOKE?.spatialCoalescence?.midAirIntervalSec ?? .5;
 			this.midAirConsolidationTimer += t, this.midAirConsolidationTimer >= e && (this.midAirConsolidationTimer = 0, this.consolidateMidAirGpu()), this.updateMacroCanopy(t);
 			let r = this.getActiveGpuCapacity();
@@ -12871,7 +12938,7 @@ var Kt = class {
 		p > 0 ? (this.smokeGeometry.getAttribute("position").needsUpdate = !0, this.smokeGeometry.getAttribute("color").needsUpdate = !0, this.smokeGeometry.getAttribute("aSize").needsUpdate = !0, this.smokeGeometry.getAttribute("aOpacity").needsUpdate = !0, this.smokeGeometry.getAttribute("aSeed").needsUpdate = !0, this.smokeGeometry.setDrawRange(0, p)) : this.smokeGeometry.setDrawRange(0, 0);
 	}
 	clear() {
-		if (this.puffs = [], this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = Math.floor(this.currentTime / Xt), this.expiryBuckets && this.expiryBuckets.fill(0), this.launchExpiryBuckets && this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets && this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket && this.slotExpiryBucket.fill(-1), this.slotCategory && this.slotCategory.fill(0), this.slotOriginType && this.slotOriginType.fill(0), this.slotMergeCount && this.slotMergeCount.fill(0), this.slotDissolving && this.slotDissolving.fill(0), this.slotBaseLife && this.slotBaseLife.fill(0), this.spatialHash && this.spatialHash.clear(), this.midAirHash && this.midAirHash.clear(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0, this.macroClouds && (this.macroClouds.length = 0), this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroCanopyGeometry && (this.macroCanopyGeometry.instanceCount = 0), this.macroCanopyMesh && (this.macroCanopyMesh.visible = !1), this.lifeDataArray && this.lifeDataArray.fill(-999999), this.isLaunchArray && this.isLaunchArray.fill(0), this.priorityArray && this.priorityArray.fill(0), this.smokeGeometry) {
+		if (this.puffs = [], this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.gpuCursor = 0, this.gpuLaunchCursor = 0, this.gpuAerialCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.maxAliveExpiryTime = -Infinity, this.liveGpuCount = 0, this.liveLaunchGpuCount = 0, this.liveAerialGpuCount = 0, this.lastSweptBucket = Math.floor(this.currentTime / Xt), this.expiryBuckets && this.expiryBuckets.fill(0), this.launchExpiryBuckets && this.launchExpiryBuckets.fill(0), this.aerialExpiryBuckets && this.aerialExpiryBuckets.fill(0), this.slotExpiryBucket && this.slotExpiryBucket.fill(-1), this.slotCategory && this.slotCategory.fill(0), this.slotOriginType && this.slotOriginType.fill(0), this.slotMergeCount && this.slotMergeCount.fill(0), this.slotDissolving && this.slotDissolving.fill(0), this.slotBaseLife && this.slotBaseLife.fill(0), this.spatialHash && this.spatialHash.clear(), this.midAirHash && this.midAirHash.clear(), this.midAirConsolidationTimer = 0, this.midAirMergeCount = 0, this.macroClouds && (this.macroClouds.length = 0), this.macroPromotionCount = 0, this.overflowMacroAbsorbCount = 0, this.macroSpawnInterceptCount = 0, this._macroSpawnAccumulator = 0, this._macroSpawnRateEma = 0, this._macroAutoGateActive = !1, this._macroAutoExitTimer = 0, this.macroCanopyGeometry && (this.macroCanopyGeometry.instanceCount = 0), this.macroCanopyMesh && (this.macroCanopyMesh.visible = !1), this.lifeDataArray && this.lifeDataArray.fill(-999999), this.isLaunchArray && this.isLaunchArray.fill(0), this.priorityArray && this.priorityArray.fill(0), this.smokeGeometry) {
 			this.smokeGeometry.setDrawRange(0, 0);
 			let e = this.smokeGeometry.getAttribute("position");
 			e && (e.needsUpdate = !0);
