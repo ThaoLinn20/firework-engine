@@ -77,8 +77,6 @@ export class ShellPresetFactory {
       'swimming-star',
       'double-helix',
       'strobe',
-      'white-strobe',
-      'glitter-strobe',
       'heart',
       'oval',
       'no-trail',

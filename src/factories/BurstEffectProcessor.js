@@ -878,22 +878,6 @@ export class BurstEffectProcessor {
           b = particle.baseColor.b * fade;
         }
       }
-    } else if (hasWhiteStrobe) {
-      const timeMs = (particle.age + particle.phase) * 1000;
-      const strobeFreq = Math.max(150, 450 - (lifeRatio - 0.5) * 600) * strobeFreqMultiplier;
-      const isBlinking = Math.floor(timeMs / strobeFreq) % 3 === 0;
-      const blink = isBlinking ? 1.0 : 0.05;
-      r = blink;
-      g = blink;
-      b = blink;
-    } else if (hasGlitterStrobe) {
-      const timeMs = (particle.age + particle.phase) * 1000;
-      const strobeFreq = 90 * strobeFreqMultiplier;
-      const isBlinking = Math.floor(timeMs / strobeFreq) % 4 === 0;
-      const blink = isBlinking ? 1.5 : 0.0;
-      r = blink;
-      g = blink;
-      b = blink;
     } else if (
       particle.isDyingEmber
       || (particle.preset?.shellType === 'crysanthemumNestedChild' && particle.preset?.strobe)
@@ -908,18 +892,35 @@ export class BurstEffectProcessor {
       r = particle.baseColor.r * blink * coolFactor;
       g = particle.baseColor.g * blink * coolFactor;
       b = particle.baseColor.b * blink * coolFactor;
-    } else if (hasStandardStrobe) {
-      if ((particle.effectType === 'sphere_rings_wave' || particle.effectType === 'sphere-rings-wave') && !isRingIgnited) {
+    } else if (hasWhiteStrobe || hasGlitterStrobe || hasStandardStrobe) {
+      const isRingWaveUnignited = !hasWhiteStrobe
+        && !hasGlitterStrobe
+        && (particle.effectType === 'sphere_rings_wave' || particle.effectType === 'sphere-rings-wave')
+        && !isRingIgnited;
+
+      if (isRingWaveUnignited) {
         r = 0;
         g = 0;
         b = 0;
       } else {
+        const strobeProfiles = FIREWORK_CONFIG.STROBE_PROFILES || {};
+        const profileKey = hasWhiteStrobe ? 'white' : (hasGlitterStrobe ? 'glitter' : 'standard');
+        const profile = strobeProfiles[profileKey]?.burst || {
+          useBaseColor: true,
+          freqMs: 150,
+          dutyModulo: 3,
+          offFloor: 0.0,
+          peakMultiplier: 1.0
+        };
         const timeMs = (particle.age + particle.phase) * 1000;
-        const strobeFreq = 150 * strobeFreqMultiplier;
-        const isBlinking = Math.floor(timeMs / strobeFreq) % 3 === 0;
-        const blink = isBlinking ? 1.0 : 0.0;
+        const baseFreq = profile.rampStartFreqMs !== undefined
+          ? Math.max(profile.freqMs, profile.rampStartFreqMs - (lifeRatio - 0.5) * (profile.rampSlope || 600))
+          : profile.freqMs;
+        const strobeFreq = baseFreq * strobeFreqMultiplier;
+        const isBlinking = Math.floor(timeMs / strobeFreq) % profile.dutyModulo === 0;
+        const blink = isBlinking ? profile.peakMultiplier : profile.offFloor;
 
-        if (particle.preset?.shellType === 'strobe') {
+        if (!profile.useBaseColor || particle.preset?.shellType === 'strobe') {
           r = blink;
           g = blink;
           b = blink;
@@ -1289,26 +1290,17 @@ BurstEffectProcessor.registerEffect('wave', {
   }
 });
 
-BurstEffectProcessor.registerEffect('strobe', {
+const STROBE_PHYSICS_EFFECT = {
   updateVelocity(velocity) {
     velocity.multiplyScalar(0.996);
     return { gravityScale: 0.2 };
   }
-});
+};
 
-BurstEffectProcessor.registerEffect('white-strobe', {
-  updateVelocity(velocity) {
-    velocity.multiplyScalar(0.996);
-    return { gravityScale: 0.2 };
-  }
-});
-
-BurstEffectProcessor.registerEffect('glitter-strobe', {
-  updateVelocity(velocity) {
-    velocity.multiplyScalar(0.996);
-    return { gravityScale: 0.2 };
-  }
-});
+BurstEffectProcessor.registerEffect('strobe', STROBE_PHYSICS_EFFECT);
+// Legacy aliases mapped to the canonical strobe physics handler
+BurstEffectProcessor.registerEffect('white-strobe', STROBE_PHYSICS_EFFECT);
+BurstEffectProcessor.registerEffect('glitter-strobe', STROBE_PHYSICS_EFFECT);
 
 BurstEffectProcessor.registerEffect('heart', {
   materialOpacity(age, maxLife, baseOpacity) {

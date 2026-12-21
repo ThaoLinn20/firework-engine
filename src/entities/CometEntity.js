@@ -254,29 +254,39 @@ export class CometEntity {
       this.ghostIgniteTime = this.timeToApex * (0.42 + Math.random() * 0.12);
     }
 
-    // Stochastic Strobe / Glitter State Machine
-    const flashRate = this.isGlitterStrobe
-      ? (6.5 + Math.random() * 2.5)
-      : (4.5 + Math.random() * 3.0);
-    const flashColor = this.isWhiteStrobe
-      ? new THREE.Color(0xffffff)
-      : (this.isGlitterStrobe ? new THREE.Color(0xffe599) : new THREE.Color(0xffffff));
+    // Stochastic Strobe / Glitter State Machine driven by unified STROBE_PROFILES
+    const strobeProfileKey = this.isWhiteStrobe ? 'white' : (this.isGlitterStrobe ? 'glitter' : 'standard');
+    const cometStrobeCfg = FIREWORK_CONFIG.STROBE_PROFILES?.[strobeProfileKey]?.comet || {
+      flashRateMin: 4.5,
+      flashRateRange: 3.0,
+      flashColor: 0xffffff,
+      flashDurationMin: 0.045,
+      flashDurationRange: 0.025,
+      peakScaleMin: 2.0,
+      peakScaleRange: 0.8,
+      peakEmissionMin: 2.5,
+      peakEmissionRange: 1.5,
+      doubleFlashChance: 0.15,
+      forceAllStars: false
+    };
+    const flashRate = cometStrobeCfg.flashRateMin + Math.random() * cometStrobeCfg.flashRateRange;
+    const flashColor = new THREE.Color(cometStrobeCfg.flashColor);
 
     this.strobe = {
       state: 'smolder', // 'smolder', 'flash', 'recovery'
       stateTime: 0,
       nextFlashInterval: -Math.log(1 - Math.random() * 0.99) / flashRate,
-      flashDuration: this.isGlitterStrobe ? (0.035 + Math.random() * 0.02) : (0.045 + Math.random() * 0.025),
+      flashDuration: cometStrobeCfg.flashDurationMin + Math.random() * cometStrobeCfg.flashDurationRange,
       recoveryDuration: 0.03 + Math.random() * 0.02,
       flashRate,
       activationThreshold: 0.50 + Math.random() * 0.18, // 50% - 68%
       energy: 0,
       intensity: 0,
-      peakScaleBoost: this.isGlitterStrobe ? 2.6 : (2.0 + Math.random() * 0.8),
-      peakEmission: this.isWhiteStrobe ? 4.2 : (this.isGlitterStrobe ? 3.6 : (2.5 + Math.random() * 1.5)),
+      peakScaleBoost: cometStrobeCfg.peakScaleMin + Math.random() * cometStrobeCfg.peakScaleRange,
+      peakEmission: cometStrobeCfg.peakEmissionMin + Math.random() * cometStrobeCfg.peakEmissionRange,
       attackRate: 150.0,
       decayRate: 40.0,
-      doubleFlashChance: this.isGlitterStrobe ? 0.35 : 0.15,
+      doubleFlashChance: cometStrobeCfg.doubleFlashChance,
       isDoubleFlash: false,
       flashColor,
       tempColor: new THREE.Color()
@@ -294,7 +304,7 @@ export class CometEntity {
     // Tỷ lệ hạt lấp lánh
     this.isStrobeStar = preset?.isStrobeStar !== undefined
       ? preset.isStrobeStar
-      : (this.hasStrobe && (this.isGlitterStrobe || Math.random() < (preset?.strobeRatio ?? 0.30)));
+      : (this.hasStrobe && (cometStrobeCfg.forceAllStars || Math.random() < (preset?.strobeRatio ?? 0.30)));
     this.dimStartTime = this.timeToApex * (0.45 + Math.random() * 0.15);
 
     if (this.preset?.shellType === 'comet_cluster_cc' && this.preset?.secondColor) {

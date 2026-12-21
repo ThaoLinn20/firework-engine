@@ -303,6 +303,78 @@ export const FIREWORK_CONFIG = {
     horsetail: 1.0
   },
 
+  // Cau hinh hop nhat cho cac bien the Strobe (standard, white, glitter)
+  STROBE_PROFILES: {
+    standard: {
+      burst: {
+        useBaseColor: true,
+        freqMs: 150,
+        dutyModulo: 3,
+        offFloor: 0.0,
+        peakMultiplier: 1.0
+      },
+      comet: {
+        flashRateMin: 4.5,
+        flashRateRange: 3.0,
+        flashColor: 0xffffff,
+        flashDurationMin: 0.045,
+        flashDurationRange: 0.025,
+        peakScaleMin: 2.0,
+        peakScaleRange: 0.8,
+        peakEmissionMin: 2.5,
+        peakEmissionRange: 1.5,
+        doubleFlashChance: 0.15,
+        forceAllStars: false
+      }
+    },
+    white: {
+      burst: {
+        useBaseColor: false,
+        freqMs: 150,
+        rampStartFreqMs: 450,
+        rampSlope: 600,
+        dutyModulo: 3,
+        offFloor: 0.05,
+        peakMultiplier: 1.0
+      },
+      comet: {
+        flashRateMin: 4.5,
+        flashRateRange: 3.0,
+        flashColor: 0xffffff,
+        flashDurationMin: 0.045,
+        flashDurationRange: 0.025,
+        peakScaleMin: 2.0,
+        peakScaleRange: 0.8,
+        peakEmissionMin: 4.2,
+        peakEmissionRange: 0.0,
+        doubleFlashChance: 0.15,
+        forceAllStars: false
+      }
+    },
+    glitter: {
+      burst: {
+        useBaseColor: false,
+        freqMs: 90,
+        dutyModulo: 4,
+        offFloor: 0.0,
+        peakMultiplier: 1.5
+      },
+      comet: {
+        flashRateMin: 6.5,
+        flashRateRange: 2.5,
+        flashColor: 0xffe599,
+        flashDurationMin: 0.035,
+        flashDurationRange: 0.02,
+        peakScaleMin: 2.6,
+        peakScaleRange: 0.0,
+        peakEmissionMin: 3.6,
+        peakEmissionRange: 0.0,
+        doubleFlashChance: 0.35,
+        forceAllStars: true
+      }
+    }
+  },
+
   // Cấu hình cụ thể cho các loại pháo chùm/pháo phức hợp (Bouquet Shells)
   BOUQUET: {
     // Cấu hình bouquet và bouquetComet mặc định
