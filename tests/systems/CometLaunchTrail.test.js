@@ -221,28 +221,69 @@ describe('Comet Launch Trail preset and physics', () => {
     const spawnedLives = spawnTrailParticle.mock.calls.map((c) => c[4]);
     const minSpawned = Math.min(...spawnedLives);
     const maxSpawned = Math.max(...spawnedLives);
-    expect(minSpawned).toBeGreaterThanOrEqual(0.04);
-    expect(maxSpawned).toBeLessThanOrEqual(2.0);
+    const cfg = FIREWORK_CONFIG.COMET_TRAIL_ORGANIC_FADE;
+    expect(minSpawned).toBeGreaterThanOrEqual(cfg.minLife);
+    expect(maxSpawned).toBeLessThanOrEqual(cfg.lingerMax + 0.05);
     expect(maxSpawned - minSpawned).toBeGreaterThan(0.05);
   });
 
   it('samples 3-tier organic trail lifetimes and opacities with zero variance when spreadScale is 0', () => {
+    const cfg = FIREWORK_CONFIG.COMET_TRAIL_ORGANIC_FADE;
     expect(computeOrganicTrailLife(1.0, 0)).toBe(1.0);
     expect(computeOrganicTrailOpacity(0.8, 0)).toBe(0.8);
 
-    // Early fade tier (roll < 0.18) -> [0.35, 0.65]
+    // Early fade tier
     const earlyLife = computeOrganicTrailLife(1.0, 1.0, () => 0.05);
-    expect(earlyLife).toBeGreaterThanOrEqual(0.35);
-    expect(earlyLife).toBeLessThanOrEqual(0.65);
+    expect(earlyLife).toBeGreaterThanOrEqual(cfg.earlyFadeMin);
+    expect(earlyLife).toBeLessThanOrEqual(cfg.earlyFadeMax);
 
-    // Core body tier (roll = 0.5, tri = 0.5) -> exact 1.0
+    // Core body tier (roll = 0.5, tri = 0.5) -> exact midpoint of jitterMin..jitterMax
     const coreLife = computeOrganicTrailLife(1.0, 1.0, () => 0.5);
-    expect(coreLife).toBeCloseTo(1.0, 5);
+    expect(coreLife).toBeCloseTo(0.5 * (cfg.jitterMin + cfg.jitterMax), 5);
 
-    // Lingering ember tier (roll > 0.86) -> [1.35, 1.95]
+    // Lingering ember tier
     const lingerLife = computeOrganicTrailLife(1.0, 1.0, () => 0.95);
-    expect(lingerLife).toBeGreaterThanOrEqual(1.35);
-    expect(lingerLife).toBeLessThanOrEqual(1.95);
+    expect(lingerLife).toBeGreaterThanOrEqual(cfg.lingerMin);
+    expect(lingerLife).toBeLessThanOrEqual(cfg.lingerMax);
+  });
+
+  it('spawns wider radial trail offsets and respects thin vs thick width scaling', () => {
+    const scene = new THREE.Scene();
+    const recordedDistances = [];
+    const spawnTrailParticle = vi.fn((pos) => {
+      recordedDistances.push(pos.distanceTo(origin));
+    });
+    const trailSystem = {
+      spawnTrailParticle,
+      spawnEffectSpark: vi.fn()
+    };
+    const cometSystem = new CometSystem(scene, trailSystem, null);
+    const origin = new THREE.Vector3(10, 20, 30);
+
+    const sampleSpread = (cometTrail) => {
+      recordedDistances.length = 0;
+      const comet = { preset: { cometTrail } };
+      for (let i = 0; i < 60; i += 1) {
+        cometSystem.spawnOrganicCometTrail(
+          comet,
+          origin,
+          new THREE.Color(0xffd700),
+          1.0,
+          false,
+          1.0,
+          0.8
+        );
+      }
+      return Math.max(...recordedDistances);
+    };
+
+    const normalMax = sampleSpread('normal');
+    const thinMax = sampleSpread('thin');
+    const thickMax = sampleSpread('thick');
+
+    expect(normalMax).toBeGreaterThan(0.05);
+    expect(thinMax).toBeLessThan(normalMax);
+    expect(thickMax).toBeGreaterThan(thinMax);
   });
 
   it('forwards custom sound profile overrides on firework:launch for all comet types', () => {

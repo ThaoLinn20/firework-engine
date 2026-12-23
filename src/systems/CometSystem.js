@@ -61,6 +61,7 @@ const _tempVelDir = new THREE.Vector3();
 const _tempCracklePos = new THREE.Vector3();
 const _tempDrift = new THREE.Vector3();
 const _tempTrailDriftVel = new THREE.Vector3();
+const _tempOrganicPos = new THREE.Vector3();
 const _tempSpiralExpandVel = new THREE.Vector3();
 const _tempSpiralAxis = new THREE.Vector3();
 const _tempSmokeColor = new THREE.Color();
@@ -1306,12 +1307,44 @@ export class CometSystem {
       ? Math.max(0, Math.min(2.0, Number(rawSpread)))
       : 1.0;
 
-    const organicLife = computeOrganicTrailLife(baseCustomLife, spreadScale);
-    const organicOpacity = computeOrganicTrailOpacity(baseOpacity, spreadScale);
-
     const cfg = FIREWORK_CONFIG.COMET_TRAIL_ORGANIC_FADE;
+    const trailStyle = comet?.preset?.cometTrail;
+    const widthScale = trailStyle === 'thin'
+      ? (cfg?.thinSpreadScale ?? 0.25)
+      : (trailStyle === 'thick' ? (cfg?.thickSpreadScale ?? 1.45) : 1.0);
+
+    const organicLife = computeOrganicTrailLife(baseCustomLife, spreadScale);
+    let organicOpacity = computeOrganicTrailOpacity(baseOpacity, spreadScale);
+    if (
+      cfg
+      && cfg.enabled !== false
+      && spreadScale > 0
+      && baseCustomLife > 0
+      && organicLife >= baseCustomLife * (cfg.lingerMin ?? 1.55)
+    ) {
+      organicOpacity = Math.max(
+        0.02,
+        organicOpacity * (cfg.lingerOpacityScale ?? 0.68)
+      );
+    }
+
+    _tempOrganicPos.copy(position);
+    const spreadRadius = (cfg && cfg.enabled !== false && spreadScale > 0)
+      ? (cfg.spawnSpreadRadius ?? 0.85) * widthScale * Math.min(1.5, spreadScale)
+      : 0;
+    if (spreadRadius > 0.005) {
+      // Core-concentrated radial offset (lõi đặc - viền tơi)
+      const r = spreadRadius * Math.pow(Math.random(), 1.4);
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const sinPhi = Math.sin(phi);
+      _tempOrganicPos.x += r * sinPhi * Math.cos(theta);
+      _tempOrganicPos.y += r * Math.cos(phi) * 0.7;
+      _tempOrganicPos.z += r * sinPhi * Math.sin(theta);
+    }
+
     const driftSpeed = (cfg && cfg.enabled !== false && spreadScale > 0)
-      ? (cfg.microDriftSpeed ?? 0.55) * Math.min(1.5, spreadScale)
+      ? (cfg.microDriftSpeed ?? 1.35) * widthScale * Math.min(1.5, spreadScale)
       : 0;
     let driftVel = null;
     if (driftSpeed > 0.01) {
@@ -1324,7 +1357,7 @@ export class CometSystem {
     }
 
     this.trailSystem.spawnTrailParticle(
-      position,
+      _tempOrganicPos,
       color,
       lifeMultiplier,
       shimmer,

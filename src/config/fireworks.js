@@ -1100,15 +1100,19 @@ export const FIREWORK_CONFIG = {
   COMET_TRAIL_ORGANIC_FADE: {
     enabled: true,
     minLife: 0.04,
-    earlyFadeChance: 0.18,
-    earlyFadeMin: 0.35,
-    earlyFadeMax: 0.65,
-    jitterMin: 0.65,
-    jitterMax: 1.35,
-    lingerChance: 0.14,
-    lingerMin: 1.35,
-    lingerMax: 1.95,
-    opacityVariance: 0.20,
-    microDriftSpeed: 0.55
+    earlyFadeChance: 0.20,
+    earlyFadeMin: 0.25,
+    earlyFadeMax: 0.58,
+    jitterMin: 0.55,
+    jitterMax: 1.45,
+    lingerChance: 0.26,
+    lingerMin: 1.55,
+    lingerMax: 2.85,
+    lingerOpacityScale: 0.68,
+    opacityVariance: 0.28,
+    microDriftSpeed: 1.35,
+    spawnSpreadRadius: 0.85,
+    thinSpreadScale: 0.25,
+    thickSpreadScale: 1.45
   }
 };
