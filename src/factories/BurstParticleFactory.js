@@ -125,6 +125,21 @@ export class BurstParticleFactory {
       || normDynamics === 'notrail'
     );
 
+    const hasNoHead = Boolean(
+      preset?.noHead
+      || preset?.['no-head']
+      || effectsList.includes('no-head')
+      || effectsList.includes('nohead')
+      || (Array.isArray(preset?.effects) && (
+        preset.effects.includes('no-head')
+        || preset.effects.includes('nohead')
+        || preset.effects.some((e) => (
+          typeof e === 'object'
+          && ['no-head', 'nohead', 'noHead'].includes(e.type || e.key)
+        ))
+      ))
+    );
+
     const isSlowBurst = Boolean(
       preset?.slowBurst
       || preset?.['slow-burst']
@@ -241,6 +256,7 @@ export class BurstParticleFactory {
       isApexHang,
       isSlowBurst,
       hasNoTrail,
+      hasNoHead,
       hasBreathingPulse,
       hasDiamondScintillation,
       hasCascadeWave,
@@ -377,6 +393,7 @@ export class BurstParticleFactory {
       isApexHang = false,
       isSlowBurst = false,
       hasNoTrail = false,
+      hasNoHead = false,
       hasCascadeWave = false,
       phaseDelay = 0.0,
       frictionHeat = 0.0,
@@ -800,6 +817,11 @@ export class BurstParticleFactory {
       ghostStart,
       ghostEnd,
       hasNoTrail: Boolean(effectiveHasNoTrail),
+      hasNoHead: Boolean(
+        options.hasNoHead !== undefined
+          ? options.hasNoHead
+          : (preset?.noHead || preset?.['no-head'] || effectsArray.includes('no-head') || effectsArray.includes('nohead'))
+      ),
       noTrailStart,
       noTrailEnd,
       effectWindows,
@@ -878,10 +900,12 @@ export class BurstParticleFactory {
         preset: {
           ...parentParticle.preset,
           crossette: false,
-          noTrail: hasNoTrail
+          noTrail: hasNoTrail,
+          noHead: Boolean(parentParticle.hasNoHead)
         },
         heightProfile: parentParticle.heightProfile,
         effectState: parentParticle.effectState,
+        hasNoHead: Boolean(parentParticle.hasNoHead),
         ghostDot: 0,
         spiralIndex: 0,
         isSpiralArm: false,

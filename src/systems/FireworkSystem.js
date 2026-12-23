@@ -1710,6 +1710,8 @@ export class FireworkSystem {
         strobe: stageEffectKeys.includes('strobe') || Boolean(stage.strobe),
         crackle: stageEffectKeys.includes('crackle') || Boolean(stage.crackle),
         noTrail: stageEffectKeys.includes('no-trail') || Boolean(stage.noTrail),
+        noHead: stageEffectKeys.includes('no-head') || Boolean(stage.noHead || stage['no-head']),
+        'no-head': undefined,
         crossette: stageEffectKeys.includes('crossette') || Boolean(stage.crossette),
         flow: stageEffectKeys.includes('flow') || Boolean(stage.flow),
         ghost: stageEffectKeys.includes('ghost') || Boolean(stage.ghost),
@@ -2184,6 +2186,7 @@ export class FireworkSystem {
       isApexHang,
       isSlowBurst,
       hasNoTrail,
+      hasNoHead,
       hasCascadeWave,
       hasTerminalFlare
     } = BurstParticleFactory.resolveActiveEffectFlags({
@@ -2839,6 +2842,7 @@ export class FireworkSystem {
         isNestedTrigger,
         effects: effectsList,
         hasNoTrail,
+        hasNoHead,
         dragCoefficient: particleDrag,
         dynamicsProfile,
         hasBurstSmoke: isBurstSmokeActive,
@@ -3194,7 +3198,8 @@ export class FireworkSystem {
       isLongBurn: isContourLongBurn,
       isApexHang: isContourApexHang,
       isSlowBurst: isContourSlowBurst,
-      hasNoTrail: isStageNoTrail
+      hasNoTrail: isStageNoTrail,
+      hasNoHead: isStageNoHead
     } = BurstParticleFactory.resolveActiveEffectFlags({
       preset: cfg,
       effects: childEffects,
@@ -3355,6 +3360,7 @@ export class FireworkSystem {
         shellId: p.shellId,
         effects: childEffects,
         hasNoTrail: isStageNoTrail,
+        hasNoHead: isStageNoHead,
         hasBurstSmoke: isBurstSmokeActive,
         hasSmokeTrail: isSmokeTrailActive,
         smokeTrailStartTime: cfg?.smokeTrailStartTime ?? p.preset?.smokeTrailStartTime,
@@ -5439,6 +5445,11 @@ export class FireworkSystem {
     const streakDt = 0.038;
     for (let i = 0; i < count; i++) {
       const p = this.burstParticles[i];
+
+      if (p.hasNoHead) {
+        p.renderSize = 0;
+        p.renderOpacity = 0;
+      }
 
       // Points buffer
       this.burstPositionsArray[i * 3] = p.position.x;

@@ -97,6 +97,7 @@ export const TOGGLE_MODIFIER_TAGS = [
   'apex-hang',
   'long-burn',
   'slow-burst',
+  'no-head',
   'cascade-wave',
   'cascade_wave',
   'cascadeWave',
@@ -855,7 +856,9 @@ const SUB_SHELL_EFFECT_KEYS = [
   'trailColor',
   'strobeColor',
   'strobeFrequency',
-  'strobePhase'
+  'strobePhase',
+  'noHead',
+  'no-head'
 ];
 
 export function pickSubShellEffectProps(source) {

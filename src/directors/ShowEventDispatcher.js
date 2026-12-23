@@ -40,6 +40,8 @@ export class ShowEventDispatcher {
         || evt.crossette !== undefined
         || evt.noTrail !== undefined
         || evt['no-trail'] !== undefined
+        || evt.noHead !== undefined
+        || evt['no-head'] !== undefined
         || evt.noBurst !== undefined
         || evt['no-burst'] !== undefined
         || evt['sparkle-apex'] !== undefined
@@ -111,6 +113,8 @@ export class ShowEventDispatcher {
         if (evt.flow !== undefined) overrides.flow = evt.flow;
         if (evt.noTrail !== undefined) overrides.noTrail = evt.noTrail;
         if (evt['no-trail'] !== undefined) overrides.noTrail = evt['no-trail'];
+        if (evt.noHead !== undefined) overrides.noHead = evt.noHead;
+        if (evt['no-head'] !== undefined) overrides.noHead = evt['no-head'];
         if (evt['no-burst'] !== undefined) overrides.noBurst = evt['no-burst'];
         if (evt.noBurst !== undefined) overrides.noBurst = evt.noBurst;
         if (evt.crossette !== undefined) overrides.crossette = evt.crossette;
