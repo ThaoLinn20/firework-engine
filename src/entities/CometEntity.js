@@ -17,6 +17,9 @@ const _tempTadpoleDir = new THREE.Vector3();
 const _tempTadpoleRight = new THREE.Vector3();
 const _tempTadpoleUp = new THREE.Vector3();
 const _tempTadpoleOffset = new THREE.Vector3();
+const _tempSpiralDir = new THREE.Vector3();
+const _tempSpiralRight = new THREE.Vector3();
+const _tempSpiralUp = new THREE.Vector3();
 const _tempSmokeVel = new THREE.Vector3();
 const _tempSmokeColor = new THREE.Color();
 const _tempDefaultSmokeColor = new THREE.Color(0xf2f5f8);
@@ -44,8 +47,10 @@ export class CometEntity {
     this.gravityScale = preset?.gravityScale !== undefined ? preset.gravityScale : 1.0;
     this.spiral = spiral || preset?.spiral || null;
     this.age = 0;
+    this.prevAge = 0;
     this.decayTime = 0;
     this.ballisticPosition = position.clone();
+    this.prevBallisticPosition = position.clone();
     this.prevPosition = position.clone();
     this.lastTrailSpawnPos = new THREE.Vector3(Infinity, Infinity, Infinity);
     const baseDecay = preset?.maxDecayTime ?? 0.8;
@@ -167,6 +172,42 @@ export class CometEntity {
       const maxAmp = cfg.apexDriftAmpMax ?? 3.0;
       this.apexDriftAngle = Math.random() * Math.PI * 2;
       this.apexDriftAmp = minAmp + Math.random() * Math.max(0, maxAmp - minAmp);
+    }
+
+    this.isSpiralComet = Boolean(
+      preset?.spiralComet
+      || preset?.shellType === 'comet_spiral'
+    );
+    if (this.isSpiralComet) {
+      const spiralCfg = FIREWORK_CONFIG.COMET_SPIRAL || {};
+      const rMin = spiralCfg.radiusMin ?? 0.95;
+      const rMax = spiralCfg.radiusMax ?? 1.55;
+      const wMin = spiralCfg.angularSpeedMin ?? 78.0;
+      const wMax = spiralCfg.angularSpeedMax ?? 115.0;
+      const eMin = spiralCfg.tailExpandSpeedMin ?? 9.5;
+      const eMax = spiralCfg.tailExpandSpeedMax ?? 15.5;
+      const lMin = spiralCfg.tailLifeMin ?? 0.85;
+      const lMax = spiralCfg.tailLifeMax ?? 1.20;
+
+      this.spiralCometRadius = (rMin + Math.random() * Math.max(0, rMax - rMin))
+        * Math.max(0.5, Math.sqrt(this.shellSize));
+      this.spiralCometAngularSpeed = wMin + Math.random() * Math.max(0, wMax - wMin);
+      this.spiralCometExpandSpeed = eMin + Math.random() * Math.max(0, eMax - eMin);
+      this.spiralCometTailLife = lMin + Math.random() * Math.max(0, lMax - lMin);
+      this.spiralCometDir = Math.random() < 0.5 ? 1 : -1;
+      this.spiralCometPhase = Math.random() * Math.PI * 2;
+      this.spiralCometEccentricity = Math.random() * (spiralCfg.eccentricityMax ?? 0.20);
+      this.spiralCometHarmonicAmp = Math.random() * (spiralCfg.harmonicAmpMax ?? 0.16);
+      this.spiralCometHarmonicFreq = 2.5 + Math.random() * 3.5;
+      this.spiralCometHarmonicPhase = Math.random() * Math.PI * 2;
+      this.spiralCometAxisDriftAmp = Math.random() * (spiralCfg.axisDriftAmpMax ?? 0.65);
+      this.spiralCometAxisDriftFreq = 1.8 + Math.random() * 2.2;
+      this.spiralCometAxisDriftPhase = Math.random() * Math.PI * 2;
+      this.spiralCometAxis = velocity.lengthSq() > 0.01
+        ? velocity.clone().normalize()
+        : new THREE.Vector3(0, 1, 0);
+      this.spiralCometOutwardDir = new THREE.Vector3(1, 0, 0);
+      this.spiralCometCurrentRadius = this.spiralCometRadius;
     }
 
     this.isWiggleTrail = Boolean(preset?.wiggleTrail) || preset?.cometTrail === 'wiggle';
@@ -364,7 +405,8 @@ export class CometEntity {
       // Use a slightly vertically elongated core for motion blur feel
       const isTadpole = Boolean(this.isTadpole);
       const isLaunchTrailHead = Boolean(this.isLaunchTrailComet);
-      const isSuperBright = !isLaunchTrailHead && (
+      const isSpiralHead = Boolean(this.isSpiralComet);
+      const isSuperBright = !isLaunchTrailHead && !isSpiralHead && (
         isDetached
         || Boolean(this.preset?.isSingleComet)
         || Boolean(this.preset?.superBrightHead)
@@ -376,7 +418,11 @@ export class CometEntity {
         ? new THREE.Color(this.tadpoleColor)
         : color;
 
-      if (isLaunchTrailHead) {
+      if (isSpiralHead) {
+        const spiralCfg = FIREWORK_CONFIG.COMET_SPIRAL || {};
+        const headBrightness = spiralCfg.headBrightness ?? 0.55;
+        this.coreColor = effectiveHeadColor.clone().multiplyScalar(headBrightness);
+      } else if (isLaunchTrailHead) {
         const launchCfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
         const headBrightness = launchCfg.headBrightness ?? 3.2;
         this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.04, 0.12).multiplyScalar(headBrightness);
@@ -389,9 +435,12 @@ export class CometEntity {
         this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.04, 0.15).multiplyScalar(4.5);
       }
 
-      const launchHeadScale = isLaunchTrailHead
-        ? (FIREWORK_CONFIG.COMET_LAUNCH_TRAIL?.headScale ?? 0.34)
-        : 1.0;
+      const spiralHeadCfg = isSpiralHead ? (FIREWORK_CONFIG.COMET_SPIRAL || {}) : null;
+      const launchHeadScale = isSpiralHead
+        ? (spiralHeadCfg.headScale ?? 0.22)
+        : (isLaunchTrailHead
+          ? (FIREWORK_CONFIG.COMET_LAUNCH_TRAIL?.headScale ?? 0.34)
+          : 1.0);
       const coreSize = (isTadpole
         ? COMET_CORE_SIZE * 1.6
         : (isSuperBright ? COMET_CORE_SIZE * 1.6 : COMET_CORE_SIZE))
@@ -402,13 +451,15 @@ export class CometEntity {
       const coreMaterial = new THREE.MeshBasicMaterial({
         color: this.coreColor,
         transparent: true,
-        opacity: isSparkly ? 0.85 : 1.0,
+        opacity: isSpiralHead ? (spiralHeadCfg.headOpacity ?? 0.28) : (isSparkly ? 0.85 : 1.0),
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         toneMapped: false
       });
       this.coreMesh = new THREE.Mesh(coreGeometry, coreMaterial);
-      if (isLaunchTrailHead) {
+      if (isSpiralHead) {
+        this.coreMesh.scale.set(0.5, 0.7, 0.5);
+      } else if (isLaunchTrailHead) {
         this.coreMesh.scale.set(0.55, 1.15, 0.55);
       } else if (isSparkly) {
         this.coreMesh.scale.set(0.4, 1.2, 0.4);
@@ -422,12 +473,16 @@ export class CometEntity {
       this.mesh.add(this.coreMesh);
 
       // Hot white burning core for all firework star heads
-      const innerSizeRatio = isLaunchTrailHead
-        ? 0.55
-        : (isTadpole ? 0.68 : (isSuperBright ? 0.70 : 0.60));
-      const innerBrightness = isLaunchTrailHead
-        ? (FIREWORK_CONFIG.COMET_LAUNCH_TRAIL?.innerBrightness ?? 4.5)
-        : (isTadpole ? 11.0 : (isSuperBright ? 12.0 : 8.0));
+      const innerSizeRatio = isSpiralHead
+        ? 0.45
+        : (isLaunchTrailHead
+          ? 0.55
+          : (isTadpole ? 0.68 : (isSuperBright ? 0.70 : 0.60)));
+      const innerBrightness = isSpiralHead
+        ? (spiralHeadCfg.innerBrightness ?? 0.65)
+        : (isLaunchTrailHead
+          ? (FIREWORK_CONFIG.COMET_LAUNCH_TRAIL?.innerBrightness ?? 4.5)
+          : (isTadpole ? 11.0 : (isSuperBright ? 12.0 : 8.0)));
       const innerGeometry = new THREE.SphereGeometry(coreSize * innerSizeRatio, 8, 8);
       const innerBaseColor = isTadpole
         ? effectiveHeadColor.clone().lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(innerBrightness * 0.75)
@@ -435,18 +490,22 @@ export class CometEntity {
       const innerMaterial = new THREE.MeshBasicMaterial({
         color: innerBaseColor,
         transparent: true,
-        opacity: isSparkly ? 0.85 : 1.0,
+        opacity: isSpiralHead ? (spiralHeadCfg.innerOpacity ?? 0.22) : (isSparkly ? 0.85 : 1.0),
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         toneMapped: false
       });
       this.innerMesh = new THREE.Mesh(innerGeometry, innerMaterial);
-      const innerScaleX = isLaunchTrailHead
-        ? 0.55
-        : (isSparkly ? 0.4 : (isTadpole ? 0.85 : (isSuperBright ? 0.85 : 0.65)));
-      const innerScaleY = isLaunchTrailHead
-        ? 1.15
-        : (isSparkly ? 1.2 : (isTadpole ? 1.55 : (isSuperBright ? 1.7 : 1.65)));
+      const innerScaleX = isSpiralHead
+        ? 0.45
+        : (isLaunchTrailHead
+          ? 0.55
+          : (isSparkly ? 0.4 : (isTadpole ? 0.85 : (isSuperBright ? 0.85 : 0.65))));
+      const innerScaleY = isSpiralHead
+        ? 0.65
+        : (isLaunchTrailHead
+          ? 1.15
+          : (isSparkly ? 1.2 : (isTadpole ? 1.55 : (isSuperBright ? 1.7 : 1.65))));
       this.innerMesh.scale.set(innerScaleX, innerScaleY, innerScaleX);
       this.mesh.add(this.innerMesh);
     }
@@ -455,7 +514,16 @@ export class CometEntity {
       child.layers.enable(LAYER_REFLECTION);
     });
 
-    this.mesh.position.copy(position);
+    if (this.isSpiralComet) {
+      this.computeSpiralCometOffset(0, this.spiralCometOutwardDir);
+      this.mesh.position.copy(position).addScaledVector(
+        this.spiralCometOutwardDir,
+        this.spiralCometRadius
+      );
+      this.prevPosition.copy(this.mesh.position);
+    } else {
+      this.mesh.position.copy(position);
+    }
     // Orient the comet towards velocity if needed, but since it falls down, 
     // basic spherical with scale might need to look at velocity.
     // For simplicity, just let it be stretched in local Y and we can rotate it to velocity direction.
@@ -496,6 +564,28 @@ export class CometEntity {
       return true;
     }
     return false;
+  }
+
+  computeSpiralCometOffset(age, outDir) {
+    const axis = this.velocity.lengthSq() > 0.04
+      ? _tempSpiralDir.copy(this.velocity).normalize()
+      : this.spiralCometAxis;
+    const refUp = Math.abs(axis.y) > 0.88 ? _vX : _vUp;
+    _tempSpiralRight.crossVectors(axis, refUp).normalize();
+    _tempSpiralUp.crossVectors(_tempSpiralRight, axis).normalize();
+    const angle = this.spiralCometPhase + this.spiralCometDir * this.spiralCometAngularSpeed * age;
+    const ecc = this.spiralCometEccentricity ?? 0;
+    const rx = 1.0 + ecc;
+    const rz = Math.max(0.5, 1.0 - ecc * 0.7);
+    const harmonic = 1.0 + (this.spiralCometHarmonicAmp ?? 0) * Math.sin(
+      age * (this.spiralCometHarmonicFreq ?? 3.5) + (this.spiralCometHarmonicPhase ?? 0)
+    );
+    const driftAmp = this.spiralCometAxisDriftAmp ?? 0;
+    const driftAngle = age * (this.spiralCometAxisDriftFreq ?? 2.2) + (this.spiralCometAxisDriftPhase ?? 0);
+    outDir
+      .set(0, 0, 0)
+      .addScaledVector(_tempSpiralRight, Math.cos(angle) * rx * harmonic + Math.cos(driftAngle) * (driftAmp / Math.max(0.5, this.spiralCometRadius)))
+      .addScaledVector(_tempSpiralUp, Math.sin(angle) * rz * harmonic + Math.sin(driftAngle * 1.3) * (driftAmp / Math.max(0.5, this.spiralCometRadius)));
   }
 
   updateRotation() {
@@ -602,6 +692,8 @@ export class CometEntity {
 
     if (this.state === CometEntity.STATE.LAUNCHING) {
       this.prevPosition.copy(this.mesh.position);
+      this.prevBallisticPosition.copy(this.ballisticPosition);
+      this.prevAge = this.age;
       this.velocity.y += -30 * this.gravityScale * deltaTime; // Gravity
       this.ballisticPosition.addScaledVector(this.velocity, deltaTime);
       this.age += deltaTime;
@@ -657,6 +749,12 @@ export class CometEntity {
         } else {
           this.mesh.position.copy(this.ballisticPosition);
         }
+      } else if (this.isSpiralComet) {
+        this.computeSpiralCometOffset(this.age, this.spiralCometOutwardDir);
+        this.mesh.position.copy(this.ballisticPosition).addScaledVector(
+          this.spiralCometOutwardDir,
+          this.spiralCometRadius
+        );
       } else if (this.spiral) {
         const timeToApex = Math.max(0.1, this.initialVy / 30);
         const flightRatio = Math.min(1.0, this.age / timeToApex);
@@ -800,7 +898,14 @@ export class CometEntity {
       this.velocity.multiplyScalar(Math.exp(-decayDrag * deltaTime));
       this.velocity.y -= decayGravity * this.gravityScale * deltaTime;
       this.ballisticPosition.addScaledVector(this.velocity, deltaTime);
-      this.mesh.position.copy(this.ballisticPosition);
+      if (this.isSpiralComet && this.spiralCometOutwardDir) {
+        this.mesh.position.copy(this.ballisticPosition).addScaledVector(
+          this.spiralCometOutwardDir,
+          this.spiralCometRadius
+        );
+      } else {
+        this.mesh.position.copy(this.ballisticPosition);
+      }
       if (this.velocity.lengthSq() > 0.01) {
         this.updateRotation();
       }
@@ -891,13 +996,6 @@ export class CometEntity {
       if (isDarkPhaseActive) {
         this.coreMesh.visible = false;
         if (this.innerMesh) this.innerMesh.visible = false;
-      } else if (this.burstParticle.hasBreathingPulse && this.initialPointSize !== null) {
-        const pulseScale = BurstEffectProcessor.computeBreathingScale(
-          this.age,
-          this.totalLifetime,
-          this.burstParticle.effectState
-        );
-        this.coreMesh.material.size = Math.max(2.0, this.coreMesh.material.size * pulseScale);
       }
     }
 

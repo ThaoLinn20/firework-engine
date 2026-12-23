@@ -103,6 +103,7 @@ export class ShellPresetFactory {
       { key: 'comet_cluster_cascade', label: 'Comet Cluster Cascade' },
       { key: 'comet_single', label: 'Single Comet Beam' },
       { key: 'comet_launch_trail', label: 'Comet Launch Trail' },
+      { key: 'comet_spiral', label: 'Spiral Comet' },
       { key: 'comet_tadpole_burst', label: 'Comet Tadpole Burst' },
       { key: 'sparkling_comet_branches', label: 'Sparkling Comet Multi Branch' },
       { key: 'crysanthemum', label: 'Chrysanthemum' },
@@ -251,6 +252,7 @@ export class ShellPresetFactory {
     registerWithAlias('comet_single', 'comet_single', (size) => this.cometSingle(size));
     registerWithAlias('comet_single_beam', 'comet_single_beam', (size) => this.cometSingle(size));
     registerWithAlias('comet_launch_trail', 'cometLaunchTrail', (size) => this.cometLaunchTrail(size));
+    registerWithAlias('comet_spiral', 'cometSpiral', (size) => this.cometSpiral(size));
     registerWithAlias('comet_tadpole_burst', 'cometTadpoleBurst', (size) => this.cometTadpoleBurst(size));
     registerWithAlias('chrysanthemum_tadpole_burst', 'chrysanthemumTadpoleBurst', (size) => this.chrysanthemumTadpoleBurst(size));
     registerWithAlias('sparkling_comet', 'sparkling_comet', (size) => this.sparklingComet(size));
@@ -1232,6 +1234,26 @@ export class ShellPresetFactory {
       launchSmoke: false,
       burstSmoke: false,
       color: cfg.defaultColor ?? 0xffd78a,
+      shellSize: size
+    };
+  }
+
+  cometSpiral(size = 1) {
+    return {
+      type: 'comet_cluster',
+      shellType: 'comet_spiral',
+      shapeType: 'sphere',
+      effectType: 'standard',
+      clusterCount: 1,
+      isSingleComet: true,
+      spiralComet: true,
+      superBrightHead: false,
+      particleCountMultiplier: 1.0,
+      crackle: false,
+      launchTrail: true,
+      launchSmoke: false,
+      burstSmoke: false,
+      color: this.randomColor({ limitWhite: true }),
       shellSize: size
     };
   }

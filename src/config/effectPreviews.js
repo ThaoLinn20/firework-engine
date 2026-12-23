@@ -753,6 +753,13 @@ export const EFFECT_PREVIEW_METADATA = {
     tags: ['Outward Spread', 'Radial Fanout'],
     summary: 'Beams fired outward from the center bursting toward outer perimeter boundaries.'
   },
+  'comet_spiral': {
+    name: 'Spiral Comet',
+    category: PREVIEW_CATEGORIES.PRESET,
+    videoUrl: 'previews/presets/comet_spiral.mp4',
+    tags: ['Spiral Ascent', 'Expanding Tail', 'Single Comet'],
+    summary: 'Single comet ascending along a fixed-radius spiral while its glowing tail expands outward.'
+  },
   'zigzag': {
     name: 'Zigzag',
     category: PREVIEW_CATEGORIES.PATTERN,
@@ -833,7 +840,10 @@ const PREVIEW_ALIASES = {
   'slowburst': 'slow-burst',
   'waterfall': 'horsetail',
   'horsetail_waterfall': 'horsetail_waterfall',
-  'horsetail-waterfall': 'horsetail_waterfall'
+  'horsetail-waterfall': 'horsetail_waterfall',
+  'comet_spiral': 'comet_spiral',
+  'comet-spiral': 'comet_spiral',
+  'cometspiral': 'comet_spiral'
 };
 
 export function getEffectPreview(key, fallbackCategory = PREVIEW_CATEGORIES.DYNAMICS) {

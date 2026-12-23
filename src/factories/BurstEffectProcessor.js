@@ -93,6 +93,44 @@ export class BurstEffectProcessor {
     return profiles.standard;
   }
 
+  /**
+   * Computes dying-ember breathing strobe brightness multiplier:
+   * starts at initial brightness (1.0x), exhales to full OFF (0.0) between strobe blinks,
+   * and decays across subsequent blinks without HDR bloom blowout.
+   */
+  static computeBreathingIntensity(particle, lifeRatio = 0) {
+    const cfg = FIREWORK_CONFIG.BREATHING_PULSE || {};
+    const breathFreq = cfg.frequency ?? 3.0;
+    const dutyRatio = cfg.dutyRatio ?? 0.52;
+    const inhaleRatio = cfg.inhaleRatio ?? 0.14;
+    const minIntensity = cfg.minIntensity ?? 0.0;
+    const maxIntensity = cfg.maxIntensity ?? 1.0;
+    const decayRate = cfg.decayRate ?? 1.55;
+    const phaseSpread = cfg.phaseSpread ?? 0.17;
+
+    const phaseOffset = (particle.phase || 0) + ((particle.particleIndex || 0) % 7) * phaseSpread;
+    const rawCycle = (particle.age * breathFreq + phaseOffset) % 1;
+    const cyclePos = rawCycle < 0 ? rawCycle + 1 : rawCycle;
+
+    let pulseShape = 0.0;
+    if (cyclePos <= dutyRatio) {
+      // Smooth exhale from 1.0 at cycle start down to 0.0 at dutyRatio
+      const t = cyclePos / Math.max(0.01, dutyRatio);
+      const ease = t * t * (3.0 - 2.0 * t);
+      pulseShape = 1.0 - ease;
+    } else if (cyclePos >= 1.0 - inhaleRatio) {
+      // Quick smooth inhale back up to 1.0 for the next blink
+      const t = (cyclePos - (1.0 - inhaleRatio)) / Math.max(0.01, inhaleRatio);
+      pulseShape = t * t * (3.0 - 2.0 * t);
+    }
+
+    const clampedLife = Math.max(0.0, Math.min(1.0, lifeRatio || 0));
+    const decayEnvelope = Math.exp(-decayRate * clampedLife);
+    const breathPeak = maxIntensity * decayEnvelope;
+
+    return THREE.MathUtils.lerp(minIntensity, breathPeak, pulseShape);
+  }
+
   static isEffectActive(particle, effectName) {
     if (!particle) return false;
 
@@ -983,28 +1021,30 @@ export class BurstEffectProcessor {
       let sparkleBoost = isSpike ? 2.5 : 1.1;
 
       if (isBreathingActive) {
-        const breathFreq = 1.35;
-        const phaseOffset = (particle.phase || 0) + (particle.particleIndex % 7) * 0.15;
-        const breathWave = Math.sin((particle.age * breathFreq + phaseOffset) * Math.PI * 2);
-        const normBreath = (breathWave + 1.0) * 0.5;
-        sparkleBoost *= THREE.MathUtils.lerp(0.3, 1.8, normBreath);
+        const cfg = FIREWORK_CONFIG.BREATHING_PULSE || {};
+        const breathMod = BurstEffectProcessor.computeBreathingIntensity(particle, lifeRatio);
+        sparkleBoost *= THREE.MathUtils.lerp(
+          cfg.scintillationMinScale ?? 0.25,
+          cfg.scintillationMaxScale ?? 1.0,
+          breathMod
+        );
       }
 
       r = jR * sparkleBoost;
       g = jG * sparkleBoost;
       b = jB * sparkleBoost;
     } else if (isBreathingActive) {
-      const breathFreq = 1.35;
-      const phaseOffset = (particle.phase || 0) + (particle.particleIndex % 7) * 0.15;
-      const breathWave = Math.sin((particle.age * breathFreq + phaseOffset) * Math.PI * 2);
-      const normBreath = (breathWave + 1.0) * 0.5;
-      const breathEase = normBreath * normBreath * (3.0 - 2.0 * normBreath);
-      const breathIntensity = THREE.MathUtils.lerp(0.22, 2.35, breathEase);
-      const hotCore = normBreath > 0.72 ? (normBreath - 0.72) / 0.28 * 0.60 : 0.0;
+      const cfg = FIREWORK_CONFIG.BREATHING_PULSE || {};
+      const breathIntensity = BurstEffectProcessor.computeBreathingIntensity(particle, lifeRatio);
+      const hotCoreMax = cfg.hotCoreMax ?? 0.20;
+      const colorClamp = cfg.colorMaxClamp ?? 1.85;
+      const maxInt = Math.max(0.01, cfg.maxIntensity ?? 1.45);
+      const normLevel = Math.min(1.0, breathIntensity / maxInt);
+      const hotCore = normLevel > 0.65 ? ((normLevel - 0.65) / 0.35) * hotCoreMax : 0.0;
 
-      r = Math.min(3.0, (particle.baseColor.r + hotCore) * breathIntensity);
-      g = Math.min(3.0, (particle.baseColor.g + hotCore) * breathIntensity);
-      b = Math.min(3.0, (particle.baseColor.b + hotCore) * breathIntensity);
+      r = Math.min(colorClamp, (particle.baseColor.r + hotCore) * breathIntensity);
+      g = Math.min(colorClamp, (particle.baseColor.g + hotCore) * breathIntensity);
+      b = Math.min(colorClamp, (particle.baseColor.b + hotCore) * breathIntensity);
     } else if (hasCC && particle.color2) {
       if (lifeRatio < 0.40) {
         r = particle.baseColor.r;

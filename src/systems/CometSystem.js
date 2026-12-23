@@ -61,6 +61,8 @@ const _tempVelDir = new THREE.Vector3();
 const _tempCracklePos = new THREE.Vector3();
 const _tempDrift = new THREE.Vector3();
 const _tempTrailDriftVel = new THREE.Vector3();
+const _tempSpiralExpandVel = new THREE.Vector3();
+const _tempSpiralAxis = new THREE.Vector3();
 const _tempSmokeColor = new THREE.Color();
 const _tempDefaultSmokeColor = new THREE.Color(0xf2f5f8);
 const _tempParticleColor = new THREE.Color();
@@ -1705,13 +1707,102 @@ export class CometSystem {
                 || comet.preset?.launchTrailComet
                 || comet.preset?.shellType === 'comet_launch_trail'
               );
+              const isSpiralComet = Boolean(
+                comet.isSpiralComet
+                || comet.preset?.spiralComet
+                || comet.preset?.shellType === 'comet_spiral'
+              );
               const isExplicitDetached = trailMode === 'detached';
               const isExplicitThick = trailMode === 'thick';
               const isExplicitThin = trailMode === 'thin';
               const isExplicitNormal = trailMode === 'normal';
               const isWiggleMode = trailMode === 'wiggle';
 
-              if (isWiggleMode) {
+              if (isSpiralComet && !isExplicitDetached) {
+                const spiralCfg = FIREWORK_CONFIG.COMET_SPIRAL || {};
+                const prevPos = comet.prevPosition || comet.mesh.position;
+                const currPos = comet.mesh.position;
+                const moveDist = prevPos.distanceTo(currPos);
+                const maxSpacing = spiralCfg.maxStepSpacing ?? 0.25;
+                const maxAngleStep = spiralCfg.maxAngleStep ?? 0.25;
+                const dtAge = Math.max(0, (comet.age ?? 0) - (comet.prevAge ?? comet.age ?? 0));
+                const angleSteps = Math.ceil((dtAge * (comet.spiralCometAngularSpeed ?? 95.0)) / Math.max(0.08, maxAngleStep));
+                const distSteps = Math.ceil(moveDist / Math.max(0.15, maxSpacing));
+                const maxSubSteps = spiralCfg.maxSubSteps ?? 40;
+                const subSteps = Math.max(
+                  2,
+                  Math.min(maxSubSteps, Math.max(distSteps, angleSteps))
+                );
+                const baseExpandSpeed = comet.spiralCometExpandSpeed ?? spiralCfg.tailExpandSpeed ?? 12.0;
+                const jitterSpread = spiralCfg.tailJitterSpeed ?? 0.20;
+                const baseTrailLife = (comet.spiralCometTailLife ?? spiralCfg.tailLife ?? 1.0) * lifeMul;
+                const headFadeScale = comet.isFading
+                  ? Math.max(0, Math.min(1, currentOpacity / Math.max(0.01, comet.initialCoreOpacity || 1.0)))
+                  : 1.0;
+                const baseTrailOpacity = (spiralCfg.tailOpacity ?? 0.90) * Math.max(0.15, headFadeScale);
+                const trailLifeScale = (spiralCfg.tailLifeScale ?? 0.80) * shellSizeScale;
+                const trailGravityScale = spiralCfg.tailGravityScale ?? 0.12;
+                const trailDragScale = spiralCfg.tailDragScale ?? 0.28;
+                const hasCurveInterp = typeof comet.computeSpiralCometOffset === 'function'
+                  && comet.prevBallisticPosition
+                  && comet.prevAge !== undefined;
+
+                for (let s = 1; s <= subSteps; s += 1) {
+                  const frac = s / subSteps;
+                  if (hasCurveInterp) {
+                    const stepAge = comet.prevAge + dtAge * frac;
+                    _tempSpawnPos.lerpVectors(comet.prevBallisticPosition, comet.ballisticPosition, frac);
+                    comet.computeSpiralCometOffset(stepAge, _tempSpiralAxis);
+                    _tempSpawnPos.addScaledVector(_tempSpiralAxis, comet.spiralCometRadius);
+                  } else {
+                    _tempSpawnPos.lerpVectors(prevPos, currPos, frac);
+                    _tempSpiralAxis.subVectors(_tempSpawnPos, comet.ballisticPosition);
+                    if (_tempSpiralAxis.lengthSq() > 0.0001) {
+                      _tempSpiralAxis.normalize();
+                    } else if (comet.spiralCometOutwardDir) {
+                      _tempSpiralAxis.copy(comet.spiralCometOutwardDir);
+                    } else {
+                      _tempSpiralAxis.set(1, 0, 0);
+                    }
+                  }
+
+                  const expandSpeed = baseExpandSpeed * (0.65 + Math.random() * 0.70);
+                  _tempSpiralExpandVel.copy(_tempSpiralAxis).multiplyScalar(expandSpeed);
+                  _tempSpiralExpandVel.x += (Math.random() - 0.5) * jitterSpread;
+                  _tempSpiralExpandVel.y += (Math.random() - 0.5) * jitterSpread * 0.5;
+                  _tempSpiralExpandVel.z += (Math.random() - 0.5) * jitterSpread;
+
+                  const trailLife = computeOrganicTrailLife(baseTrailLife, 1.0);
+                  const trailOpacity = computeOrganicTrailOpacity(baseTrailOpacity, 1.0);
+
+                  this.trailSystem.spawnTrailParticle(
+                    _tempSpawnPos,
+                    comet.color,
+                    trailLifeScale,
+                    false,
+                    trailLife,
+                    trailOpacity,
+                    false,
+                    _tempSpiralExpandVel,
+                    trailGravityScale,
+                    trailDragScale,
+                    false,
+                    null
+                  );
+
+                  if (Math.random() < (spiralCfg.sparkChance ?? 0.16)) {
+                    _tempParticleColor.copy(comet.color).offsetHSL(0, 0, 0.2);
+                    this.trailSystem.spawnEffectSpark(
+                      _tempSpawnPos,
+                      _tempParticleColor,
+                      false,
+                      _tempSpiralExpandVel,
+                      0,
+                      0.45 + Math.random() * 0.35
+                    );
+                  }
+                }
+              } else if (isWiggleMode) {
                 const wiggleCfg = FIREWORK_CONFIG.WIGGLE_TRAIL || {};
                 const prevPos = comet.prevPosition || comet.mesh.position;
                 const currPos = comet.mesh.position;

@@ -1048,6 +1048,54 @@ export const FIREWORK_CONFIG = {
     maxStepSpacing: 0.50
   },
 
+  // Cấu hình sao chổi bay xoắn ốc cố định ở đầu nhưng đuôi mở rộng (Spiral Comet)
+  COMET_SPIRAL: {
+    radius: 1.2,
+    radiusMin: 0.95,
+    radiusMax: 1.55,
+    angularSpeed: 95.0,
+    angularSpeedMin: 78.0,
+    angularSpeedMax: 115.0,
+    headScale: 0.22,
+    headBrightness: 0.55,
+    headOpacity: 0.28,
+    innerBrightness: 0.65,
+    innerOpacity: 0.22,
+    tailExpandSpeed: 12.0,
+    tailExpandSpeedMin: 9.5,
+    tailExpandSpeedMax: 15.5,
+    tailJitterSpeed: 0.35,
+    eccentricityMax: 0.20,
+    harmonicAmpMax: 0.16,
+    axisDriftAmpMax: 0.65,
+    tailLife: 1.0,
+    tailLifeMin: 0.85,
+    tailLifeMax: 1.20,
+    tailLifeScale: 0.80,
+    tailOpacity: 0.90,
+    tailGravityScale: 0.12,
+    tailDragScale: 0.28,
+    maxStepSpacing: 0.25,
+    maxAngleStep: 0.25,
+    maxSubSteps: 40,
+    sparkChance: 0.08
+  },
+
+  // Cấu hình hiệu ứng nhịp thở tắt dần (Breathing Pulse) - tăng sáng nhẹ ở đỉnh, tắt hẳn giữa các nhịp strobe và yếu dần qua từng lần
+  BREATHING_PULSE: {
+    frequency: 3.0,
+    dutyRatio: 0.52,
+    inhaleRatio: 0.14,
+    minIntensity: 0.0,
+    maxIntensity: 1.45,
+    hotCoreMax: 0.20,
+    colorMaxClamp: 1.85,
+    decayRate: 1.55,
+    phaseSpread: 0.17,
+    scintillationMinScale: 0.0,
+    scintillationMaxScale: 1.35
+  },
+
   // Phân phối tan hạt ngẫu nhiên 3 tầng cho vệt đuôi comet (Early Fade + Core Body + Lingering Embers)
   COMET_TRAIL_ORGANIC_FADE: {
     enabled: true,

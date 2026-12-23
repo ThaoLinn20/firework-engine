@@ -208,6 +208,18 @@ export const PRESET_TEMPLATES = {
     modifiers: { pistil: false, instantBurst: false },
     effects: []
   },
+  comet_spiral: {
+    shape: 'sphere',
+    dynamics: 'bouquet-comet',
+    modifiers: { pistil: false, instantBurst: false },
+    effects: []
+  },
+  cometSpiral: {
+    shape: 'sphere',
+    dynamics: 'bouquet-comet',
+    modifiers: { pistil: false, instantBurst: false },
+    effects: []
+  },
   comet_tadpole_burst: {
     shape: 'sphere',
     dynamics: 'tadpole-spiral',
