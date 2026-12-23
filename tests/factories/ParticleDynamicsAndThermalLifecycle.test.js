@@ -161,7 +161,7 @@ describe('Particle Dynamics and Thermal Lifecycle', () => {
   it('should resolve specialized Dynamics Profiles per archetype and shape', () => {
     // 1. Standard burst profile
     const standardProfile = BurstEffectProcessor.getDynamicsProfile('standard', 'sphere');
-    expect(standardProfile.baseSpeed).toBe(74);
+    expect(standardProfile.baseSpeed).toBe(96);
     expect(standardProfile.hasApexBrake).toBe(false);
     expect(standardProfile.thermalCooling).toBe(true);
 
@@ -244,7 +244,7 @@ describe('Particle Dynamics and Thermal Lifecycle', () => {
   });
 
   it('should centralize common burst physics and photometrics in BASE_BURST_PROFILE and inherit across profiles', () => {
-    expect(BASE_BURST_PROFILE.baseSpeed).toBe(74);
+    expect(BASE_BURST_PROFILE.baseSpeed).toBe(96);
     expect(BASE_BURST_PROFILE.attenuationStart).toBe(0.35);
     expect(BASE_BURST_PROFILE.dissolveStart).toBe(0.60);
     expect(BASE_BURST_PROFILE.coolingStart).toBe(0.55);
@@ -394,5 +394,43 @@ describe('Particle Dynamics and Thermal Lifecycle', () => {
     fireworkSystem.update(0.1);
     expect(particle.velocity.x).toBeGreaterThan(0.05);
     expect(particle.velocity.z).toBeLessThan(-0.025);
+  });
+
+  it('applies continuous quadratic air drag that decelerates fast stars smoothly without mid-flight stall', () => {
+    const scene = new THREE.Scene();
+    const mockTrailSystem = {
+      spawnEffectSpark: vi.fn(),
+      spawnTrailParticle: vi.fn()
+    };
+    const fireworkSystem = new FireworkSystem(scene, mockTrailSystem);
+    fireworkSystem.createBurst(
+      new THREE.Vector3(0, 80, 0),
+      new THREE.Color('#ffd700'),
+      'sphere',
+      {
+        shapeType: 'sphere',
+        dynamicsType: 'standard',
+        particleCountMultiplier: 0.05
+      },
+      'standard-quadratic-drag'
+    );
+
+    const particle = fireworkSystem.burstParticles[0];
+    particle.velocity.set(96, 0, 0);
+    particle.maxLife = 2.0;
+
+    // Early steps at high speed: loses significant speed quickly via |v|*v
+    fireworkSystem.update(0.1);
+    const speedAt01 = Math.abs(particle.velocity.x);
+    expect(speedAt01).toBeLessThan(75);
+    expect(speedAt01).toBeGreaterThan(45);
+
+    // Later steps: slows smoothly toward natural fall without sudden freeze
+    for (let s = 0; s < 12; s += 1) {
+      fireworkSystem.update(0.05);
+    }
+    const speedAt07 = Math.abs(particle.velocity.x);
+    expect(speedAt07).toBeLessThan(speedAt01 * 0.48);
+    expect(speedAt07).toBeGreaterThan(8);
   });
 });

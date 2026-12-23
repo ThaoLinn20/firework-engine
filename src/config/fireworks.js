@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Cấu hình chuẩn nền tảng cho động lực học (Physics) và quang học (Photometrics) của hạt nổ
 export const BASE_BURST_PROFILE = {
   // Động lực học (Physics & Kinematics)
-  baseSpeed: 74,
+  baseSpeed: 96,
   baseDrag: 0.46,
   dragJitter: 0.20,
   speedJitter: 0.10,
@@ -129,6 +129,8 @@ export const FIREWORK_CONFIG = {
     phaseExpansionEnd: 0.35,
     // Mốc tỉ lệ vòng đời kết thúc pha lơ lửng đỉnh nở (Phase 2)
     phaseApexEnd: 0.65,
+    // Hệ số quy đổi từ currentDrag sang lực cản bậc hai k_q (dv/dt = -k_q * |v| * v)
+    quadraticDragScale: 0.11,
     // Hệ số tương tác gió môi trường lên các hạt pháo hoa (đã giảm 75% so với trước đây)
     windCouplingScale: 0.25,
     windInfluenceLongBurn: 0.16,

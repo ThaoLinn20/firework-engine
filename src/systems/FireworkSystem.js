@@ -4359,8 +4359,18 @@ export class FireworkSystem {
         finalGravityScale *= gravityRamp;
       }
 
-      // Giảm tốc khí động học êm dịu theo hàm mũ tự nhiên (đồng nhất mọi hướng)
-      const dragFactor = Math.exp(-currentDrag * deltaTime);
+      // Lực cản không khí bậc hai (Quadratic Air Drag: dv/dt = -k_q * |v| * v)
+      // Tích phân ổn định: v_new = v / (1 + k_q * |v| * dt) giúp giảm tốc mạnh lúc mới nổ
+      // và chuyển mượt sang rơi tự do theo trọng lực mà không bị khựng giữa chừng.
+      const speedMag = p.velocity.length();
+      let dragFactor;
+      if (p.hasErraticDart && p.erraticDartTriggered) {
+        dragFactor = Math.exp(-currentDrag * deltaTime);
+      } else {
+        const quadScale = FIREWORK_CONFIG.BURST?.quadraticDragScale ?? 0.17;
+        const kQuad = currentDrag * quadScale;
+        dragFactor = 1.0 / (1.0 + kQuad * speedMag * deltaTime);
+      }
       p.velocity.x *= dragFactor;
       p.velocity.y *= dragFactor;
       p.velocity.z *= dragFactor;
@@ -4377,7 +4387,11 @@ export class FireworkSystem {
         // Mô hình vật lý tự nhiên:
         // Hạt bay theo phương bắn với vận tốc ban đầu và giảm dần do lực cản không khí.
         // Khi vận tốc bung nở giảm dần về 0 (đạt đỉnh nở), lực hút Trái Đất bắt đầu kéo hạt rơi tự do xuống dưới.
-        const apexDrag = FIREWORK_CONFIG.BURST?.apexExpansionDrag ?? 3.8;
+        const hangStart = FIREWORK_CONFIG.BURST?.apexHangStart ?? 0.28;
+        const hangEnd = FIREWORK_CONFIG.BURST?.apexHangEnd ?? 0.48;
+        const apexDrag = (lifeRatio >= hangStart && lifeRatio <= hangEnd)
+          ? (FIREWORK_CONFIG.BURST?.apexHangBrakeRate ?? 9.5)
+          : (FIREWORK_CONFIG.BURST?.apexExpansionDrag ?? 3.8);
         const brakeFactor = Math.exp(-apexDrag * deltaTime);
         p.velocity.x *= brakeFactor;
         p.velocity.y *= brakeFactor;
