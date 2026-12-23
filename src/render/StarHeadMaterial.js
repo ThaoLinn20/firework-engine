@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { renderingConfig } from '../config/rendering.js';
+import { FIREWORK_CONFIG } from '../config/fireworks.js';
 
 /**
  * Creates a unified pyrotechnic star-head PointsMaterial with:
@@ -24,6 +25,13 @@ export function createStarHeadMaterial(options = {}) {
     edgeSoftness = renderingConfig.post?.particleEdgeSoftness ?? 0.75,
     usePerParticleAttributes = false
   } = options;
+
+  const sysCfg = FIREWORK_CONFIG.SYSTEM || {};
+  const coreRadiusLit = (sysCfg.starHeadCoreRadius ?? 0.11).toFixed(4);
+  const outerRatioLit = (sysCfg.starHeadOuterRatio ?? 0.34).toFixed(4);
+  const stop1AlphaLit = (sysCfg.starHeadHaloStop1Alpha ?? 0.28).toFixed(4);
+  const stop2AlphaLit = (sysCfg.starHeadHaloStop2Alpha ?? 0.11).toFixed(4);
+  const colorBoostLit = (sysCfg.starHeadColorBoost ?? 1.28).toFixed(4);
 
   const uniforms = {
     uEdgeSoftness: {
@@ -98,21 +106,22 @@ export function createStarHeadMaterial(options = {}) {
       float coreAlpha = min(rawIntensity, 1.65);
       float haloAlpha = min(rawIntensity, 1.35);
 
-      vec4 stop0 = vec4(vec3(coreHdr), 1.0);
-      vec4 stop1 = vec4(diffuseColor.rgb, 0.34 * edgeDamp);
-      vec4 stop2 = vec4(diffuseColor.rgb, 0.16 * edgeDamp);
+      vec4 stop0 = vec4(mix(vec3(coreHdr), diffuseColor.rgb * coreHdr, 0.22), 1.0);
+      vec4 stop1 = vec4(diffuseColor.rgb * ${colorBoostLit}, ${stop1AlphaLit} * edgeDamp);
+      vec4 stop2 = vec4(diffuseColor.rgb * ${colorBoostLit}, ${stop2AlphaLit} * edgeDamp);
       vec4 stop3 = vec4(diffuseColor.rgb, 0.0);
 
-      float coreRadius = 0.032;
-      float outerStart = min(0.32, uEdgeSoftness * 0.45);
+      float coreRadius = ${coreRadiusLit};
+      float outerStart = min(0.24, uEdgeSoftness * ${outerRatioLit});
+      float midRadius = mix(coreRadius, outerStart, 0.42);
       vec4 gradientColor;
       if (dist < coreRadius) {
           gradientColor = stop0;
-      } else if (dist < min(0.13, outerStart)) {
-          float t = (dist - coreRadius) / max(0.001, min(0.13, outerStart) - coreRadius);
+      } else if (dist < midRadius) {
+          float t = (dist - coreRadius) / max(0.001, midRadius - coreRadius);
           gradientColor = mix(stop0, stop1, t);
       } else if (dist < outerStart) {
-          float t = (dist - min(0.13, outerStart)) / max(0.001, outerStart - min(0.13, outerStart));
+          float t = (dist - midRadius) / max(0.001, outerStart - midRadius);
           gradientColor = mix(stop1, stop2, t);
       } else {
           float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);

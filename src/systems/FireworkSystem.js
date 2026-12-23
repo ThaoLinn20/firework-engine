@@ -35,6 +35,7 @@ const FIREWORK_COLORS = FIREWORK_CONFIG.SYSTEM.colors;
 const BURST_FADE_EXPONENT = FIREWORK_CONFIG.SYSTEM.burstFadeExponent;
 const CRACKLE_CLOUD_SPEED = FIREWORK_CONFIG.SYSTEM.crackleCloudSpeed;
 const BASE_BURST_POINT_SIZE = FIREWORK_CONFIG.SYSTEM.baseBurstPointSize;
+const MAX_BURST_POINT_SIZE = FIREWORK_CONFIG.SYSTEM.maxBurstPointSize ?? 20;
 
 const DEFAULT_TRAIL_COLOR = FIREWORK_CONFIG.SYSTEM.defaultTrailColor;
 const CRACKLE_SPARK_COLOR = FIREWORK_CONFIG.SYSTEM.crackleSparkColor;
@@ -3369,7 +3370,10 @@ export class FireworkSystem {
         isCrossette: isCrossetteShell && crossetteSplitMap.has(k),
         crossetteSplitTime: childLife * (crossetteSplitMap.get(k) ?? 0.5),
         crossetteSplitDone: false,
-        renderSize: Math.max(16, (p.renderSize || BASE_BURST_POINT_SIZE) * childScale * 1.35),
+        renderSize: Math.min(
+          MAX_BURST_POINT_SIZE,
+          Math.max(10, (p.renderSize || BASE_BURST_POINT_SIZE) * childScale * 1.15)
+        ),
         renderOpacity: 0.85,
         isSecondBurstChild: true,
         dynamicsProfile,
@@ -3460,7 +3464,10 @@ export class FireworkSystem {
           particleIndex: pi,
           totalParticleCount: pistilCount,
           shellId: p.shellId,
-          renderSize: Math.max(14, (p.renderSize || BASE_BURST_POINT_SIZE) * childScale * 1.15),
+          renderSize: Math.min(
+            MAX_BURST_POINT_SIZE,
+            Math.max(10, (p.renderSize || BASE_BURST_POINT_SIZE) * childScale * 1.05)
+          ),
           renderOpacity: 0.85,
           isSecondBurstChild: true,
           dragCoefficient: BURST_BASE_DRAG
@@ -5290,8 +5297,8 @@ export class FireworkSystem {
         _scratchBurstColor.b * bVar
       );
 
-      // Calculate size
-      const baseSize = (p.preset?.particleSize ?? BASE_BURST_POINT_SIZE) * heightProfile.sizeMultiplier;
+      // Calculate size (decoupled from firework shell size / heightMultiplier)
+      const baseSize = p.preset?.particleSize ?? BASE_BURST_POINT_SIZE;
       let renderSize = baseSize;
       if (hasGhost) {
         if (hasGhostTiming ? isGhostActive : lifeRatio < 0.40) {
@@ -5386,7 +5393,7 @@ export class FireworkSystem {
       }
 
       const sVar = p.sizeVariance ?? 1.0;
-      p.renderSize = renderSize * sVar;
+      p.renderSize = Math.min(MAX_BURST_POINT_SIZE, renderSize * sVar);
       p.renderOpacity = opacity;
 
       activeParticles.push(p);

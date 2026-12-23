@@ -51,8 +51,14 @@ export const FIREWORK_CONFIG = {
     },
     // Vận tốc mở rộng của đám mây hiệu ứng nổ crackle
     crackleCloudSpeed: 24,
-    // Kích thước hiển thị cơ bản của điểm hạt nổ pháo hoa
-    baseBurstPointSize: 26,
+    // Kích thước hiển thị cơ bản và trần tối đa của điểm hạt nổ pháo hoa (screen-space px)
+    baseBurstPointSize: 18,
+    maxBurstPointSize: 20,
+    starHeadCoreRadius: 0.068,
+    starHeadOuterRatio: 0.40,
+    starHeadHaloStop1Alpha: 0.28,
+    starHeadHaloStop2Alpha: 0.11,
+    starHeadColorBoost: 1.28,
     // Hệ số suy giảm độ sáng hạt nổ theo thời gian
     burstFadeExponent: 2.15,
     // Màu sắc mặc định cho hạt đuôi (vàng gold)

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FireworkSystem } from '../../src/systems/FireworkSystem.js';
 import { TrailSystem } from '../../src/systems/TrailSystem.js';
 import { renderingConfig } from '../../src/config/rendering.js';
+import { FIREWORK_CONFIG } from '../../src/config/fireworks.js';
 
 describe('Particle Edge Softness Shader Uniform and System Integration', () => {
   let scene;
@@ -53,6 +54,34 @@ describe('Particle Edge Softness Shader Uniform and System Integration', () => {
     expect(mockShader.uniforms.uEdgeSoftness.value).toBe(0.75);
     expect(mockShader.fragmentShader).toContain('uniform float uEdgeSoftness;');
     expect(mockShader.fragmentShader).toContain('if (dist > uEdgeSoftness) discard;');
+    expect(mockShader.fragmentShader).toContain(
+      `float coreRadius = ${(FIREWORK_CONFIG.SYSTEM.starHeadCoreRadius ?? 0.11).toFixed(4)};`
+    );
+  });
+
+  it('caps burst star head renderSize at maxBurstPointSize regardless of large shellSize or altitude', () => {
+    const maxCap = FIREWORK_CONFIG.SYSTEM.maxBurstPointSize;
+    expect(maxCap).toBeLessThanOrEqual(20);
+
+    fireworkSystem.createBurst(
+      new THREE.Vector3(0, 200, 0),
+      new THREE.Color(0xffd700),
+      'sphere',
+      {
+        shapeType: 'sphere',
+        dynamicsType: 'standard',
+        shellSize: 5.0,
+        particleCountMultiplier: 0.1
+      },
+      'test-size-cap'
+    );
+
+    fireworkSystem.update(0.03);
+    expect(fireworkSystem.burstParticles.length).toBeGreaterThan(0);
+    for (let i = 0; i < fireworkSystem.burstParticles.length; i += 1) {
+      expect(fireworkSystem.burstSizesArray[i]).toBeGreaterThan(0);
+      expect(fireworkSystem.burstSizesArray[i]).toBeLessThanOrEqual(maxCap);
+    }
   });
 
   it('should inject uEdgeSoftness uniform and shader logic during onBeforeCompile in TrailSystem', () => {
