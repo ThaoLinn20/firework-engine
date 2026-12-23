@@ -29,9 +29,10 @@ export function createStarHeadMaterial(options = {}) {
   const sysCfg = FIREWORK_CONFIG.SYSTEM || {};
   const coreRadiusLit = (sysCfg.starHeadCoreRadius ?? 0.11).toFixed(4);
   const outerRatioLit = (sysCfg.starHeadOuterRatio ?? 0.34).toFixed(4);
-  const stop1AlphaLit = (sysCfg.starHeadHaloStop1Alpha ?? 0.28).toFixed(4);
-  const stop2AlphaLit = (sysCfg.starHeadHaloStop2Alpha ?? 0.11).toFixed(4);
-  const colorBoostLit = (sysCfg.starHeadColorBoost ?? 1.28).toFixed(4);
+  const stop1AlphaLit = (sysCfg.starHeadHaloStop1Alpha ?? 0.36).toFixed(4);
+  const stop2AlphaLit = (sysCfg.starHeadHaloStop2Alpha ?? 0.14).toFixed(4);
+  const colorBoostLit = (sysCfg.starHeadColorBoost ?? 1.85).toFixed(4);
+  const coreColorMixLit = (sysCfg.starHeadCoreColorMix ?? 0.38).toFixed(4);
 
   const uniforms = {
     uEdgeSoftness: {
@@ -106,7 +107,7 @@ export function createStarHeadMaterial(options = {}) {
       float coreAlpha = min(rawIntensity, 1.65);
       float haloAlpha = min(rawIntensity, 1.35);
 
-      vec4 stop0 = vec4(mix(vec3(coreHdr), diffuseColor.rgb * coreHdr, 0.22), 1.0);
+      vec4 stop0 = vec4(mix(vec3(coreHdr), diffuseColor.rgb * coreHdr, ${coreColorMixLit}), 1.0);
       vec4 stop1 = vec4(diffuseColor.rgb * ${colorBoostLit}, ${stop1AlphaLit} * edgeDamp);
       vec4 stop2 = vec4(diffuseColor.rgb * ${colorBoostLit}, ${stop2AlphaLit} * edgeDamp);
       vec4 stop3 = vec4(diffuseColor.rgb, 0.0);

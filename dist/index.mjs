@@ -40,9 +40,10 @@ var t = {
 		maxBurstPointSize: 20,
 		starHeadCoreRadius: .068,
 		starHeadOuterRatio: .4,
-		starHeadHaloStop1Alpha: .28,
-		starHeadHaloStop2Alpha: .11,
-		starHeadColorBoost: 1.28,
+		starHeadHaloStop1Alpha: .36,
+		starHeadHaloStop2Alpha: .14,
+		starHeadColorBoost: 1.85,
+		starHeadCoreColorMix: .38,
 		burstFadeExponent: 2.15,
 		defaultTrailColor: new e.Color(16766720),
 		crackleSparkColor: new e.Color(16766842),
@@ -1124,9 +1125,9 @@ var s = 0, c = 1, l = 2, u = {
 		particleEdgeSoftness: .75,
 		bloom: {
 			enabled: !0,
-			strength: .3,
-			radius: .42,
-			threshold: .68
+			strength: .34,
+			radius: .45,
+			threshold: .62
 		},
 		aa: {
 			enabled: !1,
@@ -9166,7 +9167,7 @@ var U = {
 };
 // src/render/StarHeadMaterial.js
 function K(t = {}) {
-	let { size: r = 1, opacity: i = 1, toneMapped: a = !1, edgeSoftness: o = d.post?.particleEdgeSoftness ?? .75, usePerParticleAttributes: s = !1 } = t, c = n.SYSTEM || {}, l = (c.starHeadCoreRadius ?? .11).toFixed(4), u = (c.starHeadOuterRatio ?? .34).toFixed(4), f = (c.starHeadHaloStop1Alpha ?? .28).toFixed(4), p = (c.starHeadHaloStop2Alpha ?? .11).toFixed(4), m = (c.starHeadColorBoost ?? 1.28).toFixed(4), h = { uEdgeSoftness: { value: o } }, g = new e.PointsMaterial({
+	let { size: r = 1, opacity: i = 1, toneMapped: a = !1, edgeSoftness: o = d.post?.particleEdgeSoftness ?? .75, usePerParticleAttributes: s = !1 } = t, c = n.SYSTEM || {}, l = (c.starHeadCoreRadius ?? .11).toFixed(4), u = (c.starHeadOuterRatio ?? .34).toFixed(4), f = (c.starHeadHaloStop1Alpha ?? .36).toFixed(4), p = (c.starHeadHaloStop2Alpha ?? .14).toFixed(4), m = (c.starHeadColorBoost ?? 1.85).toFixed(4), h = (c.starHeadCoreColorMix ?? .38).toFixed(4), g = { uEdgeSoftness: { value: o } }, _ = new e.PointsMaterial({
 		size: r,
 		opacity: i,
 		sizeAttenuation: !1,
@@ -9177,8 +9178,8 @@ function K(t = {}) {
 		blending: e.AdditiveBlending,
 		toneMapped: a
 	});
-	return g.onBeforeCompile = (e) => {
-		e.uniforms.uEdgeSoftness = h.uEdgeSoftness, s && (e.vertexShader = "\n        attribute float aSize;\n        attribute float aOpacity;\n        varying float vOpacity;\n      " + e.vertexShader.replace("#include <common>", "\n        #include <common>\n        ").replace("gl_PointSize = size;", "\n        gl_PointSize = aSize;\n        vOpacity = aOpacity;\n        "));
+	return _.onBeforeCompile = (e) => {
+		e.uniforms.uEdgeSoftness = g.uEdgeSoftness, s && (e.vertexShader = "\n        attribute float aSize;\n        attribute float aOpacity;\n        varying float vOpacity;\n      " + e.vertexShader.replace("#include <common>", "\n        #include <common>\n        ").replace("gl_PointSize = size;", "\n        gl_PointSize = aSize;\n        vOpacity = aOpacity;\n        "));
 		let t = s ? "varying float vOpacity;\n" : "", n = s ? " * vOpacity" : "";
 		e.fragmentShader = `
       uniform float uEdgeSoftness;
@@ -9208,7 +9209,7 @@ function K(t = {}) {
       float coreAlpha = min(rawIntensity, 1.65);
       float haloAlpha = min(rawIntensity, 1.35);
 
-      vec4 stop0 = vec4(mix(vec3(coreHdr), diffuseColor.rgb * coreHdr, 0.22), 1.0);
+      vec4 stop0 = vec4(mix(vec3(coreHdr), diffuseColor.rgb * coreHdr, ${h}), 1.0);
       vec4 stop1 = vec4(diffuseColor.rgb * ${m}, ${f} * edgeDamp);
       vec4 stop2 = vec4(diffuseColor.rgb * ${m}, ${p} * edgeDamp);
       vec4 stop3 = vec4(diffuseColor.rgb, 0.0);
@@ -9234,8 +9235,8 @@ function K(t = {}) {
       diffuseColor = vec4(gradientColor.rgb, gradientColor.a * radialAlphaScale);
       `);
 	}, {
-		material: g,
-		uniforms: h
+		material: _,
+		uniforms: g
 	};
 }
 // src/entities/CometEntity.js

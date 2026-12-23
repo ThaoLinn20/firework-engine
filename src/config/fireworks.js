@@ -56,9 +56,10 @@ export const FIREWORK_CONFIG = {
     maxBurstPointSize: 20,
     starHeadCoreRadius: 0.068,
     starHeadOuterRatio: 0.40,
-    starHeadHaloStop1Alpha: 0.28,
-    starHeadHaloStop2Alpha: 0.11,
-    starHeadColorBoost: 1.28,
+    starHeadHaloStop1Alpha: 0.36,
+    starHeadHaloStop2Alpha: 0.14,
+    starHeadColorBoost: 1.85,
+    starHeadCoreColorMix: 0.38,
     // Hệ số suy giảm độ sáng hạt nổ theo thời gian
     burstFadeExponent: 2.15,
     // Màu sắc mặc định cho hạt đuôi (vàng gold)

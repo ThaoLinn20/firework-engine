@@ -9,9 +9,9 @@ export const renderingConfig = {
     particleEdgeSoftness: 0.75,
     bloom: {
       enabled: true,
-      strength: 0.30,
-      radius: 0.42,
-      threshold: 0.68
+      strength: 0.34,
+      radius: 0.45,
+      threshold: 0.62
     },
     aa: {
       enabled: false,
