@@ -134,4 +134,40 @@ describe('Spiral Comet preset and physics', () => {
     }
     expect(comet.state).toBe(CometEntity.STATE.DEAD);
   });
+
+  it('renders a fixed moderate-brightness center core at ballisticPosition alongside the orbiting head', () => {
+    const scene = new THREE.Scene();
+    const trailSystem = {
+      spawnTrailParticle: vi.fn(),
+      spawnEffectSpark: vi.fn()
+    };
+    const cometSystem = new CometSystem(scene, trailSystem, null);
+    const factory = new ShellPresetFactory();
+    const preset = factory.createPresetByKey('comet_spiral');
+
+    const comet = cometSystem.spawnComet({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffd700),
+      preset
+    });
+
+    cometSystem.update(0.05);
+
+    const renderer = cometSystem.instancedCometRenderer;
+    expect(renderer.coreMesh.count).toBe(2);
+    expect(renderer.innerMesh.count).toBe(2);
+
+    // Instance 1 is the center core at ballisticPosition
+    const mat = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    renderer.coreMesh.getMatrixAt(1, mat);
+    pos.setFromMatrixPosition(mat);
+    expect(pos.distanceTo(comet.ballisticPosition)).toBeLessThan(0.001);
+
+    // Center core color has HDR brightness matching single comet head
+    const centerColor = new THREE.Color();
+    renderer.coreMesh.getColorAt(1, centerColor);
+    expect(centerColor.r).toBeGreaterThan(2.0);
+  });
 });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAYER_REFLECTION } from '../config/layers.js';
+import { FIREWORK_CONFIG } from '../config/fireworks.js';
 
 const _tempColor = new THREE.Color();
 const _tempInnerColor = new THREE.Color();
@@ -215,6 +216,73 @@ export class InstancedCometRenderer {
       }
 
       instanceIdx++;
+
+      // Fixed bright center core at ballisticPosition for spiral comets (matching single comet head)
+      const spiralCfg = FIREWORK_CONFIG.COMET_SPIRAL;
+      if (
+        comet.isSpiralComet
+        && comet.ballisticPosition
+        && spiralCfg?.centerCoreEnabled !== false
+        && instanceIdx < this.maxComets
+      ) {
+        const initOpacity = Math.max(0.01, comet.initialCoreOpacity || spiralCfg?.headOpacity || 0.28);
+        const fadeRatio = Math.max(0, Math.min(1, coreOpacity / initOpacity));
+        const shellScale = Math.max(0.5, comet.shellSize ?? 1.0);
+        const centerRadius = (spiralCfg?.centerCoreRadius ?? 1.92) * shellScale;
+        const sx = spiralCfg?.centerCoreScaleX ?? 0.85;
+        const sy = spiralCfg?.centerCoreScaleY ?? 1.7;
+
+        _tempDummy.position.copy(comet.ballisticPosition);
+        _tempDummy.quaternion.copy(comet.mesh.quaternion);
+        _tempDummy.scale.set(
+          centerRadius * sx,
+          centerRadius * sy,
+          centerRadius * sx
+        );
+        _tempDummy.updateMatrix();
+
+        this.coreMesh.setMatrixAt(
+          instanceIdx,
+          _tempDummy.matrix
+        );
+        _tempColor
+          .copy(comet.color || baseCoreColor)
+          .offsetHSL(0, 0.05, 0.30)
+          .multiplyScalar(
+            (spiralCfg?.centerCoreBrightness ?? 9.0)
+            * (spiralCfg?.centerCoreOpacity ?? 1.0)
+            * fadeRatio
+          );
+        this.coreMesh.setColorAt(
+          instanceIdx,
+          _tempColor
+        );
+
+        const innerRadius = centerRadius * (spiralCfg?.centerCoreInnerScale ?? 0.70);
+        _tempDummy.scale.set(
+          innerRadius * sx,
+          innerRadius * sy,
+          innerRadius * sx
+        );
+        _tempDummy.updateMatrix();
+        this.innerMesh.setMatrixAt(
+          instanceIdx,
+          _tempDummy.matrix
+        );
+        _tempInnerColor
+          .setRGB(1, 1, 1)
+          .multiplyScalar(
+            (spiralCfg?.centerCoreInnerBrightness ?? 12.0)
+            * (spiralCfg?.centerCoreInnerOpacity ?? 1.0)
+            * fadeRatio
+          );
+        this.innerMesh.setColorAt(
+          instanceIdx,
+          _tempInnerColor
+        );
+
+        instanceIdx++;
+      }
     }
 
     this.coreMesh.count = instanceIdx;
