@@ -10,6 +10,7 @@ import { normalizePresetParameters } from '../config/parameterDescriptors.js';
 import { LAYER_REFLECTION } from '../config/layers.js';
 import { FIREWORK_CONFIG } from '../config/fireworks.js';
 import { InstancedCometRenderer } from '../render/InstancedCometRenderer.js';
+import { layoutWord } from '../factories/TextGlyphAtlas.js';
 
 const FIREWORK_COLORS = [
   0xffd700, // vàng (gold)
@@ -436,7 +437,7 @@ export class CometSystem {
       null;
 
     const rawClusterCount = finalPreset?.clusterCount ?? 1;
-    const clusterCount = rawClusterCount > 1
+    let clusterCount = rawClusterCount > 1
       ? Math.max(
         1,
         Math.round(rawClusterCount * effectiveDensity * this.graphicsQualityMultiplier)
@@ -486,6 +487,41 @@ export class CometSystem {
       finalPreset?.detachedTrail ||
       ['detached', 'detached-trail'].includes(finalPreset?.cometTrail)
     );
+    const isRequestedTextWord = isDetachedCluster && (
+      finalPreset?.shapeType === 'text_word' ||
+      finalPreset?.shape === 'text_word'
+    );
+    let detachedTextPoints = null;
+    if (isRequestedTextWord) {
+      const textCfg = FIREWORK_CONFIG.COMET_DETACHED_TEXT || {};
+      const textWord = finalPreset?.textWord || finalPreset?.word || textCfg.defaultWord || 'HELLO';
+      const textScale = finalPreset?.textScale ?? textCfg.defaultScale ?? 0.38;
+      const letterSpacing = finalPreset?.letterSpacing ?? textCfg.defaultLetterSpacing ?? 1.5;
+      const rawPoints = layoutWord(textWord, {
+        scale: textScale,
+        letterSpacing
+      });
+      if (rawPoints.length > 0) {
+        const maxBudget = Math.max(
+          1,
+          Math.round((textCfg.maxPoints ?? 240) * effectiveDensity * this.graphicsQualityMultiplier)
+        );
+        const scaledCount = effectiveDensity < 1.0
+          ? Math.max(1, Math.round(rawPoints.length * effectiveDensity * this.graphicsQualityMultiplier))
+          : rawPoints.length;
+        const targetCount = Math.min(maxBudget, scaledCount);
+        if (targetCount >= rawPoints.length) {
+          detachedTextPoints = rawPoints;
+        } else {
+          detachedTextPoints = Array.from({ length: targetCount }, (_, idx) => {
+            const srcIdx = Math.floor((idx * rawPoints.length) / targetCount);
+            return rawPoints[srcIdx];
+          });
+        }
+        clusterCount = detachedTextPoints.length;
+      }
+    }
+    const isDetachedTextWord = Boolean(detachedTextPoints && detachedTextPoints.length > 0);
     const isNoTrailConeCluster = !isCascade && !isDetachedCluster && clusterCount > 1 && Boolean(
       finalPreset?.shellType === 'comet_cluster_notrail' ||
       finalPreset?.noTrail ||
@@ -535,50 +571,79 @@ export class CometSystem {
     const detachedDirections = [];
     let detachedRanks = null;
     if (isDetachedCluster) {
-      const direction = detachedBaseVelocity.clone().normalize();
-      const reference = Math.abs(direction.y) > 0.9
-        ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-      const right = new THREE.Vector3().crossVectors(direction, reference).normalize();
-      const up = new THREE.Vector3().crossVectors(direction, right).normalize();
-      // Independent strata fill the column length and its disk, without a
-      // launch-order speed ramp or a visible ring of equal-radius stars.
-      const shuffle = values => {
-        for (let i = values.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [values[i], values[j]] = [values[j], values[i]];
+      if (isDetachedTextWord) {
+        const textCfg = FIREWORK_CONFIG.COMET_DETACHED_TEXT || {};
+        const grav = Math.max(0.1, 30 * (finalPreset?.gravityScale ?? 1.0));
+        const timeToApex = Math.max(0.2, detachedBaseVelocity.y / grav);
+        const spreadScale = (textCfg.worldSpreadScale ?? 2.4) * Math.sqrt(effectiveShellSize);
+        const tiltDeg = finalPreset?.tiltAngle ?? textCfg.defaultTiltAngleDeg ?? 18;
+        const tiltRad = tiltDeg * (Math.PI / 180);
+        const cosT = Math.cos(tiltRad);
+        const sinT = Math.sin(tiltRad);
+        const yawRad = angleOffset || 0;
+        const cosYaw = Math.cos(yawRad);
+        const sinYaw = Math.sin(yawRad);
+
+        for (let i = 0; i < detachedTextPoints.length; i++) {
+          const pt = detachedTextPoints[i];
+          const lx = pt.x * spreadScale;
+          const ly = (pt.y * cosT - pt.z * sinT) * spreadScale;
+          const lz = (pt.y * sinT + pt.z * cosT) * spreadScale;
+          const wx = lx * cosYaw + lz * sinYaw;
+          const wz = -lx * sinYaw + lz * cosYaw;
+          const vel = detachedBaseVelocity.clone();
+          vel.x += wx / timeToApex;
+          vel.y += ly / timeToApex;
+          vel.z += wz / timeToApex;
+          detachedDirections.push(vel);
         }
-        return values;
-      };
-      const nominalSpeed = detachedBaseVelocity.length();
-      const speeds = shuffle(Array.from({ length: clusterCount }, (_, i) => {
-        const u = (i + Math.random()) / clusterCount;
-        // Non-linear curve spanning from low base (~0.22) to high apex (~1.16)
-        const shaped = 0.22 + 0.94 * (0.35 * u + 0.65 * Math.pow(u, 0.9));
-        const jitter = (Math.random() - 0.5) * 0.04;
-        return Math.max(0.20, shaped + jitter);
-      }));
-      const radii = shuffle(Array.from({ length: clusterCount }, (_, i) =>
-        5 * Math.sqrt((i + Math.random()) / clusterCount)));
-      const azimuths = shuffle(Array.from({ length: clusterCount }, (_, i) =>
-        Math.PI * 2 * (i + Math.random()) / clusterCount));
-      for (let i = 0; i < clusterCount; i++) {
-        const angle = azimuths[i];
-        // Scale maximum allowable radial offset to preserve tight column beam coherence
-        const axialSpeed = speeds[i];
-        const maxOffset = Math.min(5, Math.max(1.5, axialSpeed * nominalSpeed * Math.tan(0.14)));
-        const radiusJitter = 0.85 + Math.random() * 0.30;
-        const clampedRadius = Math.min(radii[i] * radiusJitter, maxOffset);
-        const offset = right.clone().multiplyScalar(Math.cos(angle))
-          .addScaledVector(up, Math.sin(angle)).multiplyScalar(clampedRadius);
-        detachedDirections.push(detachedBaseVelocity.clone()
-          .multiplyScalar(speeds[i]).add(offset));
-      }
-      const heightOrder = detachedDirections
-        .map((velocity, index) => ({ vy: velocity.y, index }))
-        .sort((a, b) => a.vy - b.vy);
-      detachedRanks = new Array(clusterCount);
-      for (let r = 0; r < heightOrder.length; r++) {
-        detachedRanks[heightOrder[r].index] = clusterCount > 1 ? r / (clusterCount - 1) : 0;
+        detachedRanks = new Array(detachedTextPoints.length).fill(0);
+      } else {
+        const direction = detachedBaseVelocity.clone().normalize();
+        const reference = Math.abs(direction.y) > 0.9
+          ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+        const right = new THREE.Vector3().crossVectors(direction, reference).normalize();
+        const up = new THREE.Vector3().crossVectors(direction, right).normalize();
+        // Independent strata fill the column length and its disk, without a
+        // launch-order speed ramp or a visible ring of equal-radius stars.
+        const shuffle = values => {
+          for (let i = values.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [values[i], values[j]] = [values[j], values[i]];
+          }
+          return values;
+        };
+        const nominalSpeed = detachedBaseVelocity.length();
+        const speeds = shuffle(Array.from({ length: clusterCount }, (_, i) => {
+          const u = (i + Math.random()) / clusterCount;
+          // Non-linear curve spanning from low base (~0.22) to high apex (~1.16)
+          const shaped = 0.22 + 0.94 * (0.35 * u + 0.65 * Math.pow(u, 0.9));
+          const jitter = (Math.random() - 0.5) * 0.04;
+          return Math.max(0.20, shaped + jitter);
+        }));
+        const radii = shuffle(Array.from({ length: clusterCount }, (_, i) =>
+          5 * Math.sqrt((i + Math.random()) / clusterCount)));
+        const azimuths = shuffle(Array.from({ length: clusterCount }, (_, i) =>
+          Math.PI * 2 * (i + Math.random()) / clusterCount));
+        for (let i = 0; i < clusterCount; i++) {
+          const angle = azimuths[i];
+          // Scale maximum allowable radial offset to preserve tight column beam coherence
+          const axialSpeed = speeds[i];
+          const maxOffset = Math.min(5, Math.max(1.5, axialSpeed * nominalSpeed * Math.tan(0.14)));
+          const radiusJitter = 0.85 + Math.random() * 0.30;
+          const clampedRadius = Math.min(radii[i] * radiusJitter, maxOffset);
+          const offset = right.clone().multiplyScalar(Math.cos(angle))
+            .addScaledVector(up, Math.sin(angle)).multiplyScalar(clampedRadius);
+          detachedDirections.push(detachedBaseVelocity.clone()
+            .multiplyScalar(speeds[i]).add(offset));
+        }
+        const heightOrder = detachedDirections
+          .map((velocity, index) => ({ vy: velocity.y, index }))
+          .sort((a, b) => a.vy - b.vy);
+        detachedRanks = new Array(clusterCount);
+        for (let r = 0; r < heightOrder.length; r++) {
+          detachedRanks[heightOrder[r].index] = clusterCount > 1 ? r / (clusterCount - 1) : 0;
+        }
       }
     }
 
@@ -733,7 +798,8 @@ export class CometSystem {
       };
 
       const immediateCount = Math.ceil(clusterCount * 0.25);
-      const launchDelay = isDetachedCluster && i >= immediateCount
+      const isDelayedDetached = isDetachedCluster && !isDetachedTextWord && i >= immediateCount;
+      const launchDelay = isDelayedDetached
         ? 0.12 * (i - immediateCount + Math.random()) / (clusterCount - immediateCount)
         : 0;
       const clusterLifetime = Number.isFinite(finalPreset?.detachedLifetime) && finalPreset.detachedLifetime > 0
@@ -756,7 +822,7 @@ export class CometSystem {
           ? Math.max(0.1, baseLifetime + rankOffset - launchDelay)
           : null
       };
-      if (isDetachedCluster && i >= immediateCount) {
+      if (isDelayedDetached) {
         // Capture launch data now: later launches must not depend on caller mutations.
         const snapshot = (value) => {
           if (value === null || typeof value !== 'object') return value;

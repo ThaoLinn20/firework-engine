@@ -1057,6 +1057,17 @@ export const FIREWORK_CONFIG = {
     maxStepSpacing: 0.50
   },
 
+  // Cấu hình sao chổi tách tia dạng chữ (Comet Cluster Detached Beam + text_word)
+  COMET_DETACHED_TEXT: {
+    defaultWord: 'HELLO',
+    defaultScale: 0.38,
+    defaultLetterSpacing: 1.5,
+    defaultTiltAngleDeg: 18,
+    worldSpreadScale: 2.4,
+    maxPoints: 240,
+    headScale: 0.42
+  },
+
   // Cấu hình sao chổi bay xoắn ốc cố định ở đầu nhưng đuôi mở rộng (Spiral Comet)
   COMET_SPIRAL: {
     radius: 1.2,

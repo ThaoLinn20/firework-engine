@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { CometSystem } from '../../src/systems/CometSystem.js';
 import { globalEventBus } from '../../src/core/EventBus.js';
+import { layoutWord } from '../../src/factories/TextGlyphAtlas.js';
+import { FIREWORK_CONFIG } from '../../src/config/fireworks.js';
 
 describe('Detached Beam star column', () => {
   const systems = [];
@@ -200,5 +202,91 @@ describe('Detached Beam star column', () => {
     system.update(0.1);
     expect(system.activeComets).toHaveLength(11);
     expect(system.pendingDetachedLaunches).toHaveLength(0);
+  });
+
+  it('launches simultaneously and forms upright text_word at apex when shapeType is text_word', () => {
+    const system = create();
+    const textPoints = layoutWord('HI', { scale: 0.38, letterSpacing: 1.5 });
+    expect(textPoints.length).toBeGreaterThan(10);
+
+    system.launchRandom(
+      preset({
+        clusterCount: 5,
+        shapeType: 'text_word',
+        textWord: 'HI',
+        textScale: 0.38,
+        letterSpacing: 1.5,
+        tiltAngle: 0
+      }),
+      options
+    );
+
+    expect(system.pendingDetachedLaunches).toHaveLength(0);
+    expect(system.activeComets).toHaveLength(textPoints.length);
+
+    const lifetimes = new Set(system.activeComets.map(c => c.synchronizedLifetime?.toFixed(4)));
+    expect(lifetimes.size).toBe(1);
+
+    const baseVel = system.resolveLaunchVelocity(system.resolveBurstHeight(null, 0.5), 0);
+    const timeToApex = baseVel.y / 30;
+    const spreadScale = FIREWORK_CONFIG.COMET_DETACHED_TEXT.worldSpreadScale;
+
+    const minPtX = Math.min(...textPoints.map(p => p.x));
+    const maxPtX = Math.max(...textPoints.map(p => p.x));
+    const minPtY = Math.min(...textPoints.map(p => p.y));
+    const maxPtY = Math.max(...textPoints.map(p => p.y));
+
+    const apexOffsets = system.activeComets.map(c => ({
+      x: (c.velocity.x - baseVel.x) * timeToApex,
+      y: (c.velocity.y - baseVel.y) * timeToApex,
+      z: (c.velocity.z - baseVel.z) * timeToApex
+    }));
+
+    expect(Math.min(...apexOffsets.map(o => o.x))).toBeCloseTo(minPtX * spreadScale, 3);
+    expect(Math.max(...apexOffsets.map(o => o.x))).toBeCloseTo(maxPtX * spreadScale, 3);
+    expect(Math.min(...apexOffsets.map(o => o.y))).toBeCloseTo(minPtY * spreadScale, 3);
+    expect(Math.max(...apexOffsets.map(o => o.y))).toBeCloseTo(maxPtY * spreadScale, 3);
+  });
+
+  it('resamples long text_word within maxPoints budget and scales down cleanly for fractional density', () => {
+    const system = create();
+    const maxPoints = FIREWORK_CONFIG.COMET_DETACHED_TEXT.maxPoints;
+    system.launchRandom(
+      preset({
+        shapeType: 'text_word',
+        textWord: 'HAPPYNEWYEAR2026'
+      }),
+      options
+    );
+    expect(system.activeComets.length).toBeLessThanOrEqual(maxPoints);
+    expect(system.activeComets.length).toBeGreaterThan(20);
+
+    const lowDensitySystem = create();
+    lowDensitySystem.launchRandom(
+      preset({
+        shapeType: 'text_word',
+        textWord: 'HI'
+      }),
+      {
+        ...options,
+        effectOverrides: { particleCountMultiplier: 0.01 }
+      }
+    );
+    expect(lowDensitySystem.activeComets.length).toBeGreaterThanOrEqual(1);
+    expect(lowDensitySystem.activeComets.length).toBeLessThan(10);
+  });
+
+  it('falls back to standard detached column when textWord has no valid glyphs', () => {
+    const system = create();
+    system.launchRandom(
+      preset({
+        clusterCount: 8,
+        shapeType: 'text_word',
+        textWord: '   '
+      }),
+      options
+    );
+    expect(launches(system)).toHaveLength(8);
+    expect(system.pendingDetachedLaunches.length).toBeGreaterThan(0);
   });
 });
