@@ -834,6 +834,9 @@ var t = {
 		radius: 1.2,
 		radiusMin: .95,
 		radiusMax: 1.55,
+		startRatioMin: 0,
+		startRatioMax: .5,
+		rampInRatio: .3,
 		angularSpeed: 95,
 		angularSpeedMin: 78,
 		angularSpeedMax: 115,
@@ -9270,8 +9273,10 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion()
 			this.apexDriftAngle = Math.random() * Math.PI * 2, this.apexDriftAmp = t + Math.random() * Math.max(0, r - t);
 		}
 		if (this.isSpiralComet = !!(o?.spiralComet || o?.shellType === "comet_spiral"), this.isSpiralComet) {
-			let t = n.COMET_SPIRAL || {}, r = t.radiusMin ?? .95, a = t.radiusMax ?? 1.55, o = t.angularSpeedMin ?? 78, s = t.angularSpeedMax ?? 115, c = t.tailExpandSpeedMin ?? 9.5, l = t.tailExpandSpeedMax ?? 15.5, u = t.tailLifeMin ?? .85, d = t.tailLifeMax ?? 1.2;
-			this.spiralCometRadius = (r + Math.random() * Math.max(0, a - r)) * Math.max(.5, Math.sqrt(this.shellSize)), this.spiralCometAngularSpeed = o + Math.random() * Math.max(0, s - o), this.spiralCometExpandSpeed = c + Math.random() * Math.max(0, l - c), this.spiralCometTailLife = u + Math.random() * Math.max(0, d - u), this.spiralCometDir = Math.random() < .5 ? 1 : -1, this.spiralCometPhase = Math.random() * Math.PI * 2, this.spiralCometEccentricity = Math.random() * (t.eccentricityMax ?? .2), this.spiralCometHarmonicAmp = Math.random() * (t.harmonicAmpMax ?? .16), this.spiralCometHarmonicFreq = 2.5 + Math.random() * 3.5, this.spiralCometHarmonicPhase = Math.random() * Math.PI * 2, this.spiralCometAxisDriftAmp = Math.random() * (t.axisDriftAmpMax ?? .65), this.spiralCometAxisDriftFreq = 1.8 + Math.random() * 2.2, this.spiralCometAxisDriftPhase = Math.random() * Math.PI * 2, this.spiralCometAxis = i.lengthSq() > .01 ? i.clone().normalize() : new e.Vector3(0, 1, 0), this.spiralCometOutwardDir = new e.Vector3(1, 0, 0), this.spiralCometCurrentRadius = this.spiralCometRadius;
+			let t = n.COMET_SPIRAL || {}, r = t.radiusMin ?? .95, a = t.radiusMax ?? 1.55, s = t.startRatioMin ?? 0, c = t.startRatioMax ?? .5, l = t.angularSpeedMin ?? 78, u = t.angularSpeedMax ?? 115, d = t.tailExpandSpeedMin ?? 9.5, f = t.tailExpandSpeedMax ?? 15.5, p = t.tailLifeMin ?? .85, m = t.tailLifeMax ?? 1.2;
+			this.spiralCometRadius = (r + Math.random() * Math.max(0, a - r)) * Math.max(.5, Math.sqrt(this.shellSize)), this.spiralCometAngularSpeed = l + Math.random() * Math.max(0, u - l), this.spiralCometExpandSpeed = d + Math.random() * Math.max(0, f - d), this.spiralCometTailLife = p + Math.random() * Math.max(0, m - p), this.spiralCometDir = Math.random() < .5 ? 1 : -1, this.spiralCometPhase = Math.random() * Math.PI * 2;
+			let h = o?.spiralStartRatio;
+			this.spiralCometStartRatio = Number.isFinite(h) ? Math.max(0, Math.min(1, h)) : s + Math.random() * Math.max(0, c - s), this.spiralCometRampInRatio = Math.max(.01, t.rampInRatio ?? .3), this.spiralCometEccentricity = Math.random() * (t.eccentricityMax ?? .2), this.spiralCometHarmonicAmp = Math.random() * (t.harmonicAmpMax ?? .16), this.spiralCometHarmonicFreq = 2.5 + Math.random() * 3.5, this.spiralCometHarmonicPhase = Math.random() * Math.PI * 2, this.spiralCometAxisDriftAmp = Math.random() * (t.axisDriftAmpMax ?? .65), this.spiralCometAxisDriftFreq = 1.8 + Math.random() * 2.2, this.spiralCometAxisDriftPhase = Math.random() * Math.PI * 2, this.spiralCometAxis = i.lengthSq() > .01 ? i.clone().normalize() : new e.Vector3(0, 1, 0), this.spiralCometOutwardDir = new e.Vector3(1, 0, 0), this.spiralCometCurrentRadius = this.spiralCometRadius;
 		}
 		if (this.isWiggleTrail = !!o?.wiggleTrail || o?.cometTrail === "wiggle", this.isWiggleTrail) {
 			let e = n.WIGGLE_TRAIL || {};
@@ -9398,11 +9403,22 @@ var le = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion()
 	shouldSpawnTrail(e = .64) {
 		return this.hasNoTrail || this.isGhostDarkPhase || this.isGhostInvisible ? !1 : this.lastTrailSpawnPos.distanceToSquared(this.mesh.position) >= e && (this.lastTrailSpawnPos.copy(this.mesh.position), !0);
 	}
+	computeSpiralCometEnvelope(e) {
+		let t = Math.max(.1, 30 * (this.gravityScale ?? 1)), n = Math.max(.1, this.initialVy > 0 ? this.initialVy / t : this.timeToApex || 1.5), r = Math.min(1, Math.max(0, e / n)), i = this.spiralCometStartRatio ?? 0;
+		if (r <= i) return 0;
+		let a = Math.max(1e-4, 1 - i), o = Math.min(1, (r - i) / a), s = Math.max(.01, this.spiralCometRampInRatio ?? .3), c = Math.min(1, o / s);
+		return c * c * (3 - 2 * c);
+	}
 	computeSpiralCometOffset(e, t) {
-		let n = this.velocity.lengthSq() > .04 ? ve.copy(this.velocity).normalize() : this.spiralCometAxis, r = Math.abs(n.y) > .88 ? pe : fe;
-		ye.crossVectors(n, r).normalize(), be.crossVectors(ye, n).normalize();
-		let i = this.spiralCometPhase + this.spiralCometDir * this.spiralCometAngularSpeed * e, a = this.spiralCometEccentricity ?? 0, o = 1 + a, s = Math.max(.5, 1 - a * .7), c = 1 + (this.spiralCometHarmonicAmp ?? 0) * Math.sin(e * (this.spiralCometHarmonicFreq ?? 3.5) + (this.spiralCometHarmonicPhase ?? 0)), l = this.spiralCometAxisDriftAmp ?? 0, u = e * (this.spiralCometAxisDriftFreq ?? 2.2) + (this.spiralCometAxisDriftPhase ?? 0);
-		t.set(0, 0, 0).addScaledVector(ye, Math.cos(i) * o * c + Math.cos(u) * (l / Math.max(.5, this.spiralCometRadius))).addScaledVector(be, Math.sin(i) * s * c + Math.sin(u * 1.3) * (l / Math.max(.5, this.spiralCometRadius)));
+		let n = this.computeSpiralCometEnvelope(e);
+		if (n <= 0) {
+			t.set(0, 0, 0);
+			return;
+		}
+		let r = Math.max(.1, 30 * (this.gravityScale ?? 1)), i = Math.max(.1, this.initialVy > 0 ? this.initialVy / r : this.timeToApex || 1.5), a = Math.max(0, e - (this.spiralCometStartRatio ?? 0) * i), o = this.velocity.lengthSq() > .04 ? ve.copy(this.velocity).normalize() : this.spiralCometAxis, s = Math.abs(o.y) > .88 ? pe : fe;
+		ye.crossVectors(o, s).normalize(), be.crossVectors(ye, o).normalize();
+		let c = this.spiralCometPhase + this.spiralCometDir * this.spiralCometAngularSpeed * a, l = this.spiralCometEccentricity ?? 0, u = 1 + l, d = Math.max(.5, 1 - l * .7), f = 1 + (this.spiralCometHarmonicAmp ?? 0) * Math.sin(a * (this.spiralCometHarmonicFreq ?? 3.5) + (this.spiralCometHarmonicPhase ?? 0)), p = this.spiralCometAxisDriftAmp ?? 0, m = a * (this.spiralCometAxisDriftFreq ?? 2.2) + (this.spiralCometAxisDriftPhase ?? 0);
+		t.set(0, 0, 0).addScaledVector(ye, Math.cos(c) * u * f + Math.cos(m) * (p / Math.max(.5, this.spiralCometRadius))).addScaledVector(be, Math.sin(c) * d * f + Math.sin(m * 1.3) * (p / Math.max(.5, this.spiralCometRadius))).multiplyScalar(n);
 	}
 	updateRotation() {
 		ue.subVectors(this.mesh.position, this.prevPosition), ue.lengthSq() > 1e-4 ? (ue.normalize(), q.setFromUnitVectors(fe, ue), this.mesh.setRotationFromQuaternion(q)) : this.velocity.lengthSq() > 0 && (de.copy(this.velocity).normalize(), q.setFromUnitVectors(fe, de), this.mesh.setRotationFromQuaternion(q));

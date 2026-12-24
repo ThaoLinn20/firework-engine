@@ -40,9 +40,82 @@ describe('Spiral Comet preset and physics', () => {
     expect(cometHeadCheck.coreMesh.material.opacity).toBeLessThanOrEqual(0.35);
   });
 
-  it('maintains a fixed spiral radius around the center axis on vertical and tilted launches', () => {
+  it('flies straight from launch and smoothly transitions into a spiral at a random start ratio up to 50%', () => {
     const factory = new ShellPresetFactory();
     const preset = factory.createPresetByKey('comet_spiral');
+    const cfg = FIREWORK_CONFIG.COMET_SPIRAL;
+    const startMin = cfg.startRatioMin ?? 0.0;
+    const startMax = cfg.startRatioMax ?? 0.5;
+
+    // Random start ratio bounds check (0.0 and 0.9999)
+    const randSpy = vi.spyOn(Math, 'random');
+    randSpy.mockReturnValue(0.0);
+    const earlyComet = new CometEntity({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffd700),
+      preset
+    });
+    expect(earlyComet.spiralCometStartRatio).toBeCloseTo(startMin, 5);
+
+    randSpy.mockReturnValue(0.9999);
+    const lateComet = new CometEntity({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffd700),
+      preset
+    });
+    expect(lateComet.spiralCometStartRatio).toBeGreaterThanOrEqual(startMin);
+    expect(lateComet.spiralCometStartRatio).toBeLessThanOrEqual(startMax);
+    expect(lateComet.spiralCometStartRatio).toBeCloseTo(startMax, 3);
+    randSpy.mockRestore();
+
+    // Deterministic 50% start ratio: ascentDuration = 60 / 30 = 2.0s -> spiral starts at 1.0s
+    const delayedComet = new CometEntity({
+      position: new THREE.Vector3(0, 0, 0),
+      velocity: new THREE.Vector3(0, 60, 0),
+      color: new THREE.Color(0xffd700),
+      preset: { ...preset, spiralStartRatio: 0.5 }
+    });
+
+    // At launch (t = 0), zero lateral offset
+    expect(delayedComet.mesh.position.distanceTo(delayedComet.ballisticPosition)).toBeLessThan(1e-6);
+
+    // During first 50% of ascent (0..1.0s), stays on straight ballistic path
+    for (let i = 0; i < 10; i++) {
+      delayedComet.update(0.1);
+      expect(delayedComet.mesh.position.distanceTo(delayedComet.ballisticPosition)).toBeLessThan(1e-6);
+    }
+
+    // After 50% (1.0s..1.4s), envelope smoothly ramps up from 0 to 1 and radial offset is positive
+    let prevEnv = 0;
+    for (let i = 0; i < 4; i++) {
+      delayedComet.update(0.1);
+      const env = delayedComet.computeSpiralCometEnvelope(delayedComet.age);
+      const radialDist = delayedComet.mesh.position.distanceTo(delayedComet.ballisticPosition);
+      expect(env).toBeGreaterThanOrEqual(prevEnv);
+      expect(radialDist).toBeGreaterThan(0);
+      prevEnv = env;
+    }
+    expect(prevEnv).toBeCloseTo(1.0, 5);
+
+    // Advance into DECAYING with fine steps and verify no sudden position jump
+    let lastPos = delayedComet.mesh.position.clone();
+    while (delayedComet.state === CometEntity.STATE.LAUNCHING) {
+      lastPos.copy(delayedComet.mesh.position);
+      delayedComet.update(0.005);
+    }
+    expect(delayedComet.state).toBe(CometEntity.STATE.DECAYING);
+    const jumpDist = delayedComet.mesh.position.distanceTo(lastPos);
+    expect(jumpDist).toBeLessThan(0.8);
+    lastPos.copy(delayedComet.mesh.position);
+    delayedComet.update(0.005);
+    expect(delayedComet.mesh.position.distanceTo(lastPos)).toBeLessThan(0.2);
+  });
+
+  it('maintains a fixed spiral radius around the center axis on vertical and tilted launches', () => {
+    const factory = new ShellPresetFactory();
+    const preset = { ...factory.createPresetByKey('comet_spiral'), spiralStartRatio: 0 };
     const rMin = FIREWORK_CONFIG.COMET_SPIRAL.radiusMin ?? 0.95;
     const rMax = FIREWORK_CONFIG.COMET_SPIRAL.radiusMax ?? 1.55;
 
@@ -56,6 +129,11 @@ describe('Spiral Comet preset and physics', () => {
 
     expect(verticalComet.spiralCometRadius).toBeGreaterThanOrEqual(rMin);
     expect(verticalComet.spiralCometRadius).toBeLessThanOrEqual(rMax);
+
+    // Advance past ramp-in so spiral reaches full radius
+    for (let i = 0; i < 30; i++) {
+      verticalComet.update(0.02);
+    }
 
     const angles = [];
     for (let i = 0; i < 10; i++) {
@@ -82,6 +160,10 @@ describe('Spiral Comet preset and physics', () => {
       color: new THREE.Color(0x00bfff),
       preset
     });
+
+    for (let i = 0; i < 12; i++) {
+      tiltedComet.update(0.05);
+    }
 
     for (let i = 0; i < 8; i++) {
       tiltedComet.update(0.05);

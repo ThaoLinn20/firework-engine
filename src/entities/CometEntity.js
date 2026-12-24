@@ -182,6 +182,8 @@ export class CometEntity {
       const spiralCfg = FIREWORK_CONFIG.COMET_SPIRAL || {};
       const rMin = spiralCfg.radiusMin ?? 0.95;
       const rMax = spiralCfg.radiusMax ?? 1.55;
+      const startMin = spiralCfg.startRatioMin ?? 0.0;
+      const startMax = spiralCfg.startRatioMax ?? 0.5;
       const wMin = spiralCfg.angularSpeedMin ?? 78.0;
       const wMax = spiralCfg.angularSpeedMax ?? 115.0;
       const eMin = spiralCfg.tailExpandSpeedMin ?? 9.5;
@@ -196,6 +198,11 @@ export class CometEntity {
       this.spiralCometTailLife = lMin + Math.random() * Math.max(0, lMax - lMin);
       this.spiralCometDir = Math.random() < 0.5 ? 1 : -1;
       this.spiralCometPhase = Math.random() * Math.PI * 2;
+      const rawStartRatio = preset?.spiralStartRatio;
+      this.spiralCometStartRatio = Number.isFinite(rawStartRatio)
+        ? Math.max(0, Math.min(1, rawStartRatio))
+        : startMin + Math.random() * Math.max(0, startMax - startMin);
+      this.spiralCometRampInRatio = Math.max(0.01, spiralCfg.rampInRatio ?? 0.30);
       this.spiralCometEccentricity = Math.random() * (spiralCfg.eccentricityMax ?? 0.20);
       this.spiralCometHarmonicAmp = Math.random() * (spiralCfg.harmonicAmpMax ?? 0.16);
       this.spiralCometHarmonicFreq = 2.5 + Math.random() * 3.5;
@@ -566,26 +573,50 @@ export class CometEntity {
     return false;
   }
 
+  computeSpiralCometEnvelope(age) {
+    const grav = Math.max(0.1, 30 * (this.gravityScale ?? 1.0));
+    const ascentDuration = Math.max(0.1, this.initialVy > 0 ? this.initialVy / grav : (this.timeToApex || 1.5));
+    const progress = Math.min(1.0, Math.max(0, age / ascentDuration));
+    const startRatio = this.spiralCometStartRatio ?? 0;
+    if (progress <= startRatio) {
+      return 0;
+    }
+    const remaining = Math.max(1e-4, 1.0 - startRatio);
+    const u = Math.min(1.0, (progress - startRatio) / remaining);
+    const rampIn = Math.max(0.01, this.spiralCometRampInRatio ?? 0.30);
+    const t = Math.min(1.0, u / rampIn);
+    return t * t * (3 - 2 * t);
+  }
+
   computeSpiralCometOffset(age, outDir) {
+    const envelope = this.computeSpiralCometEnvelope(age);
+    if (envelope <= 0) {
+      outDir.set(0, 0, 0);
+      return;
+    }
+    const grav = Math.max(0.1, 30 * (this.gravityScale ?? 1.0));
+    const ascentDuration = Math.max(0.1, this.initialVy > 0 ? this.initialVy / grav : (this.timeToApex || 1.5));
+    const spiralAge = Math.max(0, age - (this.spiralCometStartRatio ?? 0) * ascentDuration);
     const axis = this.velocity.lengthSq() > 0.04
       ? _tempSpiralDir.copy(this.velocity).normalize()
       : this.spiralCometAxis;
     const refUp = Math.abs(axis.y) > 0.88 ? _vX : _vUp;
     _tempSpiralRight.crossVectors(axis, refUp).normalize();
     _tempSpiralUp.crossVectors(_tempSpiralRight, axis).normalize();
-    const angle = this.spiralCometPhase + this.spiralCometDir * this.spiralCometAngularSpeed * age;
+    const angle = this.spiralCometPhase + this.spiralCometDir * this.spiralCometAngularSpeed * spiralAge;
     const ecc = this.spiralCometEccentricity ?? 0;
     const rx = 1.0 + ecc;
     const rz = Math.max(0.5, 1.0 - ecc * 0.7);
     const harmonic = 1.0 + (this.spiralCometHarmonicAmp ?? 0) * Math.sin(
-      age * (this.spiralCometHarmonicFreq ?? 3.5) + (this.spiralCometHarmonicPhase ?? 0)
+      spiralAge * (this.spiralCometHarmonicFreq ?? 3.5) + (this.spiralCometHarmonicPhase ?? 0)
     );
     const driftAmp = this.spiralCometAxisDriftAmp ?? 0;
-    const driftAngle = age * (this.spiralCometAxisDriftFreq ?? 2.2) + (this.spiralCometAxisDriftPhase ?? 0);
+    const driftAngle = spiralAge * (this.spiralCometAxisDriftFreq ?? 2.2) + (this.spiralCometAxisDriftPhase ?? 0);
     outDir
       .set(0, 0, 0)
       .addScaledVector(_tempSpiralRight, Math.cos(angle) * rx * harmonic + Math.cos(driftAngle) * (driftAmp / Math.max(0.5, this.spiralCometRadius)))
-      .addScaledVector(_tempSpiralUp, Math.sin(angle) * rz * harmonic + Math.sin(driftAngle * 1.3) * (driftAmp / Math.max(0.5, this.spiralCometRadius)));
+      .addScaledVector(_tempSpiralUp, Math.sin(angle) * rz * harmonic + Math.sin(driftAngle * 1.3) * (driftAmp / Math.max(0.5, this.spiralCometRadius)))
+      .multiplyScalar(envelope);
   }
 
   updateRotation() {
