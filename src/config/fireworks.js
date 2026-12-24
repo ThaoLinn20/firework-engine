@@ -1059,9 +1059,9 @@ export const FIREWORK_CONFIG = {
 
   // Cấu hình sao chổi đơn lẻ (Single Comet Beam) với đầu hạt gọn sắc, giữ rõ màu lõi
   COMET_SINGLE: {
-    headScale: 0.40,
-    headBrightness: 5.0,
-    innerBrightness: 6.5,
+    headScale: 0.22,
+    headBrightness: 6.5,
+    innerBrightness: 8.0,
     innerSizeRatio: 0.52,
     coreScaleX: 0.85,
     coreScaleY: 1.7

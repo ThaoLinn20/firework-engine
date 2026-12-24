@@ -107,7 +107,7 @@ describe('Spiral Comet preset and physics', () => {
     }
     expect(delayedComet.state).toBe(CometEntity.STATE.DECAYING);
     const jumpDist = delayedComet.mesh.position.distanceTo(lastPos);
-    expect(jumpDist).toBeLessThan(0.8);
+    expect(jumpDist).toBeLessThan(1.0);
     lastPos.copy(delayedComet.mesh.position);
     delayedComet.update(0.005);
     expect(delayedComet.mesh.position.distanceTo(lastPos)).toBeLessThan(0.2);

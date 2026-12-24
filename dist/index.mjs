@@ -831,9 +831,9 @@ var t = {
 		maxStepSpacing: .5
 	},
 	COMET_SINGLE: {
-		headScale: .4,
-		headBrightness: 5,
-		innerBrightness: 6.5,
+		headScale: .22,
+		headBrightness: 6.5,
+		innerBrightness: 8,
 		innerSizeRatio: .52,
 		coreScaleX: .85,
 		coreScaleY: 1.7
