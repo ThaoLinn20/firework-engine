@@ -5,9 +5,11 @@ import { renderingConfig } from '../config/rendering.js';
 export class AtmosphereManager {
   constructor(options = {}) {
     this.windSpeed = options.windSpeed
+      ?? renderingConfig.wind?.speed
       ?? renderingConfig.smoke?.windSpeed
       ?? 1.0;
     this.windDirection = options.windDirection
+      ?? renderingConfig.wind?.direction
       ?? renderingConfig.smoke?.windDirection
       ?? 25;
     this.turbulenceStrength = options.turbulenceStrength ?? 0.22;

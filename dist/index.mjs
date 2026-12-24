@@ -1153,6 +1153,10 @@ var s = 0, c = 1, l = 2, u = {
 			mode: "fxaa"
 		}
 	},
+	wind: {
+		speed: 1,
+		direction: 25
+	},
 	smoke: {
 		quality: "medium",
 		density: 1,
@@ -1208,7 +1212,7 @@ var s = 0, c = 1, l = 2, u = {
 	}
 }, p = new f(), m = class {
 	constructor(t = {}) {
-		this.windSpeed = t.windSpeed ?? d.smoke?.windSpeed ?? 1, this.windDirection = t.windDirection ?? d.smoke?.windDirection ?? 25, this.turbulenceStrength = t.turbulenceStrength ?? .22, this.thermalDraft = t.thermalDraft ?? .8, this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.eventSubscriptions = [], this.updateWindVectors(), this.setupEventListeners();
+		this.windSpeed = t.windSpeed ?? d.wind?.speed ?? d.smoke?.windSpeed ?? 1, this.windDirection = t.windDirection ?? d.wind?.direction ?? d.smoke?.windDirection ?? 25, this.turbulenceStrength = t.turbulenceStrength ?? .22, this.thermalDraft = t.thermalDraft ?? .8, this.baseWind = new e.Vector3(), this.currentWind = new e.Vector3(), this.eventSubscriptions = [], this.updateWindVectors(), this.setupEventListeners();
 	}
 	destroy() {
 		for (let e of this.eventSubscriptions) e();
@@ -12518,7 +12522,7 @@ var $t = class {
 	}
 }, tn = (en.unlimited?.launch ?? 1e4) + (en.unlimited?.aerial ?? 15e3), nn = d.smoke?.maxLights ?? n.SMOKE?.maxLights ?? 4, rn = .25, an = 256, on = 255, sn = new e.Color(15922681), cn = new e.Vector3(), ln = new e.Vector3(), un = new e.Vector3(), dn = new e.Vector3(), fn = new e.Vector3(), pn = new e.Vector3(), mn = new e.Vector3(), hn = new e.Vector3(), gn = class {
 	constructor(t, r = {}) {
-		this.atmosphereManager = h, this.scene = t.instance, this.quality = d.smoke?.quality ?? "medium", this.density = d.smoke?.density ?? 1, this.windSpeed = d.smoke?.windSpeed ?? 1, this.windDirection = d.smoke?.windDirection ?? 25, this.unlimited = !!d.smoke?.unlimited, this.lifespanMultiplier = d.smoke?.lifespanMultiplier ?? 1, this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.updateCapacities();
+		this.atmosphereManager = h, this.scene = t.instance, this.quality = d.smoke?.quality ?? "medium", this.density = d.smoke?.density ?? 1, this.windSpeed = d.wind?.speed ?? d.smoke?.windSpeed ?? 1, this.windDirection = d.wind?.direction ?? d.smoke?.windDirection ?? 25, this.unlimited = !!d.smoke?.unlimited, this.lifespanMultiplier = d.smoke?.lifespanMultiplier ?? 1, this.activePuffCount = 0, this.activeLaunchCount = 0, this.activeAerialCount = 0, this.updateCapacities();
 		let i = typeof process < "u" && (process.env?.VITEST || process.env.NODE_ENV === "test") || typeof window > "u";
 		this.useGpuSimulation = r.useGpuSimulation === void 0 ? !i && !!(d.smoke?.gpuSimulation ?? !0) : !!r.useGpuSimulation;
 		let a = d.smoke?.maxGpuParticles ?? n.SMOKE?.maxGpuParticles ?? 35e3;

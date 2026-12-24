@@ -57,8 +57,8 @@ export class SmokeSystem {
     this.scene = sceneManager.instance;
     this.quality = renderingConfig.smoke?.quality ?? 'medium';
     this.density = renderingConfig.smoke?.density ?? 1.0;
-    this.windSpeed = renderingConfig.smoke?.windSpeed ?? 1.0;
-    this.windDirection = renderingConfig.smoke?.windDirection ?? 25;
+    this.windSpeed = renderingConfig.wind?.speed ?? renderingConfig.smoke?.windSpeed ?? 1.0;
+    this.windDirection = renderingConfig.wind?.direction ?? renderingConfig.smoke?.windDirection ?? 25;
     this.unlimited = Boolean(renderingConfig.smoke?.unlimited);
     this.lifespanMultiplier = renderingConfig.smoke?.lifespanMultiplier ?? 1.0;
     this.activePuffCount = 0;
