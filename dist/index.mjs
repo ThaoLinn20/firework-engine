@@ -835,9 +835,9 @@ var t = {
 		defaultScale: .38,
 		defaultLetterSpacing: 1.5,
 		defaultTiltAngleDeg: 18,
-		worldSpreadScale: 2.4,
+		worldSpreadScale: 10,
 		maxPoints: 240,
-		headScale: .42
+		headScale: .26
 	},
 	COMET_SPIRAL: {
 		radius: 1.2,
@@ -12072,25 +12072,25 @@ var $t = class {
 			dynamicsType: v?.dynamicsType
 		}) : null, oe = U?.hasCascadeWave ? Number(v?.cascadeDuration) || (n.CASCADE_WAVE?.defaultDuration ?? .45) : 0, se = U?.isGhostEffect ? "ghost" : U?.isCCEffect ? "crysanthemum-cc" : v?.dynamicsType || v?.effectType || "crysanthemum-trail", W = z ? T.initialize(se, D, v) : null;
 		for (let e = 0; e < D; e++) {
-			let n, r, i;
+			let r, i, o;
 			if (P) {
-				let o = D > 1 ? e / (D - 1) : .5, s = Math.min(1, Math.max(0, o + (Math.random() - .5) * (.8 / D))), c = .3 + s * 1;
-				n = this.resolveBurstHeight(t, a) * c, r = this.resolveLaunchVelocity(n, p || 0);
+				let n = D > 1 ? e / (D - 1) : .5, s = Math.min(1, Math.max(0, n + (Math.random() - .5) * (.8 / D))), c = .3 + s * 1;
+				r = this.resolveBurstHeight(t, a) * c, i = this.resolveLaunchVelocity(r, p || 0);
 				let l = (1.2 + s * 6.8) * Math.sqrt(Math.random()), u = Math.random() * Math.PI * 2;
-				r.x += Math.cos(u) * l, r.z += Math.sin(u) * l, v?.secondColor && m ? (Et.set(m), Dt.set(v.secondColor), i = Et.clone().lerp(Dt, s)) : i = m ? j.clone().offsetHSL((s - .5) * .16, .05, (s - .4) * .4) : Mt(F, s), i.offsetHSL((Math.random() - .5) * .02, (Math.random() - .5) * .03, (Math.random() - .5) * .05);
+				i.x += Math.cos(u) * l, i.z += Math.sin(u) * l, v?.secondColor && m ? (Et.set(m), Dt.set(v.secondColor), o = Et.clone().lerp(Dt, s)) : o = m ? j.clone().offsetHSL((s - .5) * .16, .05, (s - .4) * .4) : Mt(F, s), o.offsetHSL((Math.random() - .5) * .02, (Math.random() - .5) * .03, (Math.random() - .5) * .05);
 			} else {
-				if (I ? r = re[e] : z ? r = te[e] : (n = this.resolveBurstHeight(t, a) * (.97 + Math.random() * .06), r = this.resolveLaunchVelocity(n, p || 0)), D > 1 && !I && !z) {
+				if (I ? i = re[e] : z ? i = te[e] : (r = this.resolveBurstHeight(t, a) * (.97 + Math.random() * .06), i = this.resolveLaunchVelocity(r, p || 0)), D > 1 && !I && !z) {
 					let e = 5 * Math.sqrt(x);
-					r.x += (Math.random() - .5) * e, r.z += (Math.random() - .5) * e, r.y *= .95 + Math.random() * .1;
+					i.x += (Math.random() - .5) * e, i.z += (Math.random() - .5) * e, i.y *= .95 + Math.random() * .1;
 				}
-				i = D > 1 ? j.clone().offsetHSL((Math.random() - .5) * .05, (Math.random() - .5) * .1, (Math.random() - .5) * .2) : j.clone();
+				o = D > 1 ? j.clone().offsetHSL((Math.random() - .5) * .05, (Math.random() - .5) * .1, (Math.random() - .5) * .2) : j.clone();
 			}
-			let o = Number.isFinite(v?.detachedHeadScale) && v.detachedHeadScale > 0 ? v.detachedHeadScale : .42, s = I ? o * (.8 + Math.random() * .4) : o, c = {
+			let s = n.COMET_DETACHED_TEXT || {}, c = ee ? s.headScale ?? .26 : Number.isFinite(v?.detachedHeadScale) && v.detachedHeadScale > 0 ? v.detachedHeadScale : .42, l = I ? c * (ee ? 1 : .8 + Math.random() * .4) : c, u = {
 				...M ? {
 					...v,
 					isStrobeStar: e < N
 				} : v,
-				...I ? { detachedHeadScale: s } : {},
+				...I ? { detachedHeadScale: l } : {},
 				_secondBurstAssignment: ae.get(e) || null,
 				...z ? {
 					_clusterShellId: ie,
@@ -12098,21 +12098,21 @@ var $t = class {
 					_clusterParticleIndex: e,
 					_cascadePhaseDelay: U?.hasCascadeWave && D > 1 ? e / (D - 1) * oe : 0
 				} : {}
-			}, l = Math.ceil(D * .25), u = I && !ee && e >= l, d = u ? .12 * (e - l + Math.random()) / (D - l) : 0, f = Number.isFinite(v?.detachedLifetime) && v.detachedLifetime > 0 ? v.detachedLifetime : 2.5, h = Number.isFinite(v?.detachedSweepDuration) && v.detachedSweepDuration > 0 ? v.detachedSweepDuration : .12, g = f - .04, _ = I && H ? H[e] * h : 0, y = {
+			}, d = Math.ceil(D * .25), f = I && !ee && e >= d, h = f ? .12 * (e - d + Math.random()) / (D - d) : 0, g = Number.isFinite(v?.detachedLifetime) && v.detachedLifetime > 0 ? v.detachedLifetime : 2.5, _ = Number.isFinite(v?.detachedSweepDuration) && v.detachedSweepDuration > 0 ? v.detachedSweepDuration : .12, y = g - .04, b = I && H ? H[e] * _ : 0, S = {
 				position: k.clone(),
-				velocity: r,
-				color: i,
-				preset: c,
+				velocity: i,
+				color: o,
+				preset: u,
 				spiral: w,
-				lifetime: I ? Math.max(.1, g + _ - d) : null
+				lifetime: I ? Math.max(.1, y + b - h) : null
 			};
-			if (u) {
+			if (f) {
 				let e = (t) => typeof t != "object" || !t ? t : typeof t.clone == "function" ? t.clone() : Array.isArray(t) ? t.map(e) : Object.fromEntries(Object.entries(t).map(([t, n]) => [t, e(n)]));
 				this.pendingDetachedLaunches.push({
-					time: this.simulationTime + d,
-					launch: e(y)
+					time: this.simulationTime + h,
+					launch: e(S)
 				});
-			} else this.spawnComet(y);
+			} else this.spawnComet(S);
 		}
 		this.pendingDetachedLaunches.sort((e, t) => e.time - t.time);
 		let ce = B ?? this.resolveBurstHeight(t, a), le = ne || this.resolveLaunchVelocity(ce, p || 0), G = le.lengthSq() > .001 ? le.clone().normalize() : new e.Vector3(0, 1, 0), K = v || t, ue = !!(K?.customSmokeColor && K?.smokeColor), de = ue ? new e.Color(K.smokeColor).getHex() : void 0;

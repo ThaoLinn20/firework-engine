@@ -1063,9 +1063,9 @@ export const FIREWORK_CONFIG = {
     defaultScale: 0.38,
     defaultLetterSpacing: 1.5,
     defaultTiltAngleDeg: 18,
-    worldSpreadScale: 2.4,
+    worldSpreadScale: 10.0,
     maxPoints: 240,
-    headScale: 0.42
+    headScale: 0.26
   },
 
   // Cấu hình sao chổi bay xoắn ốc cố định ở đầu nhưng đuôi mở rộng (Spiral Comet)

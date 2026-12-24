@@ -776,11 +776,14 @@ export class CometSystem {
           : clusterColor.clone();
       }
 
-      const baseHeadScale = Number.isFinite(finalPreset?.detachedHeadScale) && finalPreset.detachedHeadScale > 0
-        ? finalPreset.detachedHeadScale
-        : 0.42;
+      const textCfg = FIREWORK_CONFIG.COMET_DETACHED_TEXT || {};
+      const baseHeadScale = isDetachedTextWord
+        ? (textCfg.headScale ?? 0.26)
+        : (Number.isFinite(finalPreset?.detachedHeadScale) && finalPreset.detachedHeadScale > 0
+          ? finalPreset.detachedHeadScale
+          : 0.42);
       const starHeadScale = isDetachedCluster
-        ? baseHeadScale * (0.80 + Math.random() * 0.40)
+        ? baseHeadScale * (isDetachedTextWord ? 1.0 : (0.80 + Math.random() * 0.40))
         : baseHeadScale;
 
       const cometPreset = {
