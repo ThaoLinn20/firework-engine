@@ -830,6 +830,14 @@ var t = {
 		trailOpacity: .85,
 		maxStepSpacing: .5
 	},
+	COMET_SINGLE: {
+		headScale: .4,
+		headBrightness: 5,
+		innerBrightness: 6.5,
+		innerSizeRatio: .52,
+		coreScaleX: .85,
+		coreScaleY: 1.7
+	},
 	WIND: {
 		trailWindScale: 1,
 		cometLaunchWindDrag: .08,
@@ -9369,34 +9377,45 @@ var K = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion(),
 			});
 			this.coreMesh = new e.Points(t, r), this.coreMesh.frustumCulled = !1, this.mesh.add(this.coreMesh);
 		} else {
-			let t = !!this.isTadpole, r = !!this.isLaunchTrailComet, i = !!this.isSpiralComet, o = !r && !i && (w || !!this.preset?.isSingleComet || !!this.preset?.superBrightHead || t || this.preset?.shellType === "comet_single"), s = !!this.isStrobeStar, c = t && this.tadpoleColor ? new e.Color(this.tadpoleColor) : a;
+			let t = !!this.isTadpole, r = !!this.isLaunchTrailComet, i = !!this.isSpiralComet, o = !w && !r && !i && !t && (!!this.preset?.isSingleComet || this.preset?.shellType === "comet_single"), s = !r && !i && (w || o || !!this.preset?.superBrightHead || t), c = !!this.isStrobeStar, l = t && this.tadpoleColor ? new e.Color(this.tadpoleColor) : a, u = o ? n.COMET_SINGLE || {} : null;
 			if (i) {
 				let e = (n.COMET_SPIRAL || {}).headBrightness ?? .55;
-				this.coreColor = c.clone().multiplyScalar(e);
+				this.coreColor = l.clone().multiplyScalar(e);
 			} else if (r) {
 				let e = (n.COMET_LAUNCH_TRAIL || {}).headBrightness ?? 3.2;
-				this.coreColor = c.clone().offsetHSL(0, .04, .12).multiplyScalar(e);
-			} else o ? this.coreColor = c.clone().offsetHSL(0, .05, .3).multiplyScalar(9) : s ? this.coreColor.multiplyScalar(.4) : this.coreColor = c.clone().offsetHSL(0, .04, .15).multiplyScalar(4.5);
-			let l = i ? n.COMET_SPIRAL || {} : null, u = i ? l.headScale ?? .22 : r ? n.COMET_LAUNCH_TRAIL?.headScale ?? .34 : 1, d = (t || o ? K * 1.6 : K) * E * u * this.shellSize, f = new e.SphereGeometry(d, 8, 8), p = new e.MeshBasicMaterial({
+				this.coreColor = l.clone().offsetHSL(0, .04, .12).multiplyScalar(e);
+			} else if (o) {
+				let e = u.headBrightness ?? 5;
+				this.coreColor = l.clone().offsetHSL(0, .05, .18).multiplyScalar(e);
+			} else s ? this.coreColor = l.clone().offsetHSL(0, .05, .3).multiplyScalar(9) : c ? this.coreColor.multiplyScalar(.4) : this.coreColor = l.clone().offsetHSL(0, .04, .15).multiplyScalar(4.5);
+			let d = i ? n.COMET_SPIRAL || {} : null, f = i ? d.headScale ?? .22 : r ? n.COMET_LAUNCH_TRAIL?.headScale ?? .34 : 1, p = (t || s ? K * 1.6 : K) * E * f * this.shellSize, m = new e.SphereGeometry(p, 8, 8), h = new e.MeshBasicMaterial({
 				color: this.coreColor,
 				transparent: !0,
-				opacity: i ? l.headOpacity ?? .28 : s ? .85 : 1,
+				opacity: i ? d.headOpacity ?? .28 : c ? .85 : 1,
 				depthWrite: !1,
 				blending: e.AdditiveBlending,
 				toneMapped: !1
 			});
-			this.coreMesh = new e.Mesh(f, p), i ? this.coreMesh.scale.set(.5, .7, .5) : r ? this.coreMesh.scale.set(.55, 1.15, .55) : s ? this.coreMesh.scale.set(.4, 1.2, .4) : t ? this.coreMesh.scale.set(.9, 1.6, .9) : o ? this.coreMesh.scale.set(.85, 1.7, .85) : this.coreMesh.scale.set(.65, 1.65, .65), this.mesh.add(this.coreMesh);
-			let m = i ? .45 : r ? .55 : t ? .68 : o ? .7 : .6, h = i ? l.innerBrightness ?? .65 : r ? n.COMET_LAUNCH_TRAIL?.innerBrightness ?? 4.5 : t ? 11 : o ? 12 : 8, g = new e.SphereGeometry(d * m, 8, 8), _ = t ? c.clone().lerp(new e.Color(16777215), .35).multiplyScalar(h * .75) : new e.Color(16777215).multiplyScalar(h), v = new e.MeshBasicMaterial({
-				color: _,
+			if (this.coreMesh = new e.Mesh(m, h), i) this.coreMesh.scale.set(.5, .7, .5);
+			else if (r) this.coreMesh.scale.set(.55, 1.15, .55);
+			else if (c) this.coreMesh.scale.set(.4, 1.2, .4);
+			else if (t) this.coreMesh.scale.set(.9, 1.6, .9);
+			else if (o) {
+				let e = u.headScale ?? .4, t = (u.coreScaleX ?? .85) * e, n = (u.coreScaleY ?? 1.7) * e;
+				this.coreMesh.scale.set(t, n, t);
+			} else s ? this.coreMesh.scale.set(.85, 1.7, .85) : this.coreMesh.scale.set(.65, 1.65, .65);
+			this.mesh.add(this.coreMesh);
+			let g = i ? .45 : r ? .55 : t ? .68 : o ? u.innerSizeRatio ?? .52 : s ? .7 : .6, _ = i ? d.innerBrightness ?? .65 : r ? n.COMET_LAUNCH_TRAIL?.innerBrightness ?? 4.5 : t ? 11 : o ? u.innerBrightness ?? 6.5 : s ? 12 : 8, v = new e.SphereGeometry(p * g, 8, 8), y = t ? l.clone().lerp(new e.Color(16777215), .35).multiplyScalar(_ * .75) : new e.Color(16777215).multiplyScalar(_), b = new e.MeshBasicMaterial({
+				color: y,
 				transparent: !0,
-				opacity: i ? l.innerOpacity ?? .22 : s ? .85 : 1,
+				opacity: i ? d.innerOpacity ?? .22 : c ? .85 : 1,
 				depthWrite: !1,
 				blending: e.AdditiveBlending,
 				toneMapped: !1
 			});
-			this.innerMesh = new e.Mesh(g, v);
-			let y = i ? .45 : r ? .55 : s ? .4 : t || o ? .85 : .65, b = i ? .65 : r ? 1.15 : s ? 1.2 : t ? 1.55 : o ? 1.7 : 1.65;
-			this.innerMesh.scale.set(y, b, y), this.mesh.add(this.innerMesh);
+			this.innerMesh = new e.Mesh(v, b);
+			let x = i ? .45 : r ? .55 : c ? .4 : t ? .85 : o ? (u.coreScaleX ?? .85) * (u.headScale ?? .4) : s ? .85 : .65, S = i ? .65 : r ? 1.15 : c ? 1.2 : t ? 1.55 : o ? (u.coreScaleY ?? 1.7) * (u.headScale ?? .4) : s ? 1.7 : 1.65;
+			this.innerMesh.scale.set(x, S, x), this.mesh.add(this.innerMesh);
 		}
 		this.mesh.traverse((e) => {
 			e.layers.enable(1);

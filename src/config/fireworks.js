@@ -1057,6 +1057,16 @@ export const FIREWORK_CONFIG = {
     maxStepSpacing: 0.50
   },
 
+  // Cấu hình sao chổi đơn lẻ (Single Comet Beam) với đầu hạt gọn sắc, giữ rõ màu lõi
+  COMET_SINGLE: {
+    headScale: 0.40,
+    headBrightness: 5.0,
+    innerBrightness: 6.5,
+    innerSizeRatio: 0.52,
+    coreScaleX: 0.85,
+    coreScaleY: 1.7
+  },
+
   // Cấu hình tương tác gió khí động học tập trung cho từng tầng hạt
   WIND: {
     trailWindScale: 1.0,

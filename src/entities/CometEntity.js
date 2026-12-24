@@ -418,17 +418,22 @@ export class CometEntity {
       const isTadpole = Boolean(this.isTadpole);
       const isLaunchTrailHead = Boolean(this.isLaunchTrailComet);
       const isSpiralHead = Boolean(this.isSpiralComet);
+      const isSingleCometHead = !isDetached
+        && !isLaunchTrailHead
+        && !isSpiralHead
+        && !isTadpole
+        && (Boolean(this.preset?.isSingleComet) || this.preset?.shellType === 'comet_single');
       const isSuperBright = !isLaunchTrailHead && !isSpiralHead && (
         isDetached
-        || Boolean(this.preset?.isSingleComet)
+        || isSingleCometHead
         || Boolean(this.preset?.superBrightHead)
         || isTadpole
-        || this.preset?.shellType === 'comet_single'
       );
       const isSparkly = Boolean(this.isStrobeStar);
       const effectiveHeadColor = (isTadpole && this.tadpoleColor)
         ? new THREE.Color(this.tadpoleColor)
         : color;
+      const singleHeadCfg = isSingleCometHead ? (FIREWORK_CONFIG.COMET_SINGLE || {}) : null;
 
       if (isSpiralHead) {
         const spiralCfg = FIREWORK_CONFIG.COMET_SPIRAL || {};
@@ -438,6 +443,9 @@ export class CometEntity {
         const launchCfg = FIREWORK_CONFIG.COMET_LAUNCH_TRAIL || {};
         const headBrightness = launchCfg.headBrightness ?? 3.2;
         this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.04, 0.12).multiplyScalar(headBrightness);
+      } else if (isSingleCometHead) {
+        const headBrightness = singleHeadCfg.headBrightness ?? 5.0;
+        this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.05, 0.18).multiplyScalar(headBrightness);
       } else if (isSuperBright) {
         this.coreColor = effectiveHeadColor.clone().offsetHSL(0, 0.05, 0.30).multiplyScalar(9.0);
       } else if (isSparkly) {
@@ -477,6 +485,11 @@ export class CometEntity {
         this.coreMesh.scale.set(0.4, 1.2, 0.4);
       } else if (isTadpole) {
         this.coreMesh.scale.set(0.9, 1.6, 0.9);
+      } else if (isSingleCometHead) {
+        const sScale = singleHeadCfg.headScale ?? 0.40;
+        const sx = (singleHeadCfg.coreScaleX ?? 0.85) * sScale;
+        const sy = (singleHeadCfg.coreScaleY ?? 1.7) * sScale;
+        this.coreMesh.scale.set(sx, sy, sx);
       } else if (isSuperBright) {
         this.coreMesh.scale.set(0.85, 1.7, 0.85);
       } else {
@@ -489,12 +502,20 @@ export class CometEntity {
         ? 0.45
         : (isLaunchTrailHead
           ? 0.55
-          : (isTadpole ? 0.68 : (isSuperBright ? 0.70 : 0.60)));
+          : (isTadpole
+            ? 0.68
+            : (isSingleCometHead
+              ? (singleHeadCfg.innerSizeRatio ?? 0.52)
+              : (isSuperBright ? 0.70 : 0.60))));
       const innerBrightness = isSpiralHead
         ? (spiralHeadCfg.innerBrightness ?? 0.65)
         : (isLaunchTrailHead
           ? (FIREWORK_CONFIG.COMET_LAUNCH_TRAIL?.innerBrightness ?? 4.5)
-          : (isTadpole ? 11.0 : (isSuperBright ? 12.0 : 8.0)));
+          : (isTadpole
+            ? 11.0
+            : (isSingleCometHead
+              ? (singleHeadCfg.innerBrightness ?? 6.5)
+              : (isSuperBright ? 12.0 : 8.0))));
       const innerGeometry = new THREE.SphereGeometry(coreSize * innerSizeRatio, 8, 8);
       const innerBaseColor = isTadpole
         ? effectiveHeadColor.clone().lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(innerBrightness * 0.75)
@@ -512,12 +533,24 @@ export class CometEntity {
         ? 0.45
         : (isLaunchTrailHead
           ? 0.55
-          : (isSparkly ? 0.4 : (isTadpole ? 0.85 : (isSuperBright ? 0.85 : 0.65))));
+          : (isSparkly
+            ? 0.4
+            : (isTadpole
+              ? 0.85
+              : (isSingleCometHead
+                ? (singleHeadCfg.coreScaleX ?? 0.85) * (singleHeadCfg.headScale ?? 0.40)
+                : (isSuperBright ? 0.85 : 0.65)))));
       const innerScaleY = isSpiralHead
         ? 0.65
         : (isLaunchTrailHead
           ? 1.15
-          : (isSparkly ? 1.2 : (isTadpole ? 1.55 : (isSuperBright ? 1.7 : 1.65))));
+          : (isSparkly
+            ? 1.2
+            : (isTadpole
+              ? 1.55
+              : (isSingleCometHead
+                ? (singleHeadCfg.coreScaleY ?? 1.7) * (singleHeadCfg.headScale ?? 0.40)
+                : (isSuperBright ? 1.7 : 1.65)))));
       this.innerMesh.scale.set(innerScaleX, innerScaleY, innerScaleX);
       this.mesh.add(this.innerMesh);
     }

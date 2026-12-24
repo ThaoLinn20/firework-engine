@@ -181,6 +181,12 @@ describe('Detached Beam star column', () => {
     expect(ordinary.coreMesh.geometry.parameters.radius).toBeCloseTo(1.2);
     const single = makeHead({ shellType: 'comet_single', detachedHeadScale: 0.1 });
     expect(single.coreMesh.geometry.parameters.radius).toBeCloseTo(1.2 * 1.6);
+    expect(single.coreMesh.scale.x).toBeCloseTo(
+      FIREWORK_CONFIG.COMET_SINGLE.coreScaleX * FIREWORK_CONFIG.COMET_SINGLE.headScale
+    );
+    expect(single.coreMesh.scale.y).toBeCloseTo(
+      FIREWORK_CONFIG.COMET_SINGLE.coreScaleY * FIREWORK_CONFIG.COMET_SINGLE.headScale
+    );
     const point = makeHead({ noTrail: true, detachedHeadScale: 0.25 });
     expect(point.coreMesh.material.size).toBeCloseTo(34 * 0.25);
     const ordinaryPoint = makeHead({ shellType: 'comet_cluster_notrail', detachedHeadScale: 0.1 });
