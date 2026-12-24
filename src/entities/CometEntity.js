@@ -183,7 +183,7 @@ export class CometEntity {
       const rMin = spiralCfg.radiusMin ?? 0.95;
       const rMax = spiralCfg.radiusMax ?? 1.55;
       const startMin = spiralCfg.startRatioMin ?? 0.0;
-      const startMax = spiralCfg.startRatioMax ?? 0.5;
+      const startMax = spiralCfg.startRatioMax ?? 0.1;
       const wMin = spiralCfg.angularSpeedMin ?? 78.0;
       const wMax = spiralCfg.angularSpeedMax ?? 115.0;
       const eMin = spiralCfg.tailExpandSpeedMin ?? 9.5;

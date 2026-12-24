@@ -40,12 +40,12 @@ describe('Spiral Comet preset and physics', () => {
     expect(cometHeadCheck.coreMesh.material.opacity).toBeLessThanOrEqual(0.35);
   });
 
-  it('flies straight from launch and smoothly transitions into a spiral at a random start ratio up to 50%', () => {
+  it('flies straight from launch and smoothly transitions into a spiral at a random start ratio up to 10%', () => {
     const factory = new ShellPresetFactory();
     const preset = factory.createPresetByKey('comet_spiral');
     const cfg = FIREWORK_CONFIG.COMET_SPIRAL;
     const startMin = cfg.startRatioMin ?? 0.0;
-    const startMax = cfg.startRatioMax ?? 0.5;
+    const startMax = cfg.startRatioMax ?? 0.1;
 
     // Random start ratio bounds check (0.0 and 0.9999)
     const randSpy = vi.spyOn(Math, 'random');

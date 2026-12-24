@@ -1063,7 +1063,7 @@ export const FIREWORK_CONFIG = {
     radiusMin: 0.95,
     radiusMax: 1.55,
     startRatioMin: 0.0,
-    startRatioMax: 0.5,
+    startRatioMax: 0.1,
     rampInRatio: 0.30,
     angularSpeed: 95.0,
     angularSpeedMin: 78.0,
