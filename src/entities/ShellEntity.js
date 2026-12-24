@@ -430,9 +430,19 @@ export class ShellEntity {
 
     if (shouldStrobe) {
       // High-frequency glittering strobe sparkle on the leading comet star head
+      const phaseCfg = FIREWORK_CONFIG.SHELL_COMET_PHASES || {};
+      const flashScaleMin = phaseCfg.strobeFlashScaleMin ?? 0.95;
+      const flashScaleMax = phaseCfg.strobeFlashScaleMax ?? 1.22;
+      const dimScale = phaseCfg.strobeDimScale ?? 0.38;
+      const flashOpacity = phaseCfg.strobeFlashOpacity ?? 0.85;
+      const dimOpacity = phaseCfg.strobeDimOpacity ?? 0.20;
       const strobeCycle = Math.sin(this.age * this.strobeSpeed + this.strobePhase);
       const isFlash = strobeCycle > 0.35;
-      const flashScale = (isFlash ? (1.8 + Math.random() * 0.8) : 0.35) * headScaleFactor;
+      const flashScale = (
+        isFlash
+          ? (flashScaleMin + Math.random() * Math.max(0, flashScaleMax - flashScaleMin))
+          : dimScale
+      ) * headScaleFactor;
 
       this.mesh.scale.setScalar(flashScale);
 
@@ -440,11 +450,11 @@ export class ShellEntity {
         if (isSparkleEndActive && isFlash) {
           this.coreMesh.material.color.setHex(0xffffff);
         }
-        this.coreMesh.material.opacity = (isFlash ? 1.0 : 0.2) * headDimFactor;
+        this.coreMesh.material.opacity = (isFlash ? flashOpacity : dimOpacity) * headDimFactor;
       }
 
       if (this.innerCoreMesh?.material) {
-        this.innerCoreMesh.material.opacity = (isFlash ? 1.0 : 0.2) * headDimFactor;
+        this.innerCoreMesh.material.opacity = (isFlash ? flashOpacity : dimOpacity) * headDimFactor;
       }
     } else {
       this.mesh.scale.setScalar(headScaleFactor * headFlickerSize);

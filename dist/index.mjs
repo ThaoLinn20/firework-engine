@@ -468,7 +468,12 @@ var t = {
 		sputterDurationMin: .035,
 		sputterDurationMax: .075,
 		sputterKickAmp: .85,
-		endFlicker: !0
+		endFlicker: !0,
+		strobeFlashScaleMin: .95,
+		strobeFlashScaleMax: 1.22,
+		strobeDimScale: .38,
+		strobeFlashOpacity: .85,
+		strobeDimOpacity: .2
 	},
 	SMOKE: {
 		maxGpuParticles: 35e3,
@@ -9127,34 +9132,34 @@ var H = {
 	getTrailIntensity() {
 		return this.currentTrailIntensity === void 0 ? 1 : this.currentTrailIntensity;
 	}
-	update(n) {
+	update(r) {
 		if (this.state !== t.STATE.LAUNCHING) return !1;
-		this.velocity.y += -30 * this.gravityScale * n, this.basePosition.addScaledVector(this.velocity, n), this.age += n, this.prevPosition.copy(this.mesh.position), this.prevTrailOffset.copy(this.trailOffset), this.sputterKick.lengthSq() > 1e-4 && this.sputterKick.multiplyScalar(Math.max(0, 1 - n * 3.5));
-		let r = this.getProgress();
-		if (this.hasSputter && r > this.launchEndRatio * .4) {
+		this.velocity.y += -30 * this.gravityScale * r, this.basePosition.addScaledVector(this.velocity, r), this.age += r, this.prevPosition.copy(this.mesh.position), this.prevTrailOffset.copy(this.trailOffset), this.sputterKick.lengthSq() > 1e-4 && this.sputterKick.multiplyScalar(Math.max(0, 1 - r * 3.5));
+		let i = this.getProgress();
+		if (this.hasSputter && i > this.launchEndRatio * .4) {
 			if (this.isSputtering) {
-				if (this.currentSputterRemaining -= n, this.currentSputterRemaining <= 0) {
+				if (this.currentSputterRemaining -= r, this.currentSputterRemaining <= 0) {
 					this.isSputtering = !1, this.sputterTimer = 0, this.nextSputterTime = this.sputterIntervalMin + Math.random() * (this.sputterIntervalMax - this.sputterIntervalMin), this.spinAngle += (.6 + Math.random() * .9) * Math.PI * (Math.random() < .5 ? 1 : -1), this.driftPhaseX = Math.random() * Math.PI * 2, this.driftPhaseZ = Math.random() * Math.PI * 2, this.harmonicPhase = Math.random() * Math.PI * 2;
 					let e = this.sputterKickAmp * this.wobbleMaxAmp, t = Math.random() * Math.PI * 2;
 					this.sputterKick.set(Math.cos(t) * e, 0, Math.sin(t) * e);
 				}
-			} else this.sputterTimer += n, this.sputterTimer >= this.nextSputterTime && (this.isSputtering = !0, this.currentSputterRemaining = this.sputterDurationMin + Math.random() * (this.sputterDurationMax - this.sputterDurationMin));
+			} else this.sputterTimer += r, this.sputterTimer >= this.nextSputterTime && (this.isSputtering = !0, this.currentSputterRemaining = this.sputterDurationMin + Math.random() * (this.sputterDurationMax - this.sputterDurationMin));
 		}
-		let i = 1;
+		let a = 1;
 		if (this.shellType === "floral-child") {
-			if (r > .85) {
-				let t = (r - .85) / .15;
-				i = e.MathUtils.lerp(1, .25, t);
-			} else i = 1;
-		} else if (r < this.launchEndRatio) {
-			let t = r / Math.max(.01, this.launchEndRatio);
-			i = e.MathUtils.lerp(this.launchStartIntensity, 1, t);
-		} else if (r < this.endFadeStart) i = 1;
+			if (i > .85) {
+				let t = (i - .85) / .15;
+				a = e.MathUtils.lerp(1, .25, t);
+			} else a = 1;
+		} else if (i < this.launchEndRatio) {
+			let t = i / Math.max(.01, this.launchEndRatio);
+			a = e.MathUtils.lerp(this.launchStartIntensity, 1, t);
+		} else if (i < this.endFadeStart) a = 1;
 		else {
-			let t = e.MathUtils.clamp((r - this.endFadeStart) / Math.max(.01, 1 - this.endFadeStart), 0, 1);
-			i = e.MathUtils.lerp(1, this.endTargetIntensity, t), this.endFlicker && this.endTargetIntensity === 0 && t < .85 && Math.sin(this.age * 36) < -.3 && (i = 0);
+			let t = e.MathUtils.clamp((i - this.endFadeStart) / Math.max(.01, 1 - this.endFadeStart), 0, 1);
+			a = e.MathUtils.lerp(1, this.endTargetIntensity, t), this.endFlicker && this.endTargetIntensity === 0 && t < .85 && Math.sin(this.age * 36) < -.3 && (a = 0);
 		}
-		if (this.isSputtering && (i = 0), this.currentTrailIntensity = i, this.isWiggleTrail) {
+		if (this.isSputtering && (a = 0), this.currentTrailIntensity = a, this.isWiggleTrail) {
 			let e = Math.min(1, this.age / .14), t = this.wigglePlaneAngle + this.wiggleTurnRate * this.age, n = (Math.sin(this.age * this.wiggleFreq + this.wigglePhase1) * this.wiggleAmp + Math.sin(this.age * this.wiggleFreq * .53 + this.wigglePhase2) * (this.wiggleAmp * .38)) * e, r = Math.cos(t) * n, i = Math.sin(t) * n;
 			if (this.wiggleHasTwist) {
 				let t = Math.max(0, Math.sin(this.age * this.wiggleTwistCycleFreq + this.wiggleTwistPhase)) ** 4 * e;
@@ -9166,20 +9171,20 @@ var H = {
 			this.trailOffset.set(0, 0, 0), this.mesh.position.set(this.basePosition.x + r, this.basePosition.y, this.basePosition.z + i);
 		} else if (this.wobbleEnabled) {
 			let e = 1 + this.speedModulationAmp * Math.sin(this.age * 12 + this.phaseMod1) + this.speedModulationAmp * .6 * Math.cos(this.age * 5.5 + this.phaseMod2);
-			this.spinAngle += this.spinDirection * this.wobbleFreq * e * n;
-			let t = Math.sin(Math.PI * r), i = this.wobbleMaxAmp * (.28 + (this.midWobbleBoost - .28) * t ** .9), a = 1 + .18 * Math.sin(this.spinAngle * .45 + this.jitterPhase1) + .12 * Math.cos(this.age * 15 + this.jitterPhase2), o = i * Math.max(.25, a), s = this.spinAngle * this.harmonicMultiplier + this.harmonicPhase, c = o * this.harmonicRatio, l = o * (1 + this.eccentricity), u = o * (1 - this.eccentricity), d = Math.sin(this.age * 3.8 + this.driftPhaseX) * (this.axisDriftAmp * t), f = Math.cos(this.age * 3.2 + this.driftPhaseZ) * (this.axisDriftAmp * t), p = Math.cos(this.spinAngle) * l + Math.sin(s) * c + d + this.sputterKick.x, m = Math.sin(this.spinAngle) * u + Math.cos(s) * c + f + this.sputterKick.z;
+			this.spinAngle += this.spinDirection * this.wobbleFreq * e * r;
+			let t = Math.sin(Math.PI * i), n = this.wobbleMaxAmp * (.28 + (this.midWobbleBoost - .28) * t ** .9), a = 1 + .18 * Math.sin(this.spinAngle * .45 + this.jitterPhase1) + .12 * Math.cos(this.age * 15 + this.jitterPhase2), o = n * Math.max(.25, a), s = this.spinAngle * this.harmonicMultiplier + this.harmonicPhase, c = o * this.harmonicRatio, l = o * (1 + this.eccentricity), u = o * (1 - this.eccentricity), d = Math.sin(this.age * 3.8 + this.driftPhaseX) * (this.axisDriftAmp * t), f = Math.cos(this.age * 3.2 + this.driftPhaseZ) * (this.axisDriftAmp * t), p = Math.cos(this.spinAngle) * l + Math.sin(s) * c + d + this.sputterKick.x, m = Math.sin(this.spinAngle) * u + Math.cos(s) * c + f + this.sputterKick.z;
 			this.trailOffset.set(p, 0, m);
 		} else this.trailOffset.set(0, 0, 0);
 		this.isWiggleTrail || this.mesh.position.copy(this.basePosition);
-		let a = !!(this.preset?.sparkleAtEnd && r > .6), o = this.isStrobe && !this.preset?.sparkleAtEnd || a, s = e.MathUtils.clamp((r - .58) / .42, 0, 1), c = e.MathUtils.lerp(1, .12, s * s), l = e.MathUtils.lerp(1, .52, s);
-		this.headFlickerTimer += n, this.headFlickerTimer >= this.headFlickerInterval && (this.headFlickerTimer = 0, this.headFlickerInterval = .024 + Math.random() * .072, this.headFlickerTarget = .74 + Math.random() * .44);
-		let u = Math.min(1, n * 28);
-		this.headFlickerValue = e.MathUtils.lerp(this.headFlickerValue, this.headFlickerTarget, u);
-		let d = 1 + .07 * Math.sin(this.age * this.headFlickerFreq1 + this.headFlickerPhase1) + .05 * Math.sin(this.age * this.headFlickerFreq2 + this.headFlickerPhase2), f = e.MathUtils.clamp(this.headFlickerValue * d, .66, 1.24), p = e.MathUtils.lerp(.9, 1.12, (f - .66) / .58);
-		if (this.launchHeadBrightness = c * f, o) {
-			let e = Math.sin(this.age * this.strobeSpeed + this.strobePhase) > .35, t = (e ? 1.8 + Math.random() * .8 : .35) * l;
-			this.mesh.scale.setScalar(t), this.coreMesh.material && (a && e && this.coreMesh.material.color.setHex(16777215), this.coreMesh.material.opacity = (e ? 1 : .2) * c), this.innerCoreMesh?.material && (this.innerCoreMesh.material.opacity = (e ? 1 : .2) * c);
-		} else this.mesh.scale.setScalar(l * p), this.coreMesh.material && (this.coreMesh.material.opacity = c * f), this.innerCoreMesh?.material && (this.innerCoreMesh.material.opacity = c * f);
+		let o = !!(this.preset?.sparkleAtEnd && i > .6), s = this.isStrobe && !this.preset?.sparkleAtEnd || o, c = e.MathUtils.clamp((i - .58) / .42, 0, 1), l = e.MathUtils.lerp(1, .12, c * c), u = e.MathUtils.lerp(1, .52, c);
+		this.headFlickerTimer += r, this.headFlickerTimer >= this.headFlickerInterval && (this.headFlickerTimer = 0, this.headFlickerInterval = .024 + Math.random() * .072, this.headFlickerTarget = .74 + Math.random() * .44);
+		let d = Math.min(1, r * 28);
+		this.headFlickerValue = e.MathUtils.lerp(this.headFlickerValue, this.headFlickerTarget, d);
+		let f = 1 + .07 * Math.sin(this.age * this.headFlickerFreq1 + this.headFlickerPhase1) + .05 * Math.sin(this.age * this.headFlickerFreq2 + this.headFlickerPhase2), p = e.MathUtils.clamp(this.headFlickerValue * f, .66, 1.24), m = e.MathUtils.lerp(.9, 1.12, (p - .66) / .58);
+		if (this.launchHeadBrightness = l * p, s) {
+			let e = n.SHELL_COMET_PHASES || {}, t = e.strobeFlashScaleMin ?? .95, r = e.strobeFlashScaleMax ?? 1.22, i = e.strobeDimScale ?? .38, a = e.strobeFlashOpacity ?? .85, s = e.strobeDimOpacity ?? .2, c = Math.sin(this.age * this.strobeSpeed + this.strobePhase) > .35, d = (c ? t + Math.random() * Math.max(0, r - t) : i) * u;
+			this.mesh.scale.setScalar(d), this.coreMesh.material && (o && c && this.coreMesh.material.color.setHex(16777215), this.coreMesh.material.opacity = (c ? a : s) * l), this.innerCoreMesh?.material && (this.innerCoreMesh.material.opacity = (c ? a : s) * l);
+		} else this.mesh.scale.setScalar(u * m), this.coreMesh.material && (this.coreMesh.material.opacity = l * p), this.innerCoreMesh?.material && (this.innerCoreMesh.material.opacity = l * p);
 		return this.canBurst();
 	}
 	canBurst() {

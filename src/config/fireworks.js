@@ -648,7 +648,13 @@ export const FIREWORK_CONFIG = {
     // Biên độ cú giật lệch hướng sau mỗi nhịp đứt quãng (tạo vết gãy lệch đường chân thực)
     sputterKickAmp: 0.85,
     // Bập bùng nhấp nháy trước khi tắt hẳn ở giai đoạn cuối
-    endFlicker: true
+    endFlicker: true,
+    // Kích thước và độ sáng chớp strobe khi shell bay lên
+    strobeFlashScaleMin: 0.95,
+    strobeFlashScaleMax: 1.22,
+    strobeDimScale: 0.38,
+    strobeFlashOpacity: 0.85,
+    strobeDimOpacity: 0.20
   },
 
   // Cấu hình tập trung cho hệ thống khói (Smoke Simulation)
