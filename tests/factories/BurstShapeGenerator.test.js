@@ -209,4 +209,49 @@ describe('BurstShapeGenerator', () => {
     expect(maxLateral).toBeGreaterThan(0.5);
     expect(maxLateral - minLateral).toBeGreaterThan(0.25);
   });
+
+  it('should generate unit vectors for sphere_meridians sharing 2 unique poles without pole duplication', () => {
+    expect(BurstShapeGenerator.resolveShape('sphere_meridians')).toBe('sphere_meridians');
+    expect(BurstShapeGenerator.resolveShape('sphere-meridians')).toBe('sphere_meridians');
+
+    const totalCount = 122;
+    const ringCount = 5;
+    const vectors = [];
+
+    for (let i = 0; i < totalCount; i++) {
+      const dir = BurstShapeGenerator.direction(
+        'sphere_meridians',
+        0,
+        i,
+        totalCount,
+        { ringCount }
+      );
+      expect(dir).toBeDefined();
+      expect(Number.isFinite(dir.x)).toBe(true);
+      expect(Number.isFinite(dir.y)).toBe(true);
+      expect(Number.isFinite(dir.z)).toBe(true);
+      expect(dir.length()).toBeCloseTo(1.0, 5);
+      expect(dir.ringCount).toBe(ringCount);
+      expect(dir.ringIndex).toBeGreaterThanOrEqual(0);
+      expect(dir.ringIndex).toBeLessThan(ringCount);
+      vectors.push(dir);
+    }
+
+    // Exactly 1 North pole and 1 South pole (zero pole duplication)
+    const northPoles = vectors.filter((v) => v.y > 0.9999);
+    const southPoles = vectors.filter((v) => v.y < -0.9999);
+    expect(northPoles).toHaveLength(1);
+    expect(southPoles).toHaveLength(1);
+
+    const uniqueRings = new Set(vectors.map((v) => v.ringIndex));
+    expect(uniqueRings.size).toBe(ringCount);
+
+    // Boundary counts (1, 2, and ringCount = 1)
+    for (const smallCount of [1, 2, 7]) {
+      for (let i = 0; i < smallCount; i++) {
+        const v = BurstShapeGenerator.direction('sphere_meridians', 0, i, smallCount, { ringCount: 1 });
+        expect(v.length()).toBeCloseTo(1.0, 5);
+      }
+    }
+  });
 });

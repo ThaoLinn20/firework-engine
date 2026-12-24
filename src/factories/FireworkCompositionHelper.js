@@ -21,6 +21,7 @@ export const AVAILABLE_SHAPES = [
   'sphere_uniform',
   'egg',
   'sphere_rings',
+  'sphere_meridians',
   'horsetail',
   'text_word'
 ];

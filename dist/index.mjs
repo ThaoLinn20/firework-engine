@@ -5111,6 +5111,7 @@ var w = class {
 			case "sphere_uniform":
 			case "egg":
 			case "sphere_rings":
+			case "sphere_meridians":
 			case "horsetail":
 			case "text_word": return e;
 			case "text-word":
@@ -5118,6 +5119,7 @@ var w = class {
 			case "horsetail_waterfall":
 			case "waterfall": return "horsetail";
 			case "sphere-rings": return "sphere_rings";
+			case "sphere-meridians": return "sphere_meridians";
 			case "sphere-uniform": return "sphere_uniform";
 			case "sparkling-comet-branches":
 			case "sparklingCometBranches": return "sparkling-branches";
@@ -5259,6 +5261,28 @@ var w = class {
 			}
 			let p = l[d] || Math.max(1, t), m = r - f, h = u[d], g = Math.cos(h), _ = Math.sin(h), v = d * 1.6180339887, y = m / Math.max(1, p) * Math.PI * 2 + v, b = 1 + (Math.random() - .5) * .02, x = new e.Vector3(g * Math.cos(y) * b, _, g * Math.sin(y) * b);
 			return x.ringIndex = d, x.ringCount = o, x.latitude = h, x;
+		}
+		if (t === "sphere_meridians" || t === "sphere-meridians") {
+			let t = Math.max(1, i), n = a?.cascadeRings ?? a?.ringCount ?? 5, o = Math.max(1, Math.round(Number(n) || 5));
+			if (t === 1 || r === 0) {
+				let t = new e.Vector3(0, 1, 0);
+				return t.ringIndex = 0, t.ringCount = o, t;
+			}
+			if (r === 1) {
+				let t = new e.Vector3(0, -1, 0);
+				return t.ringIndex = 0, t.ringCount = o, t;
+			}
+			let s = t - 2, c = o * 2, l = Math.floor(s / c), u = s % c, d = r - 2, f = 0, p = 0, m = 1, h = 0;
+			for (let e = 0; e < c; e++) {
+				let t = l + +(e < u);
+				if (d < f + t || e === c - 1) {
+					p = e, m = Math.max(1, t), h = d - f;
+					break;
+				}
+				f += t;
+			}
+			let g = p % o, _ = p >= o, v = g / o * Math.PI + (_ ? Math.PI : 0), y = (h + 1) / (m + 1) * Math.PI, b = Math.sin(y), x = new e.Vector3(b * Math.cos(v), Math.cos(y), b * Math.sin(v));
+			return x.ringIndex = g, x.ringCount = o, x;
 		}
 		if (t === "sphere_uniform" || t === "sphere-uniform") {
 			let t = Math.max(1, i), n = Math.PI * (3 - Math.sqrt(5)), a = 1 - (2 * r + 1) / t, o = Math.sqrt(Math.max(0, 1 - a * a)), s = r * n, c = Math.cos(s) * o, l = Math.sin(s) * o;
@@ -6330,6 +6354,7 @@ var O = n.BURST.baseDrag ?? 2.2, k = n.SYSTEM.baseBurstPointSize ?? 18, A = clas
 	"sphere_uniform",
 	"egg",
 	"sphere_rings",
+	"sphere_meridians",
 	"horsetail",
 	"text_word"
 ], M = /* @__PURE__ */ "standard.flow.willow.falling-leaves.falling-comets.falling-comets-glitter.snow.wave.galaxy-spin.bouquet-comet.comet-ring.crysanthemum-trail.crysanthemum-smoke.crysanthemum-spiral.crysanthemum-spiral-v2.sparking.sparking-v2.swimming-star.ghost-kamuro.double-helix.crossette.sparkle-trail.sparkling-branch-comet.tadpole-spiral.crysanthemum_discrete_trail.sphere_rings_wave.horsetail.text_word".split("."), N = [
@@ -7374,7 +7399,7 @@ var H = {
 			H.Gold,
 			H.White,
 			H.Blue
-		], this.shapeRegistry = /* @__PURE__ */ new Set(/* @__PURE__ */ "sphere.ring.heart.willow.willow-up.willow-arch.star.lightning.oval.flower.cat.fish.smiley.half-flash.split-flash.galaxy.upward-spray.double-helix.sparkling-branches.sphere_uniform.sphere-uniform.egg.sphere_rings.horsetail.text_word.text-word".split(".")), this.effectRegistry = /* @__PURE__ */ new Set(/* @__PURE__ */ "standard.crackle.flow.snow.wave.flower.floral.falling-leaves.falling-comets.falling-comets-glitter.crysanthemum-trail.crysanthemum-smoke.crysanthemum-spiral.crysanthemum-spiral-v2.crysanthemum-cc.crysanthemum_discrete_trail.crysanthemum-discrete-trail.ghost.ghost-kamuro.galaxy-spin.comet-ring.bouquet-comet.willow.sparking.sparking-v2.swimming-star.double-helix.strobe.heart.oval.no-trail.notrail.no-burst.crossette.sparkle-trail.sparkle-apex.sparkling-branch-comet.tadpole-spiral.sphere_rings_wave.sphere-rings-wave.horsetail.horsetail_waterfall".split(".")), this.presetMenuEntries = [
+		], this.shapeRegistry = /* @__PURE__ */ new Set(/* @__PURE__ */ "sphere.ring.heart.willow.willow-up.willow-arch.star.lightning.oval.flower.cat.fish.smiley.half-flash.split-flash.galaxy.upward-spray.double-helix.sparkling-branches.sphere_uniform.sphere-uniform.egg.sphere_rings.sphere_meridians.sphere-meridians.horsetail.text_word.text-word".split(".")), this.effectRegistry = /* @__PURE__ */ new Set(/* @__PURE__ */ "standard.crackle.flow.snow.wave.flower.floral.falling-leaves.falling-comets.falling-comets-glitter.crysanthemum-trail.crysanthemum-smoke.crysanthemum-spiral.crysanthemum-spiral-v2.crysanthemum-cc.crysanthemum_discrete_trail.crysanthemum-discrete-trail.ghost.ghost-kamuro.galaxy-spin.comet-ring.bouquet-comet.willow.sparking.sparking-v2.swimming-star.double-helix.strobe.heart.oval.no-trail.notrail.no-burst.crossette.sparkle-trail.sparkle-apex.sparkling-branch-comet.tadpole-spiral.sphere_rings_wave.sphere-rings-wave.horsetail.horsetail_waterfall".split(".")), this.presetMenuEntries = [
 			{
 				key: "random",
 				label: "Random"
@@ -10442,9 +10467,9 @@ var Ue = new e.Vector3(), We = new e.Vector3(), Ge = new e.Vector3(), Ke = new e
 			} else {
 				V = w.direction(s, g, u, f, i ? a : I), ie = V.clone();
 				let e = W && (G === "parallel-rings" || G === "parallel_rings" || G === "parallel-rings-top-down" || G === "parallel_rings_top_down" || G === "parallel-rings-bottom-up" || G === "parallel_rings_bottom_up" || G === "parallel-rings-equator-out" || G === "parallel_rings_equator_out" || G === "left-to-right" || G === "right-to-left" || G === "diagonal-down" || G === "diagonal-up" || G === "custom-angle" || G === "custom_angle" || G === "random" || G === "random-direction" || G === "random_direction" || G === "random-shuffle" || G === "random_shuffle" || G === "random-rings");
-				N = w.hasCustomShapeTransform(a) ? V.clone() : s === "willow-arch" || s === "willow-up" ? V.applyQuaternion(_) : s === "sphere_rings" || s === "sphere-rings" || e ? V.applyQuaternion(ue).applyQuaternion(_) : s === "heart" || s === "text_word" ? V.clone() : V.applyQuaternion(h);
+				N = w.hasCustomShapeTransform(a) ? V.clone() : s === "willow-arch" || s === "willow-up" ? V.applyQuaternion(_) : s === "sphere_rings" || s === "sphere-rings" || s === "sphere_meridians" || s === "sphere-meridians" || e ? V.applyQuaternion(ue).applyQuaternion(_) : s === "heart" || s === "text_word" ? V.clone() : V.applyQuaternion(h);
 			}
-			let ve = w.hasCustomShapeTransform(a), ye = !i && I?.shapeRenderMode === "outline" && (s === "ring" || s === "heart" || s === "star") || s === "half-flash" || s === "split-flash" || s === "galaxy" || s === "egg" || s === "sphere_rings" || s === "text_word";
+			let ve = w.hasCustomShapeTransform(a), ye = !i && I?.shapeRenderMode === "outline" && (s === "ring" || s === "heart" || s === "star") || s === "half-flash" || s === "split-flash" || s === "galaxy" || s === "egg" || s === "sphere_rings" || s === "sphere_meridians" || s === "text_word";
 			ye || N.normalize(), ve && w.applyShapeTransform(N, a);
 			let be = .9 + Math.random() * .2, xe = .5 + Math.random() * .8, Se = .34 + Math.random() * .18, Ce = T.getDynamicsProfile(p, s, i ? a : I), J = Ce?.baseSpeed ?? Me, we;
 			if (i) we = J * Se;
@@ -10454,18 +10479,18 @@ var Ue = new e.Vector3(), We = new e.Vector3(), Ge = new e.Vector3(), Ke = new e
 				(a?.shellType === "ring" || a?.shellType === "ringV2" || a?.shellType === "ring_v2") && (e = .015), we = J * (1 + (Math.random() - .5) * e);
 			} else if (s === "galaxy") we = J * (1.15 + Math.random() * .2);
 			else if (s === "egg") we = J * (.96 + Math.random() * .08);
-			else if (s === "sphere_rings") we = J * (.98 + (Math.random() - .5) * .04);
+			else if (s === "sphere_rings" || s === "sphere_meridians") we = J * (.98 + (Math.random() - .5) * .04);
 			else if (s === "horsetail" || s === "waterfall") {
 				let e = Math.max(f, 1);
 				we = J * (.9 + (u + .5) / e * .2 + (Math.random() - .5) * .05);
 			} else we = s === "sphere" || s === "half-flash" || s === "split-flash" ? J * (s === "half-flash" || s === "split-flash" ? .97 + Math.random() * .06 : be) : J * xe;
-			let Te = Math.max(.6, Math.min(6, a?.shellSize ?? 1)), Ee = !W && (a?.shellType === "strobeDyingEmbers" && Math.random() < .5 || Math.random() < .05), De = Ce?.speedJitter ?? Fe, Oe = s === "text_word" || s === "sphere_rings" || s === "sphere-rings" ? 1 : 1 + (Math.random() - .5) * (De * 2), ke = ae ? n.BURST?.apexSpeedMultiplier ?? 3 : 1, Ae = U ? (n.DYNAMICS_PROFILES?.floating?.baseSpeed ?? 36) / (n.BURST?.baseSpeed ?? 74) : 1, je = we * (ye ? 1.15 : 1) * Te * Oe * (Ee ? .85 : 1) * ke * Ae, Pe = N.clone().normalize(), Re = N.multiplyScalar(je), ze = x;
+			let Te = Math.max(.6, Math.min(6, a?.shellSize ?? 1)), Ee = !W && (a?.shellType === "strobeDyingEmbers" && Math.random() < .5 || Math.random() < .05), De = Ce?.speedJitter ?? Fe, Oe = s === "text_word" || s === "sphere_rings" || s === "sphere-rings" || s === "sphere_meridians" || s === "sphere-meridians" ? 1 : 1 + (Math.random() - .5) * (De * 2), ke = ae ? n.BURST?.apexSpeedMultiplier ?? 3 : 1, Ae = U ? (n.DYNAMICS_PROFILES?.floating?.baseSpeed ?? 36) / (n.BURST?.baseSpeed ?? 74) : 1, je = we * (ye ? 1.15 : 1) * Te * Oe * (Ee ? .85 : 1) * ke * Ae, Pe = N.clone().normalize(), Re = N.multiplyScalar(je), ze = x;
 			if (i) {
 				let t = new e.Color(Le[Math.random() * Le.length | 0]);
 				ze = (a?.pistilColor ? new e.Color(a.pistilColor) : t).lerp(S, .08 + Math.random() * .12);
 			} else if (p === "ghost") ze = Pe.x * C.ghostAxis.x + Pe.y * C.ghostAxis.y + Pe.z * C.ghostAxis.z < 0 ? x : O;
 			else if (p === "crysanthemum-cc") ze = x;
-			else if (s === "sphere_rings" && V?.ringIndex !== void 0) {
+			else if ((s === "sphere_rings" || s === "sphere_meridians") && V?.ringIndex !== void 0) {
 				if (a?.ringColors && Array.isArray(a.ringColors) && a.ringColors.length > 0) {
 					let t = a.ringColors[V.ringIndex % a.ringColors.length];
 					ze = new e.Color(t);
@@ -10543,7 +10568,7 @@ var Ue = new e.Vector3(), We = new e.Vector3(), Ge = new e.Vector3(), Ke = new e
 				effectType: E ? "ghost" : D ? "crysanthemum-cc" : p,
 				crackle: !a?.isNestedChild && !Ee && (d || p === "crackle"),
 				crackleTriggered: !1,
-				phase: s === "sphere_rings" && V?.ringIndex !== void 0 && V?.ringIndex !== null ? V.ringIndex * .75 : C.phase ? C.phase[r] : 0,
+				phase: (s === "sphere_rings" || s === "sphere_meridians") && V?.ringIndex !== void 0 && V?.ringIndex !== null ? V.ringIndex * .75 : C.phase ? C.phase[r] : 0,
 				preset: a,
 				heightProfile: v,
 				effectState: C,

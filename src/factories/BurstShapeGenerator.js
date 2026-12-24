@@ -133,6 +133,7 @@ export class BurstShapeGenerator {
       case 'sphere_uniform':
       case 'egg':
       case 'sphere_rings':
+      case 'sphere_meridians':
       case 'horsetail':
       case 'text_word':
         return shellType;
@@ -144,6 +145,8 @@ export class BurstShapeGenerator {
         return 'horsetail';
       case 'sphere-rings':
         return 'sphere_rings';
+      case 'sphere-meridians':
+        return 'sphere_meridians';
       case 'sphere-uniform':
         return 'sphere_uniform';
       case 'sparkling-comet-branches':
@@ -676,6 +679,65 @@ export class BurstShapeGenerator {
       vec.ringIndex = ringIndex;
       vec.ringCount = ringCount;
       vec.latitude = lat;
+      return vec;
+    }
+
+    if (shape === 'sphere_meridians' || shape === 'sphere-meridians') {
+      const safeCount = Math.max(1, count);
+      const rawRingCount = preset?.cascadeRings ?? preset?.ringCount ?? 5;
+      const ringCount = Math.max(
+        1,
+        Math.round(Number(rawRingCount) || 5)
+      );
+
+      if (safeCount === 1 || index === 0) {
+        const north = new THREE.Vector3(0, 1, 0);
+        north.ringIndex = 0;
+        north.ringCount = ringCount;
+        return north;
+      }
+
+      if (index === 1) {
+        const south = new THREE.Vector3(0, -1, 0);
+        south.ringIndex = 0;
+        south.ringCount = ringCount;
+        return south;
+      }
+
+      const remaining = safeCount - 2;
+      const arcCount = ringCount * 2;
+      const basePerArc = Math.floor(remaining / arcCount);
+      const extraArcs = remaining % arcCount;
+      const arcOffset = index - 2;
+
+      let cursor = 0;
+      let arcIndex = 0;
+      let arcTotal = 1;
+      let arcParticleIdx = 0;
+      for (let a = 0; a < arcCount; a++) {
+        const cnt = basePerArc + (a < extraArcs ? 1 : 0);
+        if (arcOffset < cursor + cnt || a === arcCount - 1) {
+          arcIndex = a;
+          arcTotal = Math.max(1, cnt);
+          arcParticleIdx = arcOffset - cursor;
+          break;
+        }
+        cursor += cnt;
+      }
+
+      const ringIndex = arcIndex % ringCount;
+      const isOppositeHalf = arcIndex >= ringCount;
+      const phi = (ringIndex / ringCount) * Math.PI + (isOppositeHalf ? Math.PI : 0);
+      const theta = ((arcParticleIdx + 1) / (arcTotal + 1)) * Math.PI;
+
+      const sinTheta = Math.sin(theta);
+      const vec = new THREE.Vector3(
+        sinTheta * Math.cos(phi),
+        Math.cos(theta),
+        sinTheta * Math.sin(phi)
+      );
+      vec.ringIndex = ringIndex;
+      vec.ringCount = ringCount;
       return vec;
     }
 

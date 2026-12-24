@@ -44,6 +44,8 @@ export class ShellPresetFactory {
       'sphere-uniform',
       'egg',
       'sphere_rings',
+      'sphere_meridians',
+      'sphere-meridians',
       'horsetail',
       'text_word',
       'text-word'

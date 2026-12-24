@@ -2490,6 +2490,8 @@ export class FireworkSystem {
         } else if (
           particleShape === 'sphere_rings'
           || particleShape === 'sphere-rings'
+          || particleShape === 'sphere_meridians'
+          || particleShape === 'sphere-meridians'
           || isParallelCascade
         ) {
           direction = rawDir.applyQuaternion(waveQuat).applyQuaternion(burstYawQuat);
@@ -2499,7 +2501,7 @@ export class FireworkSystem {
       }
 
       const hasCustomShapeTransform = BurstShapeGenerator.hasCustomShapeTransform(preset);
-      const useContourMagnitude = (!isCoreParticle && ringPreset?.shapeRenderMode === 'outline' && (particleShape === 'ring' || particleShape === 'heart' || particleShape === 'star')) || (particleShape === 'half-flash') || (particleShape === 'split-flash') || (particleShape === 'galaxy') || (particleShape === 'egg') || (particleShape === 'sphere_rings') || (particleShape === 'text_word');
+      const useContourMagnitude = (!isCoreParticle && ringPreset?.shapeRenderMode === 'outline' && (particleShape === 'ring' || particleShape === 'heart' || particleShape === 'star')) || (particleShape === 'half-flash') || (particleShape === 'split-flash') || (particleShape === 'galaxy') || (particleShape === 'egg') || (particleShape === 'sphere_rings') || (particleShape === 'sphere_meridians') || (particleShape === 'text_word');
       if (!useContourMagnitude) {
         direction.normalize();
       }
@@ -2543,7 +2545,7 @@ export class FireworkSystem {
       } else if (particleShape === 'egg') {
         const eggSpeedBand = 0.96 + Math.random() * 0.08;
         baseSpeed = profileBaseSpeed * eggSpeedBand;
-      } else if (particleShape === 'sphere_rings') {
+      } else if (particleShape === 'sphere_rings' || particleShape === 'sphere_meridians') {
         const ringsSpeedBand = 0.98 + (Math.random() - 0.5) * 0.04;
         baseSpeed = profileBaseSpeed * ringsSpeedBand;
       } else if (particleShape === 'horsetail' || particleShape === 'waterfall') {
@@ -2575,7 +2577,9 @@ export class FireworkSystem {
       const speedJitterScale = (
         particleShape === 'text_word' ||
         particleShape === 'sphere_rings' ||
-        particleShape === 'sphere-rings'
+        particleShape === 'sphere-rings' ||
+        particleShape === 'sphere_meridians' ||
+        particleShape === 'sphere-meridians'
       )
         ? 1.0
         : (1.0 + (Math.random() - 0.5) * (speedJitter * 2));
@@ -2617,7 +2621,7 @@ export class FireworkSystem {
         }
       } else if (normalizedEffect === 'crysanthemum-cc') {
         particleColor = burstColor;
-      } else if (particleShape === 'sphere_rings' && rawDir?.ringIndex !== undefined) {
+      } else if ((particleShape === 'sphere_rings' || particleShape === 'sphere_meridians') && rawDir?.ringIndex !== undefined) {
         if (preset?.ringColors && Array.isArray(preset.ringColors) && preset.ringColors.length > 0) {
           const ringColorHex = preset.ringColors[rawDir.ringIndex % preset.ringColors.length];
           particleColor = new THREE.Color(ringColorHex);
@@ -2826,7 +2830,7 @@ export class FireworkSystem {
           && !isDyingEmber
           && (crackleEnabled || normalizedEffect === 'crackle'),
         crackleTriggered: false,
-        phase: (particleShape === 'sphere_rings' && rawDir?.ringIndex !== undefined && rawDir?.ringIndex !== null)
+        phase: ((particleShape === 'sphere_rings' || particleShape === 'sphere_meridians') && rawDir?.ringIndex !== undefined && rawDir?.ringIndex !== null)
           ? rawDir.ringIndex * 0.75
           : (effectState.phase ? effectState.phase[i] : 0),
         preset,
