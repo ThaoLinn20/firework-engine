@@ -71,12 +71,14 @@ describe('Spiral Comet preset and physics', () => {
     randSpy.mockRestore();
 
     // Deterministic 50% start ratio: ascentDuration = 60 / 30 = 2.0s -> spiral starts at 1.0s
+    const fixedRand = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const delayedComet = new CometEntity({
       position: new THREE.Vector3(0, 0, 0),
       velocity: new THREE.Vector3(0, 60, 0),
       color: new THREE.Color(0xffd700),
       preset: { ...preset, spiralStartRatio: 0.5 }
     });
+    fixedRand.mockRestore();
 
     // At launch (t = 0), zero lateral offset
     expect(delayedComet.mesh.position.distanceTo(delayedComet.ballisticPosition)).toBeLessThan(1e-6);
