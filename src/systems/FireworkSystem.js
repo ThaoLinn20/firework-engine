@@ -4467,10 +4467,7 @@ export class FireworkSystem {
                 ? (windCfg?.windInfluenceFloating ?? (0.45 * windCouplingScale))
                 : (windCfg?.windInfluenceLatePhase ?? (0.56 * windCouplingScale))));
 
-          const windAlpha = Math.min(
-            1.0,
-            deltaTime * baseWindInfluence
-          );
+          const windAlpha = 1.0 - Math.exp(-baseWindInfluence * deltaTime);
           p.velocity.x = THREE.MathUtils.lerp(
             p.velocity.x,
             wind.x,

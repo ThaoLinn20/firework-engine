@@ -789,6 +789,7 @@ export class CometSystem {
       const cometPreset = {
         ...(hasStrobeTag ? { ...finalPreset, isStrobeStar: (i < strobeCount) } : finalPreset),
         ...(isDetachedCluster ? { detachedHeadScale: starHeadScale } : {}),
+        ...(isDetachedTextWord ? { isDetachedTextWord: true } : {}),
         _secondBurstAssignment: secondBurstMap.get(i) || null,
         ...(isNoTrailConeCluster ? {
           _clusterShellId: clusterShellId,

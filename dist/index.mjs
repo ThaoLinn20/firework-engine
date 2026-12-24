@@ -830,6 +830,12 @@ var t = {
 		trailOpacity: .85,
 		maxStepSpacing: .5
 	},
+	WIND: {
+		trailWindScale: 1,
+		cometLaunchWindDrag: .08,
+		cometDecayWindCoupling: .45,
+		shellWindFactor: 0
+	},
 	COMET_DETACHED_TEXT: {
 		defaultWord: "HELLO",
 		defaultScale: .38,
@@ -9281,7 +9287,7 @@ var K = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion(),
 			let e = n.COMET_LAUNCH_TRAIL || {}, t = e.apexDriftAmpMin ?? 1.6, r = e.apexDriftAmpMax ?? 3;
 			this.apexDriftAngle = Math.random() * Math.PI * 2, this.apexDriftAmp = t + Math.random() * Math.max(0, r - t);
 		}
-		if (this.isSpiralComet = !!(o?.spiralComet || o?.shellType === "comet_spiral"), this.isSpiralComet) {
+		if (this.isSpiralComet = !!(o?.spiralComet || o?.shellType === "comet_spiral"), this.isTextWordComet = !!(o?.isDetachedTextWord || o?.shapeType === "text_word"), this.isSpiralComet) {
 			let t = n.COMET_SPIRAL || {}, r = t.radiusMin ?? .95, a = t.radiusMax ?? 1.55, s = t.startRatioMin ?? 0, c = t.startRatioMax ?? .1, l = t.angularSpeedMin ?? 78, u = t.angularSpeedMax ?? 115, d = t.tailExpandSpeedMin ?? 9.5, f = t.tailExpandSpeedMax ?? 15.5, p = t.tailLifeMin ?? .85, m = t.tailLifeMax ?? 1.2;
 			this.spiralCometRadius = (r + Math.random() * Math.max(0, a - r)) * Math.max(.5, Math.sqrt(this.shellSize)), this.spiralCometAngularSpeed = l + Math.random() * Math.max(0, u - l), this.spiralCometExpandSpeed = d + Math.random() * Math.max(0, f - d), this.spiralCometTailLife = p + Math.random() * Math.max(0, m - p), this.spiralCometDir = Math.random() < .5 ? 1 : -1, this.spiralCometPhase = Math.random() * Math.PI * 2;
 			let h = o?.spiralStartRatio;
@@ -9474,10 +9480,17 @@ var K = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion(),
 		}
 		return !1;
 	}
-	update(r) {
+	update(r, i = null) {
 		if (this.state === t.STATE.DEAD) return !0;
+		let a = i || this.smokeSystem && this.smokeSystem.currentWind || h.currentWind || null;
 		if (this.state === t.STATE.LAUNCHING) {
-			if (this.prevPosition.copy(this.mesh.position), this.prevBallisticPosition.copy(this.ballisticPosition), this.prevAge = this.age, this.velocity.y += -30 * this.gravityScale * r, this.ballisticPosition.addScaledVector(this.velocity, r), this.age += r, this.isGhostFlare && this.ghostFlare.stage === "ascent" && this.age >= this.ghostFlare.darkStartTime && (this.ghostFlare.stage = "dark"), this.isTadpole) {
+			this.prevPosition.copy(this.mesh.position), this.prevBallisticPosition.copy(this.ballisticPosition), this.prevAge = this.age;
+			let e = this.isTextWordComet ? 0 : n.WIND?.cometLaunchWindDrag ?? .08;
+			if (a && e > 0) {
+				let t = Math.exp(-e * r);
+				this.velocity.x = a.x + (this.velocity.x - a.x) * t, this.velocity.z = a.z + (this.velocity.z - a.z) * t;
+			}
+			if (this.velocity.y += -30 * this.gravityScale * r, this.ballisticPosition.addScaledVector(this.velocity, r), this.age += r, this.isGhostFlare && this.ghostFlare.stage === "ascent" && this.age >= this.ghostFlare.darkStartTime && (this.ghostFlare.stage = "dark"), this.isTadpole) {
 				let e = this.preset?.maxDecayTime ?? (this.initialVy > 0 ? Math.max(.1, this.initialVy / 30) : 1.8), t = Math.min(1, this.age / e);
 				this.tadpoleProgress = t;
 				let n = .3 + .4 * Math.sin(t * Math.PI * .95), i = 1.85 * Math.PI * 2;
@@ -9525,8 +9538,12 @@ var K = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion(),
 			this.hasBurstSmoke && this.updateTrajectorySmoke(this.smokeSystem), this.velocity.y <= 0 && (this.state = t.STATE.DECAYING, this.isGhostFlare && this.synchronizedLifetime === null && (this.ghostFlare.stage === "dark" || this.ghostFlare.stage === "ascent") && (this.ghostFlare.stage = "flare", this.ghostFlare.flareTimer = 0));
 		} else if (this.state === t.STATE.DECAYING) {
 			(this.synchronizedLifetime !== null || this.isGhostFlare) && (this.age += r), this.prevPosition.copy(this.mesh.position);
-			let e = this.hasApexHang ? 4.2 : 2.6, t = this.hasApexHang ? 6.5 : 10.5;
-			this.velocity.multiplyScalar(Math.exp(-e * r)), this.velocity.y -= t * this.gravityScale * r, this.ballisticPosition.addScaledVector(this.velocity, r), this.isSpiralComet && this.spiralCometOutwardDir ? this.mesh.position.copy(this.ballisticPosition).addScaledVector(this.spiralCometOutwardDir, this.spiralCometRadius) : this.mesh.position.copy(this.ballisticPosition), this.velocity.lengthSq() > .01 && this.updateRotation(), this.isGhostFlare && this.synchronizedLifetime === null && (this.ghostFlare.stage === "dark" || this.ghostFlare.stage === "ascent") && (this.ghostFlare.stage = "flare", this.ghostFlare.flareTimer = 0);
+			let e = this.hasApexHang ? 4.2 : 2.6, t = this.hasApexHang ? 6.5 : 10.5, i = Math.exp(-e * r), o = this.isTextWordComet ? 0 : n.WIND?.cometDecayWindCoupling ?? .45;
+			if (a && o > 0) {
+				let e = a.x * o, t = a.z * o;
+				this.velocity.x = e + (this.velocity.x - e) * i, this.velocity.z = t + (this.velocity.z - t) * i;
+			} else this.velocity.x *= i, this.velocity.z *= i;
+			this.velocity.y *= i, this.velocity.y -= t * this.gravityScale * r, this.ballisticPosition.addScaledVector(this.velocity, r), this.isSpiralComet && this.spiralCometOutwardDir ? this.mesh.position.copy(this.ballisticPosition).addScaledVector(this.spiralCometOutwardDir, this.spiralCometRadius) : this.mesh.position.copy(this.ballisticPosition), this.velocity.lengthSq() > .01 && this.updateRotation(), this.isGhostFlare && this.synchronizedLifetime === null && (this.ghostFlare.stage === "dark" || this.ghostFlare.stage === "ascent") && (this.ghostFlare.stage = "flare", this.ghostFlare.flareTimer = 0);
 		}
 		if (!this.isGhostFlare && (!this.isFading && (this.age >= this.fadeStartTime || this.synchronizedLifetime === null && this.state === t.STATE.DECAYING) && (this.isFading = !0), this.isFading)) {
 			this.decayTime = this.synchronizedLifetime === null ? this.decayTime + r : Math.max(0, this.age - this.fadeStartTime);
@@ -9543,8 +9560,8 @@ var K = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion(),
 			}
 		}
 		this.burstParticle && (this.burstParticle.age = this.age, this.burstParticle.position.copy(this.mesh.position), this.burstParticle.velocity.copy(this.velocity), T.isEffectActive(this.burstParticle, "dark_phase") && (this.burstParticle.darkPhaseStart === void 0 || this.age >= this.burstParticle.darkPhaseStart && this.age <= (this.burstParticle.darkPhaseEnd ?? this.totalLifetime)) && (this.coreMesh.visible = !1, this.innerMesh && (this.innerMesh.visible = !1)));
-		let i = this.initialVy ? this.initialVy * this.initialVy / 60 : 0, a = this.mesh.position.y - (this.launchY ?? 0), o = i > 0 ? a / i : 0, s = !!(this.preset?.strobe || Array.isArray(this.preset?.effects) && (this.preset.effects.includes("strobe") || this.preset.effects.includes("white-strobe") || this.preset.effects.includes("glitter-strobe"))), c = s && this.isStrobeStar && this.state === t.STATE.LAUNCHING && o >= (this.strobe?.activationThreshold ?? .5) && !this.isFading && !this.isGhostFlare, l = s && this.synchronizedLifetime === null && !this.isStrobeStar && this.state === t.STATE.LAUNCHING && this.age >= this.dimStartTime && !this.isGhostFlare;
-		if (c) {
+		let o = this.initialVy ? this.initialVy * this.initialVy / 60 : 0, s = this.mesh.position.y - (this.launchY ?? 0), c = o > 0 ? s / o : 0, l = !!(this.preset?.strobe || Array.isArray(this.preset?.effects) && (this.preset.effects.includes("strobe") || this.preset.effects.includes("white-strobe") || this.preset.effects.includes("glitter-strobe"))), u = l && this.isStrobeStar && this.state === t.STATE.LAUNCHING && c >= (this.strobe?.activationThreshold ?? .5) && !this.isFading && !this.isGhostFlare, d = l && this.synchronizedLifetime === null && !this.isStrobeStar && this.state === t.STATE.LAUNCHING && this.age >= this.dimStartTime && !this.isGhostFlare;
+		if (u) {
 			switch (this.strobe.stateTime += r, this.strobe.state) {
 				case "smolder":
 					this.strobe.energy = 0, this.strobe.intensity = 0, this.strobe.stateTime >= this.strobe.nextFlashInterval && (this.strobe.state = "flash", this.strobe.stateTime = 0, this.strobe.flashDuration = .045 + Math.random() * .025);
@@ -9568,7 +9585,7 @@ var K = 1.2, ue = new e.Vector3(), de = new e.Vector3(), q = new e.Quaternion(),
 				let t = e ** 1.2;
 				this.strobe.tempColor.copy(this.coreColor).lerp(this.strobe.flashColor, t), e > .05 && this.strobe.tempColor.multiplyScalar(1 + e * this.strobe.peakEmission), this.coreMesh.material.color.copy(this.strobe.tempColor);
 			}
-		} else if (l) {
+		} else if (d) {
 			let e = Math.max(.1, this.timeToApex - this.dimStartTime), t = Math.min(1, (this.age - this.dimStartTime) / e), n = Math.max(0, 1 - t ** 1.3);
 			this.coreMesh.visible = n > .02, this.innerMesh && (this.innerMesh.visible = this.coreMesh.visible), this.coreMesh.material && (this.coreMesh.material.opacity = n, this.innerMesh && this.innerMesh.material && (this.innerMesh.material.opacity = n), this.coreMesh.material.color && this.coreMesh.material.color.copy(this.coreColor));
 			let r = Math.max(.1, 1 - t * .75), i = !!this.preset?.detachedTrail || this.preset?.cometTrail === "detached" || this.preset?.cometTrail === "detached-trail" || this.preset?.shellType === "comet_cluster_detached" || !!this.preset?.isSingleComet || !!this.preset?.superBrightHead || this.preset?.shellType === "comet_single", a = this.preset?.sparkleAtEnd ? .4 : i ? .85 : .65, o = this.preset?.sparkleAtEnd ? 1.2 : i ? 1.7 : 1.65;
@@ -11101,7 +11118,7 @@ var Ue = new e.Vector3(), We = new e.Vector3(), Ge = new e.Vector3(), Ke = new e
 			if (P) {
 				let r = s.isLongBurn || s.isDyingEmber || s.isSlowBurst || s.effectType === "willow" || s.effectType === "willow-arch" || s.effectType === "falling-leaves" || s.effectType === "kamuro";
 				if (r || N) {
-					let i = n.BURST, a = i?.windCouplingScale ?? .25, o = s.isLongBurn ? i?.windInfluenceLongBurn ?? .65 * a : s.isDyingEmber ? i?.windInfluenceDyingEmber ?? .85 * a : r ? i?.windInfluenceFloating ?? .45 * a : i?.windInfluenceLatePhase ?? .56 * a, c = Math.min(1, t * o);
+					let i = n.BURST, a = i?.windCouplingScale ?? .25, o = s.isLongBurn ? i?.windInfluenceLongBurn ?? .65 * a : s.isDyingEmber ? i?.windInfluenceDyingEmber ?? .85 * a : r ? i?.windInfluenceFloating ?? .45 * a : i?.windInfluenceLatePhase ?? .56 * a, c = 1 - Math.exp(-o * t);
 					s.velocity.x = e.MathUtils.lerp(s.velocity.x, P.x, c), s.velocity.z = e.MathUtils.lerp(s.velocity.z, P.z, c);
 				}
 			}
@@ -11537,7 +11554,7 @@ var Ue = new e.Vector3(), We = new e.Vector3(), Ge = new e.Vector3(), Ke = new e
 n.SYSTEM.maxTrailParticles;
 var vt = class {
 	constructor(t, r = {}) {
-		this.scene = t, this.trailParticles = [], this.eventSubscriptions = [], this.particlePool = [], this.maxPoolSize = 1e5, this.currentTime = 0;
+		this.scene = t, this.trailParticles = [], this.eventSubscriptions = [], this.particlePool = [], this.maxPoolSize = 1e5, this.currentTime = 0, this.windVector = new e.Vector3(0, 0, 0), this.windOverride = null, this.smokeSystem = r.smokeSystem || null;
 		let i = n.SYSTEM.maxTrailParticles;
 		this.allocatedMaxTrailParticles = Math.max(1e5, Math.round(i * 1.67)), this.maxTrailParticles = i;
 		let a = typeof process < "u" && (process.env?.VITEST || process.env.NODE_ENV === "test") || typeof window > "u";
@@ -11545,6 +11562,7 @@ var vt = class {
 			uEdgeSoftness: { value: d.post?.particleEdgeSoftness ?? .75 },
 			uTime: { value: 0 },
 			uGravity: { value: mt },
+			uWind: { value: this.windVector },
 			uGpuSim: { value: +!!this.useGpuSimulation }
 		}, this.trailMaterial = new e.PointsMaterial({
 			size: 8,
@@ -11555,7 +11573,7 @@ var vt = class {
 			depthWrite: !1,
 			blending: e.AdditiveBlending
 		}), this.trailMaterial.onBeforeCompile = (e) => {
-			e.uniforms.uEdgeSoftness = this.trailUniforms.uEdgeSoftness, e.uniforms.uTime = this.trailUniforms.uTime, e.uniforms.uGravity = this.trailUniforms.uGravity, e.uniforms.uGpuSim = this.trailUniforms.uGpuSim, this.trailShader = e, e.vertexShader &&= "\n          attribute vec3 aVelocity;\n          attribute vec4 aBaseColor;\n          attribute vec4 aParams;\n          attribute vec4 aEffectParams;\n          uniform float uTime;\n          uniform float uGravity;\n          uniform float uGpuSim;\n          varying vec4 vGpuTrailColor;\n          varying float vGpuIsDead;\n        " + e.vertexShader.replace("#include <begin_vertex>", "\n          #include <begin_vertex>\n          vGpuIsDead = 0.0;\n          if (uGpuSim > 0.5) {\n            float birthTime = aParams.x;\n            float life = aParams.y;\n            float age = uTime - birthTime;\n\n            if (age < 0.0 || age >= life) {\n              transformed = vec3(0.0, -99999.0, 0.0);\n              vGpuTrailColor = vec4(0.0);\n              vGpuIsDead = 1.0;\n            } else {\n              float gravityScale = aParams.z;\n              float dragScale = aParams.w;\n              float k = max(0.001, 4.0 * dragScale);\n              float gEff = 0.5 * uGravity * gravityScale;\n              float dragFactor = (1.0 - exp(-k * age)) / k;\n\n              vec3 calculatedPos = position + aVelocity * dragFactor;\n              calculatedPos.y += (gEff / k) * (age - dragFactor);\n\n              if (calculatedPos.y <= 0.0) {\n                transformed = vec3(0.0, -99999.0, 0.0);\n                vGpuTrailColor = vec4(0.0);\n                vGpuIsDead = 1.0;\n              } else {\n                transformed = calculatedPos;\n\n                float lifeRatio = clamp(age / life, 0.0, 1.0);\n                float invR = max(0.0, 1.0 - lifeRatio);\n                float mode = aEffectParams.x;\n\n                float decay = (mode == 3.0)\n                  ? pow(invR, 1.6)\n                  : (invR * invR * sqrt(invR));\n                float alphaBase = (mode == 3.0) ? 1.0 : 0.75;\n                float alpha = decay * aBaseColor.a * alphaBase;\n                vec3 c = aBaseColor.rgb;\n\n                if (mode == 0.0) {\n                  if (lifeRatio < 0.15) {\n                    float flashT = (1.0 - lifeRatio / 0.15) * 0.35;\n                    c.r += (max(c.r, 1.05) - c.r) * flashT;\n                    c.g += (max(c.g, 1.02) - c.g) * (flashT * 0.857);\n                    c.b += (max(c.b, 1.0) - c.b) * (flashT * 0.714);\n                  } else if (lifeRatio > 0.65) {\n                    float coolT = (lifeRatio - 0.65) / 0.35;\n                    c.r += (0.95 - c.r) * (coolT * 0.5);\n                    c.g += (0.38 - c.g) * (coolT * 0.6);\n                    c.b += (0.05 - c.b) * (coolT * 0.8);\n                  }\n                } else if (mode == 1.0) {\n                  float timeMs = uTime * 1000.0 + aEffectParams.y;\n                  float freq = max(1.0, aEffectParams.z);\n                  float duty = aEffectParams.w;\n                  float cycle = mod(timeMs, freq);\n                  if (cycle >= freq * duty) {\n                    alpha = 0.0;\n                  } else {\n                    c = vec3(1.0);\n                  }\n                } else if (mode == 2.0) {\n                  float timeMs = uTime * 1000.0 + aEffectParams.y;\n                  float speed = aEffectParams.z > 0.0 ? aEffectParams.z : 0.05;\n                  float sVal = 0.2 + 0.8 * abs(sin(timeMs * speed));\n                  alpha *= sVal;\n                  float blendFactor = 0.5 + 0.5 * sin(timeMs * speed);\n                  c = mix(c, vec3(1.0), blendFactor);\n                }\n\n                vGpuTrailColor = vec4(c, alpha);\n              }\n            }\n          } else {\n            vGpuTrailColor = vec4(1.0);\n          }\n          ").replace("gl_PointSize = size;", "\n          if (uGpuSim > 0.5 && vGpuIsDead > 0.5) {\n            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n            gl_PointSize = 0.0;\n          } else {\n            gl_PointSize = size;\n          }\n          "), e.fragmentShader &&= "\n          uniform float uEdgeSoftness;\n          uniform float uGpuSim;\n          varying vec4 vGpuTrailColor;\n        " + e.fragmentShader.replace("#include <color_fragment>", "\n          #include <color_fragment>\n          \n          vec2 coord = gl_PointCoord - vec2(0.5);\n          float dist = length(coord) * 2.0;\n          if (dist > uEdgeSoftness) discard;\n\n          vec3 baseRgb = (uGpuSim > 0.5) ? vGpuTrailColor.rgb : diffuseColor.rgb;\n          float baseAlpha = (uGpuSim > 0.5) ? vGpuTrailColor.a : diffuseColor.a;\n          if (baseAlpha <= 0.001) discard;\n\n          // Whiteness-Adaptive Optical Falloff for trail sparks\n          float lum = dot(baseRgb, vec3(0.2126, 0.7152, 0.0722));\n          float maxC = max(max(baseRgb.r, baseRgb.g), baseRgb.b);\n          float minC = min(min(baseRgb.r, baseRgb.g), baseRgb.b);\n          float sat = maxC > 0.001 ? (maxC - minC) / maxC : 0.0;\n          float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));\n          float edgeDamp = mix(1.0, 0.70, whiteness);\n\n          vec4 stop0 = vec4(1.0, 1.0, 1.0, 1.0);\n          vec4 stop1 = vec4(baseRgb, 0.3 * edgeDamp);\n          vec4 stop2 = vec4(baseRgb, 0.13 * edgeDamp);\n          vec4 stop3 = vec4(baseRgb, 0.0);\n          \n          float outerStart = min(0.32, uEdgeSoftness * 0.45);\n          vec4 gradientColor;\n          if (dist < 0.024) {\n              gradientColor = stop0;\n          } else if (dist < min(0.125, outerStart)) {\n              float t = (dist - 0.024) / max(0.001, min(0.125, outerStart) - 0.024);\n              gradientColor = mix(stop0, stop1, t);\n          } else if (dist < outerStart) {\n              float t = (dist - min(0.125, outerStart)) / max(0.001, outerStart - min(0.125, outerStart));\n              gradientColor = mix(stop1, stop2, t);\n          } else {\n              float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);\n              gradientColor = mix(stop2, stop3, t);\n          }\n          \n          diffuseColor = vec4(gradientColor.rgb, gradientColor.a * baseAlpha);\n          ");
+			e.uniforms.uEdgeSoftness = this.trailUniforms.uEdgeSoftness, e.uniforms.uTime = this.trailUniforms.uTime, e.uniforms.uGravity = this.trailUniforms.uGravity, e.uniforms.uWind = this.trailUniforms.uWind, e.uniforms.uGpuSim = this.trailUniforms.uGpuSim, this.trailShader = e, e.vertexShader &&= "\n          attribute vec3 aVelocity;\n          attribute vec4 aBaseColor;\n          attribute vec4 aParams;\n          attribute vec4 aEffectParams;\n          uniform float uTime;\n          uniform float uGravity;\n          uniform vec3 uWind;\n          uniform float uGpuSim;\n          varying vec4 vGpuTrailColor;\n          varying float vGpuIsDead;\n        " + e.vertexShader.replace("#include <begin_vertex>", "\n          #include <begin_vertex>\n          vGpuIsDead = 0.0;\n          if (uGpuSim > 0.5) {\n            float birthTime = aParams.x;\n            float life = aParams.y;\n            float age = uTime - birthTime;\n\n            if (age < 0.0 || age >= life) {\n              transformed = vec3(0.0, -99999.0, 0.0);\n              vGpuTrailColor = vec4(0.0);\n              vGpuIsDead = 1.0;\n            } else {\n              float gravityScale = aParams.z;\n              float dragScale = aParams.w;\n              float k = max(0.001, 4.0 * dragScale);\n              float gEff = 0.5 * uGravity * gravityScale;\n              float dragFactor = (1.0 - exp(-k * age)) / k;\n\n              vec3 calculatedPos = position + aVelocity * dragFactor;\n              calculatedPos.y += (gEff / k) * (age - dragFactor);\n              calculatedPos += uWind * (age - dragFactor);\n\n              if (calculatedPos.y <= 0.0) {\n                transformed = vec3(0.0, -99999.0, 0.0);\n                vGpuTrailColor = vec4(0.0);\n                vGpuIsDead = 1.0;\n              } else {\n                transformed = calculatedPos;\n\n                float lifeRatio = clamp(age / life, 0.0, 1.0);\n                float invR = max(0.0, 1.0 - lifeRatio);\n                float mode = aEffectParams.x;\n\n                float decay = (mode == 3.0)\n                  ? pow(invR, 1.6)\n                  : (invR * invR * sqrt(invR));\n                float alphaBase = (mode == 3.0) ? 1.0 : 0.75;\n                float alpha = decay * aBaseColor.a * alphaBase;\n                vec3 c = aBaseColor.rgb;\n\n                if (mode == 0.0) {\n                  if (lifeRatio < 0.15) {\n                    float flashT = (1.0 - lifeRatio / 0.15) * 0.35;\n                    c.r += (max(c.r, 1.05) - c.r) * flashT;\n                    c.g += (max(c.g, 1.02) - c.g) * (flashT * 0.857);\n                    c.b += (max(c.b, 1.0) - c.b) * (flashT * 0.714);\n                  } else if (lifeRatio > 0.65) {\n                    float coolT = (lifeRatio - 0.65) / 0.35;\n                    c.r += (0.95 - c.r) * (coolT * 0.5);\n                    c.g += (0.38 - c.g) * (coolT * 0.6);\n                    c.b += (0.05 - c.b) * (coolT * 0.8);\n                  }\n                } else if (mode == 1.0) {\n                  float timeMs = uTime * 1000.0 + aEffectParams.y;\n                  float freq = max(1.0, aEffectParams.z);\n                  float duty = aEffectParams.w;\n                  float cycle = mod(timeMs, freq);\n                  if (cycle >= freq * duty) {\n                    alpha = 0.0;\n                  } else {\n                    c = vec3(1.0);\n                  }\n                } else if (mode == 2.0) {\n                  float timeMs = uTime * 1000.0 + aEffectParams.y;\n                  float speed = aEffectParams.z > 0.0 ? aEffectParams.z : 0.05;\n                  float sVal = 0.2 + 0.8 * abs(sin(timeMs * speed));\n                  alpha *= sVal;\n                  float blendFactor = 0.5 + 0.5 * sin(timeMs * speed);\n                  c = mix(c, vec3(1.0), blendFactor);\n                }\n\n                vGpuTrailColor = vec4(c, alpha);\n              }\n            }\n          } else {\n            vGpuTrailColor = vec4(1.0);\n          }\n          ").replace("gl_PointSize = size;", "\n          if (uGpuSim > 0.5 && vGpuIsDead > 0.5) {\n            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n            gl_PointSize = 0.0;\n          } else {\n            gl_PointSize = size;\n          }\n          "), e.fragmentShader &&= "\n          uniform float uEdgeSoftness;\n          uniform float uGpuSim;\n          varying vec4 vGpuTrailColor;\n        " + e.fragmentShader.replace("#include <color_fragment>", "\n          #include <color_fragment>\n          \n          vec2 coord = gl_PointCoord - vec2(0.5);\n          float dist = length(coord) * 2.0;\n          if (dist > uEdgeSoftness) discard;\n\n          vec3 baseRgb = (uGpuSim > 0.5) ? vGpuTrailColor.rgb : diffuseColor.rgb;\n          float baseAlpha = (uGpuSim > 0.5) ? vGpuTrailColor.a : diffuseColor.a;\n          if (baseAlpha <= 0.001) discard;\n\n          // Whiteness-Adaptive Optical Falloff for trail sparks\n          float lum = dot(baseRgb, vec3(0.2126, 0.7152, 0.0722));\n          float maxC = max(max(baseRgb.r, baseRgb.g), baseRgb.b);\n          float minC = min(min(baseRgb.r, baseRgb.g), baseRgb.b);\n          float sat = maxC > 0.001 ? (maxC - minC) / maxC : 0.0;\n          float whiteness = smoothstep(0.70, 0.98, lum) * (1.0 - smoothstep(0.05, 0.35, sat));\n          float edgeDamp = mix(1.0, 0.70, whiteness);\n\n          vec4 stop0 = vec4(1.0, 1.0, 1.0, 1.0);\n          vec4 stop1 = vec4(baseRgb, 0.3 * edgeDamp);\n          vec4 stop2 = vec4(baseRgb, 0.13 * edgeDamp);\n          vec4 stop3 = vec4(baseRgb, 0.0);\n          \n          float outerStart = min(0.32, uEdgeSoftness * 0.45);\n          vec4 gradientColor;\n          if (dist < 0.024) {\n              gradientColor = stop0;\n          } else if (dist < min(0.125, outerStart)) {\n              float t = (dist - 0.024) / max(0.001, min(0.125, outerStart) - 0.024);\n              gradientColor = mix(stop0, stop1, t);\n          } else if (dist < outerStart) {\n              float t = (dist - min(0.125, outerStart)) / max(0.001, outerStart - min(0.125, outerStart));\n              gradientColor = mix(stop1, stop2, t);\n          } else {\n              float t = (dist - outerStart) / max(0.001, uEdgeSoftness - outerStart);\n              gradientColor = mix(stop2, stop3, t);\n          }\n          \n          diffuseColor = vec4(gradientColor.rgb, gradientColor.a * baseAlpha);\n          ");
 		}, this.trailPoints = new e.Points(this.trailGeometry, this.trailMaterial), this.trailPoints.frustumCulled = !1, this.trailPoints.layers.enable(1), this.scene.add(this.trailPoints), this.eventSubscriptions.push(p.on("firework:clear", () => this.clear()));
 		let o = typeof localStorage < "u" && localStorage?.getItem && localStorage.getItem("graphics_quality") || "medium";
 		this.setGraphicsQuality(o), this.eventSubscriptions.push(p.on("graphics:quality", (e) => this.setGraphicsQuality(e)));
@@ -11666,8 +11684,17 @@ var vt = class {
 			}
 		}
 	}
+	setWind(t) {
+		t ? (this.windOverride ||= new e.Vector3(), this.windOverride.copy(t)) : this.windOverride = null;
+	}
+	getActiveWind() {
+		let e = n.WIND?.trailWindScale ?? 1, t = this.windOverride || this.smokeSystem?.currentWind || h.currentWind;
+		return t ? this.windVector.copy(t).multiplyScalar(e) : this.windVector.set(0, 0, 0), this.windVector;
+	}
 	update(e) {
-		if (this.currentTime += e, this.useGpuSimulation) {
+		this.currentTime += e;
+		let t = this.getActiveWind();
+		if (this.useGpuSimulation) {
 			if (this.trailUniforms?.uTime && (this.trailUniforms.uTime.value = this.currentTime), this.gpuDirtyMin !== -1) {
 				let e = this.gpuDirtyWrapped ? 0 : this.gpuDirtyMin, t = this.gpuDirtyWrapped ? this.maxTrailParticles : this.gpuDirtyMax - this.gpuDirtyMin + 1;
 				this.positionsAttr.needsUpdate = !0, this.velocitiesAttr.needsUpdate = !0, this.baseColorsAttr.needsUpdate = !0, this.paramsAttr.needsUpdate = !0, this.effectParamsAttr.needsUpdate = !0, this.positionsAttr.updateRange && (this.positionsAttr.updateRange.offset = e * 3, this.positionsAttr.updateRange.count = t * 3), this.velocitiesAttr.updateRange && (this.velocitiesAttr.updateRange.offset = e * 3, this.velocitiesAttr.updateRange.count = t * 3), this.baseColorsAttr.updateRange && (this.baseColorsAttr.updateRange.offset = e * 4, this.baseColorsAttr.updateRange.count = t * 4), this.paramsAttr.updateRange && (this.paramsAttr.updateRange.offset = e * 4, this.paramsAttr.updateRange.count = t * 4), this.effectParamsAttr.updateRange && (this.effectParamsAttr.updateRange.offset = e * 4, this.effectParamsAttr.updateRange.count = t * 4), this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1;
@@ -11675,39 +11702,39 @@ var vt = class {
 			this.trailGeometry.setDrawRange(0, this.gpuParticleCount);
 			return;
 		}
-		let t = 0, n = performance.now(), r = e, i = mt * r * .5;
+		let n = 0, r = performance.now(), i = e, a = t.x, o = t.y, s = t.z;
 		for (let e = 0; e < this.trailParticles.length; e++) {
-			let a = this.trailParticles[e], o = 1 - 4 * r * (a.dragScale ?? 1), s = a.velocity.x * o, c = a.velocity.y * o + i * (a.gravityScale ?? 1), l = a.velocity.z * o;
-			if (a.velocity.x = s, a.velocity.y = c, a.velocity.z = l, a.position.x += s * r, a.position.y += c * r, a.position.z += l * r, a.age += r, a.position.y <= 0) this.particlePool.length < this.maxPoolSize && this.particlePool.push(a);
-			else if (a.age < a.life) {
-				if (t < this.maxTrailParticles) {
-					let r = a.age / a.life, i = Math.max(0, 1 - r), o = a.exactColor ? 1 : .75, s = (a.exactColor ? i ** 1.6 : i * i * Math.sqrt(i)) * (a.opacity ?? .65) * o, c = a.color.r, l = a.color.g, u = a.color.b;
-					if (!a.strobe && !a.shimmer && !a.exactColor) {
-						if (r < .15) {
-							let e = (1 - r / .15) * .35;
+			let t = this.trailParticles[e], c = Math.max(.001, 4 * (t.dragScale ?? 1)), l = .5 * mt * (t.gravityScale ?? 1), u = Math.exp(-c * i), d = (1 - u) / c, f = i - d;
+			if (t.position.x += t.velocity.x * d + a * f, t.position.y += t.velocity.y * d + o * f + l / c * f, t.position.z += t.velocity.z * d + s * f, t.velocity.x = a + (t.velocity.x - a) * u, t.velocity.y = o + (t.velocity.y - o) * u + l * d, t.velocity.z = s + (t.velocity.z - s) * u, t.age += i, t.position.y <= 0) this.particlePool.length < this.maxPoolSize && this.particlePool.push(t);
+			else if (t.age < t.life) {
+				if (n < this.maxTrailParticles) {
+					let i = t.age / t.life, a = Math.max(0, 1 - i), o = t.exactColor ? 1 : .75, s = (t.exactColor ? a ** 1.6 : a * a * Math.sqrt(a)) * (t.opacity ?? .65) * o, c = t.color.r, l = t.color.g, u = t.color.b;
+					if (!t.strobe && !t.shimmer && !t.exactColor) {
+						if (i < .15) {
+							let e = (1 - i / .15) * .35;
 							c += (Math.max(c, 1.05) - c) * e, l += (Math.max(l, 1.02) - l) * (e * .857), u += (Math.max(u, 1) - u) * (e * .714);
-						} else if (r > .65) {
-							let e = (r - .65) / .35;
+						} else if (i > .65) {
+							let e = (i - .65) / .35;
 							c += (.95 - c) * (e * .5), l += (.38 - l) * (e * .6), u += (.05 - u) * (e * .8);
 						}
 					}
-					if (a.strobe) {
-						let e = n + (a.phase ?? 0), t = a.strobeFreq ?? 120;
-						e % t < t * (a.dutyRatio ?? .35) ? (c = 1, l = 1, u = 1) : s = 0;
-					} else if (a.shimmer) {
-						let e = n + (a.phase ?? 0), t = a.shimmerSpeed ?? .05, r = .2 + .8 * Math.abs(Math.sin(e * t));
-						s *= r;
-						let i = .5 + .5 * Math.sin(e * t);
-						c += (1 - c) * i, l += (1 - l) * i, u += (1 - u) * i;
+					if (t.strobe) {
+						let e = r + (t.phase ?? 0), n = t.strobeFreq ?? 120;
+						e % n < n * (t.dutyRatio ?? .35) ? (c = 1, l = 1, u = 1) : s = 0;
+					} else if (t.shimmer) {
+						let e = r + (t.phase ?? 0), n = t.shimmerSpeed ?? .05, i = .2 + .8 * Math.abs(Math.sin(e * n));
+						s *= i;
+						let a = .5 + .5 * Math.sin(e * n);
+						c += (1 - c) * a, l += (1 - l) * a, u += (1 - u) * a;
 					}
-					let d = t * 3;
-					this.positionsArray[d] = a.position.x, this.positionsArray[d + 1] = a.position.y, this.positionsArray[d + 2] = a.position.z;
-					let f = t * 4;
-					this.colorsArray[f] = c, this.colorsArray[f + 1] = l, this.colorsArray[f + 2] = u, this.colorsArray[f + 3] = s, e !== t && (this.trailParticles[t] = a), t++;
+					let d = n * 3;
+					this.positionsArray[d] = t.position.x, this.positionsArray[d + 1] = t.position.y, this.positionsArray[d + 2] = t.position.z;
+					let f = n * 4;
+					this.colorsArray[f] = c, this.colorsArray[f + 1] = l, this.colorsArray[f + 2] = u, this.colorsArray[f + 3] = s, e !== n && (this.trailParticles[n] = t), n++;
 				}
-			} else this.particlePool.length < this.maxPoolSize && this.particlePool.push(a);
+			} else this.particlePool.length < this.maxPoolSize && this.particlePool.push(t);
 		}
-		this.trailParticles.length = t, t > 0 ? (this.positionsAttr.needsUpdate = !0, this.colorsAttr.needsUpdate = !0, this.positionsAttr.updateRange && (this.positionsAttr.updateRange.offset = 0, this.positionsAttr.updateRange.count = t * 3), this.colorsAttr.updateRange && (this.colorsAttr.updateRange.offset = 0, this.colorsAttr.updateRange.count = t * 4), this.trailGeometry.setDrawRange(0, t)) : this.trailGeometry.setDrawRange(0, 0);
+		this.trailParticles.length = n, n > 0 ? (this.positionsAttr.needsUpdate = !0, this.colorsAttr.needsUpdate = !0, this.positionsAttr.updateRange && (this.positionsAttr.updateRange.offset = 0, this.positionsAttr.updateRange.count = n * 3), this.colorsAttr.updateRange && (this.colorsAttr.updateRange.offset = 0, this.colorsAttr.updateRange.count = n * 4), this.trailGeometry.setDrawRange(0, n)) : this.trailGeometry.setDrawRange(0, 0);
 	}
 	clear() {
 		if (this.gpuCursor = 0, this.gpuParticleCount = 0, this.gpuDirtyMin = -1, this.gpuDirtyMax = -1, this.gpuDirtyWrapped = !1, this.paramsArray && (this.paramsArray.fill(-999999), this.paramsAttr && (this.paramsAttr.needsUpdate = !0, this.paramsAttr.updateRange && (this.paramsAttr.updateRange.offset = 0, this.paramsAttr.updateRange.count = this.allocatedMaxTrailParticles * 4))), this.particlePool && this.trailParticles.length > 0) for (let e = 0; e < this.trailParticles.length; e++) this.particlePool.length < this.maxPoolSize && this.particlePool.push(this.trailParticles[e]);
@@ -12091,6 +12118,7 @@ var $t = class {
 					isStrobeStar: e < N
 				} : v,
 				...I ? { detachedHeadScale: l } : {},
+				...ee ? { isDetachedTextWord: !0 } : {},
 				_secondBurstAssignment: ae.get(e) || null,
 				...z ? {
 					_clusterShellId: ie,

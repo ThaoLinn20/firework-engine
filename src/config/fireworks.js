@@ -1057,6 +1057,14 @@ export const FIREWORK_CONFIG = {
     maxStepSpacing: 0.50
   },
 
+  // Cấu hình tương tác gió khí động học tập trung cho từng tầng hạt
+  WIND: {
+    trailWindScale: 1.0,
+    cometLaunchWindDrag: 0.08,
+    cometDecayWindCoupling: 0.45,
+    shellWindFactor: 0.0
+  },
+
   // Cấu hình sao chổi tách tia dạng chữ (Comet Cluster Detached Beam + text_word)
   COMET_DETACHED_TEXT: {
     defaultWord: 'HELLO',

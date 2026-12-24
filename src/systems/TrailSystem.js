@@ -3,6 +3,7 @@ import { globalEventBus } from '../core/EventBus.js';
 import { FIREWORK_CONFIG } from '../config/fireworks.js';
 import { LAYER_REFLECTION } from '../config/layers.js';
 import { renderingConfig } from '../config/rendering.js';
+import { atmosphereManager } from '../environment/AtmosphereManager.js';
 
 const GRAVITY = FIREWORK_CONFIG.GRAVITY;
 const DEFAULT_TRAIL_COLOR = new THREE.Color(0xffd700);
@@ -19,6 +20,9 @@ export class TrailSystem {
     this.particlePool = [];
     this.maxPoolSize = 100000;
     this.currentTime = 0;
+    this.windVector = new THREE.Vector3(0, 0, 0);
+    this.windOverride = null;
+    this.smokeSystem = options.smokeSystem || null;
 
     const baseMax = FIREWORK_CONFIG.SYSTEM.maxTrailParticles;
     this.allocatedMaxTrailParticles = Math.max(
@@ -151,6 +155,9 @@ export class TrailSystem {
       uGravity: {
         value: GRAVITY
       },
+      uWind: {
+        value: this.windVector
+      },
       uGpuSim: {
         value: this.useGpuSimulation ? 1.0 : 0.0
       }
@@ -170,6 +177,7 @@ export class TrailSystem {
       shader.uniforms.uEdgeSoftness = this.trailUniforms.uEdgeSoftness;
       shader.uniforms.uTime = this.trailUniforms.uTime;
       shader.uniforms.uGravity = this.trailUniforms.uGravity;
+      shader.uniforms.uWind = this.trailUniforms.uWind;
       shader.uniforms.uGpuSim = this.trailUniforms.uGpuSim;
       this.trailShader = shader;
 
@@ -181,6 +189,7 @@ export class TrailSystem {
           attribute vec4 aEffectParams;
           uniform float uTime;
           uniform float uGravity;
+          uniform vec3 uWind;
           uniform float uGpuSim;
           varying vec4 vGpuTrailColor;
           varying float vGpuIsDead;
@@ -207,6 +216,7 @@ export class TrailSystem {
 
               vec3 calculatedPos = position + aVelocity * dragFactor;
               calculatedPos.y += (gEff / k) * (age - dragFactor);
+              calculatedPos += uWind * (age - dragFactor);
 
               if (calculatedPos.y <= 0.0) {
                 transformed = vec3(0.0, -99999.0, 0.0);
@@ -714,8 +724,33 @@ export class TrailSystem {
     }
   }
 
+  setWind(wind) {
+    if (!wind) {
+      this.windOverride = null;
+      return;
+    }
+    if (!this.windOverride) {
+      this.windOverride = new THREE.Vector3();
+    }
+    this.windOverride.copy(wind);
+  }
+
+  getActiveWind() {
+    const scale = FIREWORK_CONFIG.WIND?.trailWindScale ?? 1.0;
+    const source = this.windOverride
+      || this.smokeSystem?.currentWind
+      || atmosphereManager.currentWind;
+    if (source) {
+      this.windVector.copy(source).multiplyScalar(scale);
+    } else {
+      this.windVector.set(0, 0, 0);
+    }
+    return this.windVector;
+  }
+
   update(deltaTime) {
     this.currentTime += deltaTime;
+    const activeWind = this.getActiveWind();
 
     if (this.useGpuSimulation) {
       if (this.trailUniforms?.uTime) {
@@ -771,24 +806,27 @@ export class TrailSystem {
     let activeCount = 0;
     const nowMs = performance.now();
     const dt = deltaTime;
-    const baseGravDt = GRAVITY * dt * 0.5;
+    const windX = activeWind.x;
+    const windY = activeWind.y;
+    const windZ = activeWind.z;
 
     for (let i = 0; i < this.trailParticles.length; i++) {
       const particle = this.trailParticles[i];
 
-      // Direct scalar kinematics - Zero function call overhead
-      const drag = 1.0 - 4.0 * dt * (particle.dragScale ?? 1.0);
-      const vx = particle.velocity.x * drag;
-      const vy = particle.velocity.y * drag + baseGravDt * (particle.gravityScale ?? 1.0);
-      const vz = particle.velocity.z * drag;
+      // Closed-form damped kinematics with aerodynamic wind coupling (100% parity with GPU shader)
+      const k = Math.max(0.001, 4.0 * (particle.dragScale ?? 1.0));
+      const gEff = 0.5 * GRAVITY * (particle.gravityScale ?? 1.0);
+      const decay = Math.exp(-k * dt);
+      const dragFactor = (1.0 - decay) / k;
+      const windFactor = dt - dragFactor;
 
-      particle.velocity.x = vx;
-      particle.velocity.y = vy;
-      particle.velocity.z = vz;
+      particle.position.x += particle.velocity.x * dragFactor + windX * windFactor;
+      particle.position.y += particle.velocity.y * dragFactor + windY * windFactor + (gEff / k) * windFactor;
+      particle.position.z += particle.velocity.z * dragFactor + windZ * windFactor;
 
-      particle.position.x += vx * dt;
-      particle.position.y += vy * dt;
-      particle.position.z += vz * dt;
+      particle.velocity.x = windX + (particle.velocity.x - windX) * decay;
+      particle.velocity.y = windY + (particle.velocity.y - windY) * decay + gEff * dragFactor;
+      particle.velocity.z = windZ + (particle.velocity.z - windZ) * decay;
       particle.age += dt;
 
       if (particle.position.y <= 0) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LAYER_REFLECTION } from '../config/layers.js';
 import { FIREWORK_CONFIG } from '../config/fireworks.js';
+import { atmosphereManager } from '../environment/AtmosphereManager.js';
 import { BurstParticleFactory } from '../factories/BurstParticleFactory.js';
 import { BurstEffectProcessor } from '../factories/BurstEffectProcessor.js';
 import { globalEventBus } from '../core/EventBus.js';
@@ -177,6 +178,10 @@ export class CometEntity {
     this.isSpiralComet = Boolean(
       preset?.spiralComet
       || preset?.shellType === 'comet_spiral'
+    );
+    this.isTextWordComet = Boolean(
+      preset?.isDetachedTextWord
+      || preset?.shapeType === 'text_word'
     );
     if (this.isSpiralComet) {
       const spiralCfg = FIREWORK_CONFIG.COMET_SPIRAL || {};
@@ -716,15 +721,28 @@ export class CometEntity {
     return false;
   }
 
-  update(deltaTime) {
+  update(deltaTime, windOverride = null) {
     if (this.state === CometEntity.STATE.DEAD) {
       return true;
     }
+
+    const wind = windOverride
+      || (this.smokeSystem && this.smokeSystem.currentWind)
+      || atmosphereManager.currentWind
+      || null;
 
     if (this.state === CometEntity.STATE.LAUNCHING) {
       this.prevPosition.copy(this.mesh.position);
       this.prevBallisticPosition.copy(this.ballisticPosition);
       this.prevAge = this.age;
+      const launchWindDrag = this.isTextWordComet
+        ? 0
+        : (FIREWORK_CONFIG.WIND?.cometLaunchWindDrag ?? 0.08);
+      if (wind && launchWindDrag > 0) {
+        const wDecay = Math.exp(-launchWindDrag * deltaTime);
+        this.velocity.x = wind.x + (this.velocity.x - wind.x) * wDecay;
+        this.velocity.z = wind.z + (this.velocity.z - wind.z) * wDecay;
+      }
       this.velocity.y += -30 * this.gravityScale * deltaTime; // Gravity
       this.ballisticPosition.addScaledVector(this.velocity, deltaTime);
       this.age += deltaTime;
@@ -926,7 +944,20 @@ export class CometEntity {
       // Apply aerodynamic drag and natural gravity droop matching firework burst star physics
       const decayDrag = this.hasApexHang ? 4.2 : 2.6;
       const decayGravity = this.hasApexHang ? 6.5 : 10.5;
-      this.velocity.multiplyScalar(Math.exp(-decayDrag * deltaTime));
+      const decayExp = Math.exp(-decayDrag * deltaTime);
+      const decayWindCoupling = this.isTextWordComet
+        ? 0
+        : (FIREWORK_CONFIG.WIND?.cometDecayWindCoupling ?? 0.45);
+      if (wind && decayWindCoupling > 0) {
+        const wx = wind.x * decayWindCoupling;
+        const wz = wind.z * decayWindCoupling;
+        this.velocity.x = wx + (this.velocity.x - wx) * decayExp;
+        this.velocity.z = wz + (this.velocity.z - wz) * decayExp;
+      } else {
+        this.velocity.x *= decayExp;
+        this.velocity.z *= decayExp;
+      }
+      this.velocity.y *= decayExp;
       this.velocity.y -= decayGravity * this.gravityScale * deltaTime;
       this.ballisticPosition.addScaledVector(this.velocity, deltaTime);
       if (this.isSpiralComet && this.spiralCometOutwardDir) {
