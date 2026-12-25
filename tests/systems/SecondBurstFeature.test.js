@@ -390,5 +390,41 @@ describe('Second Burst Feature', () => {
       // Across 24 random child bursts, we should observe multiple distinct colors (not stuck on fixed gold)
       expect(seenHexColors.size).toBeGreaterThan(1);
     });
+
+    it('detonates all child shells at the exact same secondBurstTime when distributionMode is simultaneous', () => {
+      const preset = {
+        shellType: 'sphere',
+        color: '#ff3366',
+        secondBurst: {
+          enabled: true,
+          childShells: [
+            {
+              ratio: 0.30,
+              triggerTiming: 0.50,
+              distributionMode: 'simultaneous',
+              shapeType: 'sphere',
+              dynamicsType: 'standard',
+              color: '#ffd700',
+              scale: 0.35,
+              effects: []
+            }
+          ]
+        }
+      };
+
+      fireworkSystem.createBurst(
+        new THREE.Vector3(0, 100, 0),
+        new THREE.Color('#ff3366'),
+        'sphere',
+        preset
+      );
+      const tagged = fireworkSystem.burstParticles.filter((p) => p.isSecondBurst);
+      expect(tagged.length).toBeGreaterThan(1);
+
+      const firstTime = tagged[0].secondBurstTime;
+      for (const p of tagged) {
+        expect(p.secondBurstTime).toBe(firstTime);
+      }
+    });
   });
 });

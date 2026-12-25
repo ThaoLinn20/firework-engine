@@ -2406,17 +2406,14 @@ export class FireworkSystem {
               0.85
             );
           } else {
-            // simultaneous with micro-jitter (1-2 frames)
-            timingRatio = THREE.MathUtils.clamp(
-              baseTiming + (Math.random() - 0.5) * 0.04,
-              0.15,
-              0.85
-            );
+            // simultaneous: exact synchronized detonation time across all child shells
+            timingRatio = THREE.MathUtils.clamp(baseTiming, 0.15, 0.85);
           }
 
           secondBurstMap.set(pIdx, {
             childShell: child,
-            timingRatio
+            timingRatio,
+            isSimultaneous: distMode === 'simultaneous'
           });
         }
       });
@@ -2758,9 +2755,11 @@ export class FireworkSystem {
       }
       const particlePhaseDelay = hasCascadeWave ? (particlePhase * cascadeDuration) : 0.0;
 
+      let uniformShellMaxLife = 0;
       if (isNestedTrigger) {
         // Tất cả hạt pháo con có cùng chính xác thời gian sống để nổ đồng loạt
         particleMaxLife = nestedBurstDelay;
+        uniformShellMaxLife = nestedBurstDelay;
         const triggerSpeed = profileBaseSpeed * 1.0 * shellSizeScale;
         particleVelocity = direction.clone().normalize().multiplyScalar(
           triggerSpeed
@@ -2776,6 +2775,7 @@ export class FireworkSystem {
           ? baseLifeMul
           : (isDyingEmber ? 2.0 * baseLifeMul : apexLifeMul * baseLifeMul);
         particleMaxLife = (baseMaxLife * lifeMultiplier) + particlePhaseDelay;
+        uniformShellMaxLife = BURST_LIFE * (isEffectiveLongBurn ? baseLifeMul : (apexLifeMul * baseLifeMul));
       }
 
       const baseParticleDrag = (preset?.drag !== undefined)
@@ -2864,7 +2864,9 @@ export class FireworkSystem {
           && !isDyingEmber
           && secondBurstMap.has(i),
         secondBurstConfig: secondBurstMap.get(i)?.childShell || null,
-        secondBurstTime: particleMaxLife * (secondBurstMap.get(i)?.timingRatio ?? 0.5),
+        secondBurstTime: secondBurstMap.get(i)?.isSimultaneous
+          ? uniformShellMaxLife * (secondBurstMap.get(i)?.timingRatio ?? 0.5)
+          : particleMaxLife * (secondBurstMap.get(i)?.timingRatio ?? 0.5),
         secondBurstDone: false,
         hasTadpoleFlurry: hasParticleTadpole,
         tadpoleColor: preset?.tadpoleColor || null,
