@@ -812,7 +812,7 @@ export const DEFAULT_SECOND_BURST_CHILD_CONFIG = {
   instantBurst: false,
   color: '#ffd700',
   scale: 0.35,
-  effects: ['strobe'],
+  effects: [],
   burstSound: 'standard'
 };
 
@@ -982,7 +982,7 @@ export function resolveSecondBurstConfig(eventOrPreset) {
         instantBurst: false,
         color: '#ffd700',
         scale: 0.35,
-        effects: ['strobe'],
+        effects: [],
         burstSound: 'standard'
       }
     ];
