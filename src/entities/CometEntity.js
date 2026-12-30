@@ -197,7 +197,7 @@ export class CometEntity {
       const lMax = spiralCfg.tailLifeMax ?? 1.20;
 
       this.spiralCometRadius = (rMin + Math.random() * Math.max(0, rMax - rMin))
-        * Math.max(0.5, Math.sqrt(this.shellSize));
+        * Math.max(0.01, Math.sqrt(Math.max(0.01, this.shellSize)));
       this.spiralCometAngularSpeed = wMin + Math.random() * Math.max(0, wMax - wMin);
       this.spiralCometExpandSpeed = eMin + Math.random() * Math.max(0, eMax - eMin);
       this.spiralCometTailLife = lMin + Math.random() * Math.max(0, lMax - lMin);

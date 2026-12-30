@@ -35,10 +35,10 @@ export const PARAMETER_DESCRIPTORS = Object.freeze({
     softMin: 0.5,
     softMax: 3.0,
     softStep: 0.1,
-    hardMin: 0.05,
-    hardMax: 10.0,
+    hardMin: 0.01,
+    hardMax: 20.0,
     unit: 'x',
-    formatValue: (v) => `${Number(v).toFixed(1)}x`
+    formatValue: (v) => `${Number(v) < 0.1 ? Number(v).toFixed(2) : Number(v).toFixed(1)}x`
   }),
   soundVolume: Object.freeze({
     name: 'soundVolume',
@@ -60,7 +60,7 @@ export const PARAMETER_DESCRIPTORS = Object.freeze({
     softMax: 2.0,
     softStep: 0.02,
     hardMin: 0.01,
-    hardMax: 10.0,
+    hardMax: 20.0,
     unit: 'x',
     formatValue: (v) => `${Number(v).toFixed(2)}x`
   }),
@@ -200,6 +200,9 @@ export function normalizePresetParameters(preset) {
   }
   if (preset.shellSize !== undefined) {
     preset.shellSize = normalizeParameter('shellSize', preset.shellSize);
+  }
+  if (preset.textScale !== undefined) {
+    preset.textScale = normalizeParameter('textScale', preset.textScale);
   }
   if (preset.soundVolume !== undefined) {
     preset.soundVolume = normalizeParameter('soundVolume', preset.soundVolume);

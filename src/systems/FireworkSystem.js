@@ -17,6 +17,7 @@ import { FIREWORK_CONFIG } from '../config/fireworks.js';
 import { LAYER_REFLECTION } from '../config/layers.js';
 import { atmosphereManager } from '../environment/AtmosphereManager.js';
 import { renderingConfig } from '../config/rendering.js';
+import { normalizeParameter } from '../config/parameterDescriptors.js';
 
 const GRAVITY = FIREWORK_CONFIG.GRAVITY;
 const BASE_BURST_PARTICLES = FIREWORK_CONFIG.BURST.baseParticles;
@@ -1654,12 +1655,12 @@ export class FireworkSystem {
 
     const stages = rawStages.slice(0, 8); // Max 8 stages
     const isSatellite = preset?.nestingMode === 'satellite';
-    const baseSize = Math.max(0.6, Math.min(6, preset?.shellSize ?? 1));
+    const baseSize = normalizeParameter('shellSize', preset?.shellSize ?? 1);
 
     for (let i = 0; i < stages.length; i++) {
       const stage = stages[i];
       const delay = Math.max(0, stage.delay ?? (i * 0.45));
-      const stageScale = Math.max(0.2, Math.min(2.0, stage.scale ?? (1.0 - i * 0.14)));
+      const stageScale = Math.max(0.01, Math.min(20.0, stage.scale ?? (1.0 - i * 0.14)));
       const stageColor = stage.color
         ? (typeof stage.color === 'string' ? new THREE.Color(stage.color) : stage.color.clone())
         : baseColor.clone();
@@ -1816,7 +1817,7 @@ export class FireworkSystem {
       subPreset = this.shellPresetFactory.crysanthemumShell(0.18);
     }
 
-    const parentSize = Math.max(0.6, shellEntity.preset?.shellSize ?? 1);
+    const parentSize = normalizeParameter('shellSize', shellEntity.preset?.shellSize ?? 1);
     subPreset.shellSize = 0.175 * parentSize;
     subPreset.isAscentChild = true;
     subPreset.multiNested = false;
@@ -1972,7 +1973,7 @@ export class FireworkSystem {
 
     const resolvedShapeMultiplier = shapeMultiplier[shape] ?? 1;
     const resolvedEffectMultiplier = effectMultiplier[effectType] ?? 1;
-    const sizeMultiplier = Math.max(0.6, Math.min(6, preset?.shellSize ?? 1)); // Phụ thuộc vào size (scale theo độ cao)
+    const sizeMultiplier = normalizeParameter('shellSize', preset?.shellSize ?? 1); // Phụ thuộc vào size (scale theo độ cao)
     const isHorsetailActive = shape === 'horsetail'
       || preset?.shapeType === 'horsetail'
       || preset?.dynamicsType === 'horsetail'
@@ -2559,13 +2560,7 @@ export class FireworkSystem {
         baseSpeed = profileBaseSpeed * defaultSpeedBand;
       }
 
-      const shellSizeScale = Math.max(
-        0.6,
-        Math.min(
-          6,
-          preset?.shellSize ?? 1
-        )
-      );
+      const shellSizeScale = normalizeParameter('shellSize', preset?.shellSize ?? 1);
       const isDyingEmber = !hasCascadeWave && (
         (preset?.shellType === 'strobeDyingEmbers' && Math.random() < 0.5) ||
         Math.random() < 0.05

@@ -227,7 +227,7 @@ export class InstancedCometRenderer {
       ) {
         const initOpacity = Math.max(0.01, comet.initialCoreOpacity || spiralCfg?.headOpacity || 0.28);
         const fadeRatio = Math.max(0, Math.min(1, coreOpacity / initOpacity));
-        const shellScale = Math.max(0.5, comet.shellSize ?? 1.0);
+        const shellScale = Math.max(0.01, comet.shellSize ?? 1.0);
         const centerRadius = (spiralCfg?.centerCoreRadius ?? 1.92) * shellScale;
         const sx = spiralCfg?.centerCoreScaleX ?? 0.85;
         const sy = spiralCfg?.centerCoreScaleY ?? 1.7;

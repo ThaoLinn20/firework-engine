@@ -57,8 +57,19 @@ describe('Centralized Parameter Descriptors and Normalization', () => {
     const normalized = normalizePresetParameters(rawPreset);
     expect(normalized.particleCountMultiplier).toBe(0.01);
     expect(normalized.starLifeMultiplier).toBe(4.5);
-    expect(normalized.shellSize).toBe(0.05); // clamped to hardMin
+    expect(normalized.shellSize).toBe(0.01); // clamped to hardMin
     expect(normalized.soundVolume).toBe(1.5);
+  });
+
+  it('should support shellSize and textScale boundaries from 0.01x up to 20.0x', () => {
+    expect(normalizeParameter('shellSize', 0.01)).toBe(0.01);
+    expect(normalizeParameter('shellSize', 20.0)).toBe(20.0);
+    expect(normalizeParameter('shellSize', 25.0)).toBe(20.0);
+    expect(normalizeParameter('shellSize', 0.001)).toBe(0.01);
+
+    expect(normalizeParameter('textScale', 0.01)).toBe(0.01);
+    expect(normalizeParameter('textScale', 20.0)).toBe(20.0);
+    expect(normalizeParameter('textScale', 25.0)).toBe(20.0);
   });
   it('should normalize terminalFlareColor as color or random fallback', () => {
     expect(normalizeParameter('terminalFlareColor', '#ff0055')).toBe('#ff0055');
